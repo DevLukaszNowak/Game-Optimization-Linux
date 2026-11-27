@@ -11,9 +11,7 @@ finish-args:
   - --share=network
   - --socket=wayland
   - --socket=fallback-x11
-  - --socket=pulseaudio
   - --device=dri
-  - --device=input
   - --filesystem=home
   # Steam Flatpak keeps default game libraries here. Explicit RW access is
   # required for user-triggered OptiScaler/launch-profile operations; a generic

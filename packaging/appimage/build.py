@@ -87,7 +87,7 @@ def enforce_glibc(report: dict, ceiling: str) -> None:
 
 def assemble(args: argparse.Namespace) -> None:
     import yaml
-    appdir = args.work / f"AppDir-{args.edition}"
+    appdir = args.work / "AppDir"
     if appdir.exists():
         raise RuntimeError(f"Refusing to overwrite {appdir}; use a new work directory")
     args.cache.mkdir(parents=True, exist_ok=True)
@@ -107,16 +107,16 @@ def assemble(args: argparse.Namespace) -> None:
                     "PySide6==6.11.1", "py7zr==1.1.3", "PyYAML==6.0.3"], check=True)
     site = appdir / "usr/lib/python3.13/site-packages"
     shutil.rmtree(site / "psutil/tests", ignore_errors=True)
-    bindings = {"QtCore", "QtGui", "QtWidgets", "QtQml", "QtQuick", "QtMultimedia", "QtNetwork", "QtOpenGL", "QtSvg"}
+    bindings = {"QtCore", "QtGui", "QtWidgets", "QtQml", "QtQuick", "QtNetwork", "QtOpenGL", "QtSvg"}
     for path in (site / "PySide6").glob("Qt*.abi3.so"):
         if path.name.split(".", 1)[0] not in bindings:
             path.unlink()
     qt = site / "PySide6/Qt"
     # Do not ship unrelated WebEngine/SQL/3D plugins which can dlopen host Qt
     # modules. Keep the QML modules actually used by this application.
-    qml_modules = {"Qt", "Qt5Compat", "QtCore", "QtQml", "QtQuick", "QtMultimedia", "QtNetwork"}
+    qml_modules = {"Qt", "Qt5Compat", "QtCore", "QtQml", "QtQuick", "QtNetwork"}
     plugin_types = {"platforms", "platforminputcontexts", "platformthemes", "iconengines", "imageformats",
-                    "multimedia", "networkinformation", "tls", "wayland-decoration-client",
+                    "networkinformation", "tls", "wayland-decoration-client",
                     "wayland-graphics-integration-client", "wayland-shell-integration", "xcbglintegrations"}
     for path in (qt / "qml").iterdir():
         if path.is_dir() and path.name not in qml_modules:
@@ -138,7 +138,7 @@ def assemble(args: argparse.Namespace) -> None:
     needed = set()
     pending = [p for directory in (qt / "qml", qt / "plugins") for p in directory.rglob("*.so")]
     pending += [site / "PySide6" / name for name in
-                ("QtCore.abi3.so", "QtGui.abi3.so", "QtWidgets.abi3.so", "QtQml.abi3.so", "QtQuick.abi3.so", "QtMultimedia.abi3.so")]
+                ("QtCore.abi3.so", "QtGui.abi3.so", "QtWidgets.abi3.so", "QtQml.abi3.so", "QtQuick.abi3.so")]
     while pending:
         path = pending.pop()
         for name in dependencies(path):
@@ -151,10 +151,6 @@ def assemble(args: argparse.Namespace) -> None:
     package = site / "game_optimization_linux"
     shutil.copytree(ROOT / "src/game_optimization_linux", package,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.ts"))
-    if args.edition == "desktop":
-        (package / "edition.txt").write_text("desktop\n")
-        for relative in ("qml/couch", "assets/ui-icons/couch", "assets/audio"):
-            shutil.rmtree(package / relative)
     # Reuse the very same checksum-pinned decoder source as Flatpak, compiled
     # in the declared baseline (never a rolling host build).
     sevenzip = next(m for m in manifest["modules"] if m["name"] == "sevenzip-bcj2-decoder")["sources"][0]
@@ -172,11 +168,6 @@ def assemble(args: argparse.Namespace) -> None:
     for name in ("libqpdf.so", "libqtiff.so"):
         (plugins / name).unlink(missing_ok=True)
     candidates = {p.name: p for p in args.library_root.rglob("*.so*") if p.is_file()}
-    # SDL is dlopened by the controller provider, not linked to Python or Qt.
-    if args.edition == "couch" and "libSDL3.so.0" in candidates:
-        shutil.copy2(candidates["libSDL3.so.0"].resolve(), appdir / "usr/lib/libSDL3.so.0")
-    elif args.edition == "couch":
-        raise RuntimeError("Baseline-built SDL3 is required for the Couch edition")
     queue = [p for p in (appdir / "usr").rglob("*") if p.is_file() and not p.is_symlink()
              and (".so" in p.name or p.name == "python3.13")]
     # Pre-index SONAME symlinks; a wheel may contain an unversioned real file.
@@ -219,10 +210,8 @@ def assemble(args: argparse.Namespace) -> None:
         target = notices / "baseline" / source.parent.name / "copyright"
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-    if (baseline_share / "licenses/SDL3").exists():
-        shutil.copytree(baseline_share / "licenses/SDL3", notices / "SDL3")
     version = re.search(r'APP_VERSION = "([^"]+)"', (package / "config.py").read_text())[1]
-    report = {"version": version, "edition": args.edition, "library_root": str(args.library_root),
+    report = {"version": version, "library_root": str(args.library_root),
               "unresolved_libraries": sorted(missing), "python_sha256": PYTHON_SHA256,
               "tool_sha256": TOOL_SHA256, "runtime_sha256": RUNTIME_SHA256}
     (args.work / "assembly-report.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -253,7 +242,6 @@ def main() -> None:
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--library-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--edition", choices=("couch", "desktop"), default="couch")
     parser.add_argument("--max-glibc", default="2.35", help="Reject any newer imported GLIBC symbol")
     assemble(parser.parse_args())
 
