@@ -7,13 +7,12 @@ import "../.." as App
 
 // Measured optimization: goal -> fingerprint -> baseline -> one candidate ->
 // apply -> record -> comparability -> comparison -> decision -> history.
-// Shared by Desktop and Couch. Status reads never write; every change is an
+// Status reads never write; every change is an
 // explicit button. Drafts (goal options, comparability answers) survive refreshes.
 SurfaceCard {
     id: panel
     property var controller
     property var gameData: ({})
-    property bool couchMode: false
     readonly property string gameId: String(gameData && gameData.id || "")
     property var info: ({})
     property string errorMessage: ""
@@ -30,12 +29,10 @@ SurfaceCard {
     property string stability: "same"
     property bool unverifiedConfirmed: false
     property bool draftDirty: false
-    property int padIndex: 0
-    property var padFocusedItem: null
-    readonly property int bodySize: couchMode ? 17 : 13
-    readonly property int captionSize: couchMode ? 14 : 12
-    readonly property int titleSize: couchMode ? 22 : 16
-    readonly property bool wide: width > (couchMode ? 1000 : 760)
+    readonly property int bodySize: 13
+    readonly property int captionSize: 12
+    readonly property int titleSize: 16
+    readonly property bool wide: width > 760
     readonly property var workflow: info.workflow || ({})
     readonly property string flowState: String(workflow.state || "")
     readonly property var support: info.support || ({})
@@ -52,7 +49,7 @@ SurfaceCard {
     readonly property bool recording: flowState === "baseline_recording" || flowState === "candidate_recording"
     readonly property var goalValues: ["maximum_performance", "balanced", "low_power", "lowest_latency", "stable_image", "best_quality"]
     readonly property var floorGoals: ["low_power", "best_quality"]
-    padding: couchMode ? 18 : 16
+    padding: 16
 
     MeasuredOptimizationText { id: mt }
 
@@ -321,54 +318,12 @@ SurfaceCard {
         return qsTr("Other game")
     }
 
-    // Pad navigation (Couch) ----------------------------------------------------
-    function controls(item, list) {
-        if (!item || !item.visible || !item.enabled) return
-        if (item.padAction !== undefined) list.push(item)
-        var children = item.children || []
-        for (var i = 0; i < children.length; i++) controls(children[i], list)
-    }
-    function handlePadAction(action) {
-        if (action === "Back") {
-            if (technicalOpen) { technicalOpen = false; return true }
-            if (historyOpen) { historyOpen = false; return true }
-            return false
-        }
-        var list = []; controls(panel, list)
-        if (!list.length) return false
-        var focused = list.findIndex(function(item) { return item.activeFocus })
-        if (focused >= 0) padIndex = focused
-        if (action === "NavigateDown" || action === "NavigateUp")
-            padIndex = Math.max(0, Math.min(list.length - 1, padIndex + (action === "NavigateDown" ? 1 : -1)))
-        padIndex = Math.min(padIndex, list.length - 1)
-        var item = list[padIndex]; padFocusedItem = item; item.forceActiveFocus(Qt.TabFocusReason)
-        if (item.padAction === "spin" && (action === "NavigateLeft" || action === "NavigateRight")) {
-            item.value = item.value + (action === "NavigateLeft" ? -item.stepSize : item.stepSize)
-            item.valueModified()
-        } else if (item.padAction === "toggle" && action === "Confirm") {
-            item.toggle(); item.toggled()
-        } else if (item.padAction === "button" && action === "Confirm") {
-            var pressed = item
-            item.clicked()
-            Qt.callLater(function() {
-                if (!panel.visible) return
-                var again = []; controls(panel, again)
-                if (!again.length) return
-                var same = again.indexOf(pressed)
-                padIndex = same >= 0 ? same : Math.min(padIndex, again.length - 1)
-                padFocusedItem = again[padIndex]; padFocusedItem.forceActiveFocus(Qt.TabFocusReason)
-            })
-        }
-        return true
-    }
-
     Component.onCompleted: refresh()
     onGameIdChanged: { draftDirty = false; info = ({}); refresh() }
     Timer { interval: 2000; repeat: true; running: panel.visible && (panel.recording || panel.detecting || panel.flowState === "baseline_ready"); onTriggered: panel.refresh() }
 
     component PadButton: AppButton {
-        property string padAction: "button"
-        compact: !panel.couchMode; textPixelSize: panel.bodySize
+        compact: true; textPixelSize: panel.bodySize
     }
     component FocusRing: Rectangle {
         anchors.fill: parent; anchors.margins: -3; radius: 6; color: "transparent"
@@ -376,7 +331,6 @@ SurfaceCard {
     }
     component PadSwitch: AppSwitch {
         id: padSwitch
-        property string padAction: "toggle"
         textPixelSize: panel.bodySize
         Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
         contentItem: Label {
@@ -389,7 +343,6 @@ SurfaceCard {
         FocusRing { visible: padSwitch.activeFocus }
     }
     component Choice: AppButton {
-        property string padAction: "button"
         property bool chosen: false
         compact: true; textPixelSize: panel.bodySize
         kind: chosen ? "primary" : "secondary"
@@ -397,7 +350,7 @@ SurfaceCard {
     }
     component Heading: Label {
         Layout.fillWidth: true; color: App.Theme.text; font.bold: true
-        font.pixelSize: panel.couchMode ? 19 : 14; wrapMode: Text.WordWrap
+        font.pixelSize: 14; wrapMode: Text.WordWrap
     }
     component Body: Label {
         Layout.fillWidth: true; color: App.Theme.textSecondary
@@ -413,12 +366,12 @@ SurfaceCard {
         property color tone: App.Theme.text
         Layout.fillWidth: true; spacing: 10
         Label { text: parent.name; color: App.Theme.textMuted; font.pixelSize: panel.captionSize
-                Layout.preferredWidth: panel.wide ? (panel.couchMode ? 300 : 210) : (panel.couchMode ? 220 : 130); wrapMode: Text.WordWrap }
+                Layout.preferredWidth: panel.wide ? 210 : 130; wrapMode: Text.WordWrap }
         Label { text: parent.value; color: parent.tone; font.pixelSize: panel.bodySize; Layout.fillWidth: true; wrapMode: Text.Wrap }
     }
 
     contentItem: ColumnLayout {
-        spacing: panel.couchMode ? 14 : 10
+        spacing: 10
         RowLayout {
             Layout.fillWidth: true
             Label { Layout.fillWidth: true; text: qsTr("Measured optimization"); color: App.Theme.text
@@ -468,7 +421,6 @@ SurfaceCard {
             SpinBox {
                 id: floorSpin
                 objectName: "measuredFpsFloor"
-                property string padAction: "spin"
                 from: 15; to: 1000; stepSize: 5; editable: false; value: panel.fpsFloor
                 onValueModified: panel.edit("fpsFloor", value)
                 FocusRing { visible: floorSpin.activeFocus }

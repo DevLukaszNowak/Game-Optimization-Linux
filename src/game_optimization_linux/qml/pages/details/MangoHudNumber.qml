@@ -7,7 +7,6 @@ import "../.." as App
 
 ColumnLayout {
     id: field
-    property bool largeControls: false
     property string title
     property string unit: ""
     property real value: 0
@@ -19,14 +18,13 @@ ColumnLayout {
     signal edited(real number)
     spacing: 5
     Layout.fillWidth: true
-    Label { font.pixelSize:field.largeControls ? 17 : App.Theme.fontBody; Layout.fillWidth: true; text: field.title; color: App.Theme.text; wrapMode: Text.WordWrap }
+    Label { font.pixelSize:App.Theme.fontBody; Layout.fillWidth: true; text: field.title; color: App.Theme.text; wrapMode: Text.WordWrap }
     RowLayout {
         Layout.fillWidth: true; spacing: 8
         AppSlider {
             id: numberSlider
             Rectangle { anchors.fill: parent; anchors.margins: -3; z: -1; radius: 8; color: "transparent"; border.width: 2; border.color: App.Theme.accent; visible: numberSlider.activeFocus }
             objectName: field.controlName + "Slider"
-            property string mangoActionType: "slider"
             Layout.fillWidth: true; Layout.maximumWidth: 340; Layout.minimumWidth: 70
             from: field.minimum; to: field.maximum; stepSize: field.step; value: field.value
             Accessible.name: field.title
@@ -34,13 +32,7 @@ ColumnLayout {
         }
         AppTextField {
             objectName: field.controlName + "Value"
-            property string mangoActionType: "text"
-            function mangoCommit(text) {
-                var number=Number(text)
-                if (String(text).trim().length && isFinite(number) && number>=field.minimum && number<=field.maximum)
-                    field.edited(Number(number.toFixed(field.decimals)))
-            }
-            font.pixelSize:field.largeControls ? 17 : App.Theme.fontBody
+            font.pixelSize:App.Theme.fontBody
             Layout.preferredWidth: 76; Layout.minimumWidth: 62
             text: field.value.toFixed(field.decimals); selectByMouse: true
             Accessible.name: field.title
@@ -50,6 +42,6 @@ ColumnLayout {
                 else text = field.value.toFixed(field.decimals)
             }
         }
-        Label { font.pixelSize:field.largeControls ? 15 : App.Theme.fontBody; text: field.unit; color: App.Theme.textSecondary; Layout.preferredWidth: 23 }
+        Label { font.pixelSize:App.Theme.fontBody; text: field.unit; color: App.Theme.textSecondary; Layout.preferredWidth: 23 }
     }
 }

@@ -23,7 +23,6 @@ ScrollView {
     property bool loaded: false
     property bool confirming: false
     property string error: ""
-    property int padIndex: 0
     property var catalogue: []
     readonly property var orderedCatalogue: {
         var chosen = effects.map(function(key) { return catalogue.find(function(item) { return item.id === key }) }).filter(function(item) { return !!item })
@@ -35,42 +34,6 @@ ScrollView {
     property string savedStamp: ""
     contentWidth: availableWidth
     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-
-    function padControls(item, result) {
-        if (!item || !item.visible || !item.enabled) return
-        if (item.postActionType !== undefined) result.push(item)
-        var children = item.children || []
-        for (var i = 0; i < children.length; ++i) padControls(children[i], result)
-    }
-    function handlePadAction(action) {
-        var controls = []; padControls(panel, controls)
-        if (!controls.length) return
-        if (action === "NavigateDown" || action === "NavigateUp")
-            padIndex = Math.max(0, Math.min(controls.length - 1, padIndex + (action === "NavigateDown" ? 1 : -1)))
-        padIndex = Math.min(padIndex, controls.length - 1)
-        var item = controls[padIndex]
-        item.forceActiveFocus()
-        if (action === "Confirm" || action === "NavigateLeft" || action === "NavigateRight") {
-            var direction = action === "NavigateLeft" ? -1 : 1
-            if (item.postActionType === "combo") {
-                item.currentIndex = (item.currentIndex + direction + item.count) % item.count
-                item.activated(item.currentIndex)
-            } else if (item.postActionType === "text") {
-                item.forceActiveFocus()
-            } else if (item.postActionType === "slider") {
-                item.value = Math.max(item.from, Math.min(item.to, item.value + direction * item.stepSize))
-                item.moved()
-            } else if (action === "Confirm") {
-                if (item.postActionType === "check") item.toggle()
-                item.clicked()
-            }
-        }
-        var flick = panel.scrollFlickable
-        if (flick && flick.contentItem) {
-            var y = item.mapToItem(flick.contentItem, 0, 0).y
-            flick.contentY = Math.max(0, Math.min(flick.contentHeight - panel.height, y - panel.height / 3))
-        }
-    }
 
     function touch() { dirty = true; editorRevision += 1; error = ""; confirming = false }
     function stamp(result) { return JSON.stringify([result.backend, result.configuredAt, result.installedAt, result.phase, result.effects, result.parameters]) }
@@ -101,7 +64,7 @@ ScrollView {
     function watchOperation(started) {
         if (started) {
             submittedRevision = editorRevision
-            var result = controller.postProcessingStatus(gameId) || ({})
+            const result = controller.postProcessingStatus(gameId) || ({})
             awaitingOperation = Number(result.operationId || 0); statusData = result
             error = ""; refresh()
         } else error = qsTr("The post-processing task could not be started")
@@ -179,18 +142,18 @@ ScrollView {
                     Layout.fillWidth: true; columns: panel.availableWidth > 760 ? 3 : 1; columnSpacing: 12; rowSpacing: 8
                     ColumnLayout { Layout.fillWidth: true
                         Label { text: qsTr("Backend"); color: App.Theme.textSecondary }
-                        AppComboBox { property string postActionType: "combo"; objectName: "postProcessingBackend"; Layout.fillWidth: true
+                        AppComboBox { objectName: "postProcessingBackend"; Layout.fillWidth: true
                             model: [qsTr("Off"), "vkBasalt", "ReShade"]; currentIndex: ["off", "vkbasalt", "reshade"].indexOf(panel.backend)
                             onActivated: function(index) { panel.backend = ["off", "vkbasalt", "reshade"][index]; panel.effects = []; panel.touch() } } }
                     ColumnLayout { Layout.fillWidth: true
                         Label { text: qsTr("Graphics path"); color: App.Theme.textSecondary }
-                        AppComboBox { property string postActionType: "combo"; objectName: "postProcessingApi"; Layout.fillWidth: true
+                        AppComboBox { objectName: "postProcessingApi"; Layout.fillWidth: true
                             readonly property var values: ["auto", "vulkan", "d3d9", "d3d10", "d3d11", "d3d12", "opengl"]
                             model: [qsTr("Automatic"), "Vulkan", "D3D9", "D3D10", "D3D11", "D3D12", "OpenGL"]; currentIndex: values.indexOf(panel.api)
                             onActivated: function(index) { panel.api = values[index]; panel.touch() } } }
                     ColumnLayout { Layout.fillWidth: true
                         Label { text: qsTr("Effect toggle"); color: App.Theme.textSecondary }
-                        AppComboBox { property string postActionType: "combo"; Layout.fillWidth: true
+                        AppComboBox { Layout.fillWidth: true
                             model: ["Home", "End", "Insert", "F10", "F11"]; currentIndex: model.indexOf(panel.toggleKey)
                             onActivated: function(index) { panel.toggleKey = model[index]; panel.touch() } } }
                 }
@@ -203,7 +166,7 @@ ScrollView {
                     text: qsTr("Automatic API detection is inconclusive. Choose the API used by the game; this does not mean the game is unsupported.") }
                 Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
                     text: qsTr("vkBasalt: Vulkan or DXVK/VKD3D. ReShade: Windows D3D/OpenGL. Auto uses EXE imports; select the actual API if detection is inconclusive.") }
-                AppTextField { property string postActionType: "text"; Layout.fillWidth: true; text: panel.executable
+                AppTextField { Layout.fillWidth: true; text: panel.executable
                     placeholderText: qsTr("Main executable path relative to the game folder (keyboard)"); Accessible.name: placeholderText
                     onTextEdited: { panel.executable = text; panel.touch() } }
                 Label { visible: panel.backend === "reshade" && (panel.statusData.loaderConflicts || []).length > 0
@@ -220,14 +183,14 @@ ScrollView {
                     text: qsTr("Apply saves the configuration. Restart the game to load changed effects, order or parameters. The shortcut only toggles the effects already loaded.")
                           + " " + qsTr("Close the game before applying, installing or removing the integration.") }
                 Flow { Layout.fillWidth: true; Layout.preferredHeight: childrenRect.height; spacing: 8
-                    AppButton { property string postActionType: "button"; objectName: "postApply"; kind: "primary"
+                    AppButton { objectName: "postApply"; kind: "primary"
                         text: panel.confirming ? qsTr("Confirm") : panel.statusData.installed && panel.backend === panel.statusData.backend ? qsTr("Apply settings") : qsTr("Install / apply")
                         enabled: !panel.statusData.busy && !panel.awaitingOperation
                         onClicked: {
                             if (panel.confirming || panel.backend === "off" || (panel.statusData.installed && panel.backend === panel.statusData.backend)) panel.apply()
                             else panel.confirming = true
                         } }
-                    AppButton { property string postActionType: "button"; text: qsTr("Off / restore"); enabled: !panel.statusData.busy && !panel.awaitingOperation
+                    AppButton { text: qsTr("Off / restore"); enabled: !panel.statusData.busy && !panel.awaitingOperation
                         onClicked: { panel.backend = "off"; panel.apply() } }
                 }
                 Label { visible: panel.confirming; Layout.fillWidth: true; color: App.Theme.warning; wrapMode: Text.WordWrap
@@ -240,10 +203,10 @@ ScrollView {
                 spacing: 8
                 Label { text: qsTr("Presets"); color: App.Theme.text; font.weight: Font.DemiBold }
                 Flow { Layout.fillWidth: true; Layout.preferredHeight: childrenRect.height; spacing: 8
-                    AppButton { property string postActionType: "button"; compact: true; text: qsTr("Neutral"); onClicked: panel.preset("neutral") }
-                    AppButton { property string postActionType: "button"; compact: true; text: qsTr("Gentle colour"); onClicked: panel.preset("colour") }
-                    AppButton { property string postActionType: "button"; compact: true; text: qsTr("AA + light sharpening"); onClicked: panel.preset("clarity") }
-                    AppButton { property string postActionType: "button"; objectName: "postResetAll"; compact: true
+                    AppButton { compact: true; text: qsTr("Neutral"); onClicked: panel.preset("neutral") }
+                    AppButton { compact: true; text: qsTr("Gentle colour"); onClicked: panel.preset("colour") }
+                    AppButton { compact: true; text: qsTr("AA + light sharpening"); onClicked: panel.preset("clarity") }
+                    AppButton { objectName: "postResetAll"; compact: true
                         text: qsTr("Restore default post-processing settings"); onClicked: panel.resetAll() }
                 }
                 Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
@@ -309,11 +272,11 @@ ScrollView {
                     visible: (panel.statusData.antiCheat || []).length > 0
                     text: qsTr("Anti-cheat files detected. Single-player/offline only; do not enter online modes with these modifications.") }
                 Flow { Layout.fillWidth: true; Layout.preferredHeight: childrenRect.height; spacing: 8
-                    AppButton { property string postActionType: "button"; compact: true; text: qsTr("Import ReShade preset")
+                    AppButton { compact: true; text: qsTr("Import ReShade preset")
                         enabled: panel.statusData.backend === "reshade" && !panel.statusData.busy; onClicked: presetDialog.open() }
-                    AppButton { property string postActionType: "button"; compact: true; text: qsTr("Select LUT")
+                    AppButton { compact: true; text: qsTr("Select LUT")
                         enabled: panel.statusData.backend === "vkbasalt" && !panel.statusData.busy; onClicked: lutDialog.open() }
-                    AppButton { property string postActionType: "button"; compact: true; text: qsTr("Apply launcher profile")
+                    AppButton { compact: true; text: qsTr("Apply launcher profile")
                         visible: panel.gameData.launcher === "Heroic" || panel.gameData.launcher === "Lutris"
                         onClicked: { var result = panel.controller.applyLauncherIntegration(panel.gameId); if (result.success === false) panel.error = String(result.error || result.message || "") } }
                 }

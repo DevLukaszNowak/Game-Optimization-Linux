@@ -12,7 +12,6 @@ SurfaceCard {
     id: section
     property var controller
     property var gameData: ({})
-    property bool couchMode: false
     property bool collapsible: false
     property bool expanded: !collapsible
     readonly property bool detailsOpen: !collapsible || expanded
@@ -25,16 +24,13 @@ SurfaceCard {
     property bool confirmOpen: false
     property string errorMessage: ""
     property string statusMessage: ""
-    property int padIndex: 0
-    property var padFocusedItem: null
-    readonly property int bodySize: couchMode ? 17 : 13
-    readonly property int captionSize: couchMode ? 14 : 12
+    readonly property int bodySize: 13
+    readonly property int captionSize: 12
     readonly property var resolved: dirty ? (previewData.draftResolved || ({})) : (information.resolved || ({}))
     readonly property var support: resolved.support || (information.resolved || ({})).support || ({})
     readonly property var errors: dirty ? (previewData.errors || []) : []
     readonly property bool launcherWrite: Boolean(information.launcherConfigWrite)
-    signal textInputRequested(var field, string heading)
-    padding: couchMode ? 18 : 14
+    padding: 14
 
     function emptyDraft() { return {"environment": [], "arguments": [], "wrapper": null, "preLaunch": [], "postExit": []} }
     function clone(value) { return JSON.parse(JSON.stringify(value)) }
@@ -170,50 +166,6 @@ SurfaceCard {
         if (!at) return qsTr("Saved profile: none")
         return qsTr("Saved profile: %1").arg(new Date(at).toLocaleString(Qt.locale(), Locale.ShortFormat))
     }
-    function commitPadText(item, value) { if (item && item.commitText) item.commitText(String(value)) }
-    function controls(item, result) {
-        if (!item || !item.visible || !item.enabled) return
-        if (item.padAction !== undefined) result.push(item)
-        var children = item.children || []
-        for (var i = 0; i < children.length; i++) controls(children[i], result)
-    }
-    function handlePadAction(action) {
-        if (action === "Back") {
-            if (confirmOpen) { confirmOpen = false; return true }
-            return false
-        }
-        var list = []; controls(section, list)
-        if (!list.length) return false
-        var focused = list.findIndex(function(item) { return item.activeFocus })
-        if (focused >= 0) padIndex = focused
-        if (action === "NavigateDown" || action === "NavigateUp")
-            padIndex = Math.max(0, Math.min(list.length - 1, padIndex + (action === "NavigateDown" ? 1 : -1)))
-        padIndex = Math.min(padIndex, list.length - 1)
-        // Tab reason: buttons draw their focus border only for keyboard-like focus.
-        var item = list[padIndex]; padFocusedItem = item; item.forceActiveFocus(Qt.TabFocusReason)
-        if (item.padAction === "spin" && (action === "NavigateLeft" || action === "NavigateRight")) {
-            item.value = item.value + (action === "NavigateLeft" ? -item.stepSize : item.stepSize)
-            item.valueModified()
-        } else if (item.padAction === "toggle" && action === "Confirm") {
-            item.toggle(); item.toggled()
-        } else if (item.padAction === "text" && action === "Confirm") {
-            textInputRequested(item, item.Accessible.name || qsTr("Edit value"))
-        } else if (item.padAction === "button" && action === "Confirm") {
-            var pressed = item
-            item.clicked()
-            // Adding/removing rows rebuilds them: keep focus on the same button,
-            // or on the same position when that button was removed with its row.
-            Qt.callLater(function() {
-                if (!section.visible) return
-                var again = []; controls(section, again)
-                if (!again.length) return
-                var same = again.indexOf(pressed)
-                padIndex = same >= 0 ? same : Math.min(padIndex, again.length - 1)
-                padFocusedItem = again[padIndex]; padFocusedItem.forceActiveFocus(Qt.TabFocusReason)
-            })
-        }
-        return true
-    }
 
     Timer { id: previewTimer; interval: 250; repeat: false; onTriggered: section.preview() }
 
@@ -223,15 +175,12 @@ SurfaceCard {
         color: App.Theme.danger; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap
     }
     component EditField: AppTextField {
-        property string padAction: "text"
         property var onCommit: null
-        function commitText(value) { text = value; if (onCommit) onCommit(value) }
         Layout.fillWidth: true; Layout.minimumWidth: 60
         font.pixelSize: section.bodySize
         onTextEdited: if (onCommit) onCommit(text)
     }
     component PadButton: AppButton {
-        property string padAction: "button"
         compact: true; textPixelSize: section.bodySize
     }
     component FocusRing: Rectangle {
@@ -240,13 +189,12 @@ SurfaceCard {
     }
     component PadSwitch: AppSwitch {
         id: padSwitch
-        property string padAction: "toggle"
         textPixelSize: section.bodySize
         FocusRing { visible: padSwitch.activeFocus }
     }
     component SectionTitle: Label {
         Layout.fillWidth: true; color: App.Theme.text; font.bold: true
-        font.pixelSize: section.couchMode ? 20 : 15; wrapMode: Text.WordWrap
+        font.pixelSize: 15; wrapMode: Text.WordWrap
     }
     component SupportLine: Label {
         property string feature: ""
@@ -289,7 +237,7 @@ SurfaceCard {
             RowLayout {
                 id: argumentRow
                 required property int index
-                Layout.fillWidth: true; Layout.leftMargin: section.couchMode ? 40 : 30; spacing: 8
+                Layout.fillWidth: true; Layout.leftMargin: 30; spacing: 8
                 Label { text: qsTr("Argument %1").arg(argumentRow.index + 1); color: App.Theme.textMuted; font.pixelSize: section.captionSize }
                 EditField {
                     text: String(commandEditor.argv[argumentRow.index + 1])
@@ -300,12 +248,11 @@ SurfaceCard {
             }
         }
         Flow {
-            Layout.fillWidth: true; Layout.leftMargin: section.couchMode ? 40 : 30; spacing: 8
+            Layout.fillWidth: true; Layout.leftMargin: 30; spacing: 8
             PadButton { text: qsTr("Add argument"); kind: "secondary"; onClicked: section.change(function(next) { var t = commandEditor.target(next); t.argv = (t.argv && t.argv.length ? t.argv : [""]); t.argv.push("") }) }
             Label { visible: !commandEditor.wrapper; text: qsTr("Timeout (s)"); color: App.Theme.textSecondary; font.pixelSize: section.captionSize }
             SpinBox {
                 id: timeoutBox
-                property string padAction: "spin"
                 FocusRing { visible: timeoutBox.activeFocus }
                 visible: !commandEditor.wrapper
                 from: 1; to: 600; stepSize: 5; editable: true
@@ -333,7 +280,7 @@ SurfaceCard {
         spacing: 12
         RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: qsTr("Custom launch"); color: App.Theme.text; font.pixelSize: section.couchMode ? 25 : 20; font.bold: true; wrapMode: Text.WordWrap }
+            Label { Layout.fillWidth: true; text: qsTr("Custom launch"); color: App.Theme.text; font.pixelSize: 20; font.bold: true; wrapMode: Text.WordWrap }
             StatusBadge { objectName: "customLaunchState"; text: section.dirty ? qsTr("Unsaved changes") : qsTr("Saved settings"); status: section.dirty ? "warning" : "neutral" }
         }
         PadButton {

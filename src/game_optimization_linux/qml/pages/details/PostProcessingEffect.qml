@@ -47,19 +47,19 @@ SurfaceCard {
                 Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
                     font.pixelSize: App.Theme.fontCaption; text: card.description() }
             }
-            AppSwitch { property string postActionType: "check"; objectName: "postEffectSwitch_" + card.effect.id
+            AppSwitch { objectName: "postEffectSwitch_" + card.effect.id
                 checked: card.selected; Accessible.name: card.displayName
                 onToggled: card.toggled(checked) }
         }
         Flow {
             Layout.fillWidth: true; Layout.preferredHeight: childrenRect.height; spacing: 6
-            AppButton { property string postActionType: "button"; compact: true; implicitWidth: 36; text: "↑"
+            AppButton { compact: true; implicitWidth: 36; text: "↑"
                 enabled: card.selected && card.position > 0; Accessible.name: qsTr("Move effect up")
                 onClicked: card.reordered(-1) }
-            AppButton { property string postActionType: "button"; compact: true; implicitWidth: 36; text: "↓"
+            AppButton { compact: true; implicitWidth: 36; text: "↓"
                 enabled: card.selected && card.position < card.effectCount - 1; Accessible.name: qsTr("Move effect down")
                 onClicked: card.reordered(1) }
-            AppButton { property string postActionType: "button"; compact: true
+            AppButton { compact: true
                 visible: card.effect.parameters.length > 0
                 text: (card.expanded ? "▾ " : "▸ ") + qsTr("Parameters")
                 onClicked: card.expanded = !card.expanded }
@@ -80,7 +80,7 @@ SurfaceCard {
                         text: card.labelForParameter ? card.labelForParameter(String(parameter.modelData.label)) : String(parameter.modelData.label) }
                     RowLayout {
                         Layout.fillWidth: true; spacing: 10
-                        AppSlider { property string postActionType: "slider"; objectName: "postParameter_" + parameter.modelData.key
+                        AppSlider { objectName: "postParameter_" + parameter.modelData.key
                             Layout.fillWidth: true; Layout.maximumWidth: 360; enabled: card.selected
                             from: parameter.modelData.minimum; to: parameter.modelData.maximum
                             stepSize: parameter.modelData.integer ? 1 : (to - from) / 100
@@ -93,7 +93,7 @@ SurfaceCard {
                     }
                 }
             }
-            AppButton { property string postActionType: "button"; compact: true
+            AppButton { compact: true
                 text: qsTr("Reset this effect's parameters"); onClicked: card.resetRequested() }
         }
     }

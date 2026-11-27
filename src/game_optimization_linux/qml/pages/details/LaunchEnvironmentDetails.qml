@@ -17,9 +17,7 @@ ColumnLayout {
     // True while the optimization editor shows an unsaved draft preview.
     property bool draftActive: false
     property bool expanded: false
-    property bool couchMode: false
-    property bool controllerFocused: false
-    readonly property int bodySize: couchMode ? 17 : 13
+    readonly property int bodySize: 13
     readonly property var environment: plan.environment || ({})
     readonly property var rows: plan.environmentClassification || []
     readonly property var categories: ["activation", "inherited", "suppression", "boundary", "unresolved"]
@@ -137,7 +135,7 @@ ColumnLayout {
     spacing: 8
     Label { objectName:"launchFeatureSummary"; Layout.fillWidth:true; text:qsTr("Selected features: %1").arg(card.featuresText()); color:App.Theme.text; font.pixelSize:card.bodySize; wrapMode:Text.WordWrap }
     Label { objectName:"launchPreviewSource"; Layout.fillWidth:true; text:card.draftActive ? qsTr("Preview of the unsaved optimization draft. Frame generation and post-processing always come from their saved profiles.") : qsTr("Preview of the saved profiles. Unsaved editor selections on other pages are not included."); color:card.draftActive ? App.Theme.warning : App.Theme.textMuted; font.pixelSize:card.bodySize; wrapMode:Text.WordWrap }
-    AppButton { objectName:"toggleLaunchTechnical"; Layout.fillWidth:true; text:(card.expanded ? "▾ " : "▸ ")+qsTr("Technical launch details"); textPixelSize:card.bodySize; kind:card.controllerFocused ? "primary" : "secondary"; onClicked:card.toggleDetails() }
+    AppButton { objectName:"toggleLaunchTechnical"; Layout.fillWidth:true; text:(card.expanded ? "▾ " : "▸ ")+qsTr("Technical launch details"); textPixelSize:card.bodySize; onClicked:card.toggleDetails() }
     ColumnLayout {
         objectName:"launchTechnicalBody"; visible:card.expanded; Layout.fillWidth:true; spacing:8
         Label { objectName:"launchPlanSourceDetails"; Layout.fillWidth:true; text:card.sourceText(); color:App.Theme.textSecondary; font.pixelSize:card.bodySize; wrapMode:Text.WordWrap }
@@ -149,14 +147,14 @@ ColumnLayout {
             Label { Layout.fillWidth:true; text:qsTr("%1 starts this game with its own settings file. GameOpti writes only the entries below with Apply to launcher and removes only its own entries with Restore.").arg(card.launcherKind); color:App.Theme.textMuted; font.pixelSize:card.bodySize; wrapMode:Text.WordWrap }
             Label { objectName:"launcherPreviewSource"; Layout.fillWidth:true; text:card.launcherSourceText(); color:App.Theme.textSecondary; font.pixelSize:card.bodySize; wrapMode:Text.WrapAnywhere }
             Label { Layout.fillWidth:true; text:card.draftActive ? qsTr("Saved profile (written by Apply to launcher):") : qsTr("Apply to launcher writes:"); color:App.Theme.text; font.bold:true; font.pixelSize:card.bodySize }
-            Label { objectName:"launcherApplyLines"; Layout.fillWidth:true; text:card.launcherLines(card.launcherPreview.apply); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:card.couchMode ? 14 : 12; wrapMode:Text.WrapAnywhere }
+            Label { objectName:"launcherApplyLines"; Layout.fillWidth:true; text:card.launcherLines(card.launcherPreview.apply); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:12; wrapMode:Text.WrapAnywhere }
             Label { visible:card.draftActive && card.launcherPreview.draft !== null && card.launcherPreview.draft !== undefined; Layout.fillWidth:true; text:qsTr("Unsaved draft (written only after Save and Apply to launcher):"); color:App.Theme.warning; font.bold:true; font.pixelSize:card.bodySize }
-            Label { objectName:"launcherDraftLines"; visible:card.draftActive && card.launcherPreview.draft !== null && card.launcherPreview.draft !== undefined; Layout.fillWidth:true; text:card.launcherLines(card.launcherPreview.draft); color:App.Theme.warning; font.family:"monospace"; font.pixelSize:card.couchMode ? 14 : 12; wrapMode:Text.WrapAnywhere }
+            Label { objectName:"launcherDraftLines"; visible:card.draftActive && card.launcherPreview.draft !== null && card.launcherPreview.draft !== undefined; Layout.fillWidth:true; text:card.launcherLines(card.launcherPreview.draft); color:App.Theme.warning; font.family:"monospace"; font.pixelSize:12; wrapMode:Text.WrapAnywhere }
             Label { visible:card.draftActive && !card.launcherPreview.draft; Layout.fillWidth:true; text:qsTr("The unsaved draft writes the same launcher entries."); color:App.Theme.textMuted; font.pixelSize:card.bodySize; wrapMode:Text.WordWrap }
             Label { Layout.fillWidth:true; text:qsTr("Current %1 settings:").arg(card.launcherKind); color:App.Theme.text; font.bold:true; font.pixelSize:card.bodySize }
-            Label { objectName:"launcherCurrentLines"; Layout.fillWidth:true; text:card.launcherLines(card.launcherPreview.current); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:card.couchMode ? 14 : 12; wrapMode:Text.WrapAnywhere }
+            Label { objectName:"launcherCurrentLines"; Layout.fillWidth:true; text:card.launcherLines(card.launcherPreview.current); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:12; wrapMode:Text.WrapAnywhere }
             Label { Layout.fillWidth:true; text:qsTr("Restore puts back:"); color:App.Theme.text; font.bold:true; font.pixelSize:card.bodySize }
-            Label { objectName:"launcherRestoreLines"; Layout.fillWidth:true; text:card.launcherPreview.restore && card.launcherPreview.restore.appliedAt ? card.launcherLines(card.launcherPreview.restore) + (card.launcherPreview.restore.byteIdentical ? "\n" + qsTr("The file is unchanged since Apply; Restore puts back the original file byte for byte.") : "") : qsTr("Nothing; GameOpti has not changed this game in %1").arg(card.launcherKind); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:card.couchMode ? 14 : 12; wrapMode:Text.WrapAnywhere }
+            Label { objectName:"launcherRestoreLines"; Layout.fillWidth:true; text:card.launcherPreview.restore && card.launcherPreview.restore.appliedAt ? card.launcherLines(card.launcherPreview.restore) + (card.launcherPreview.restore.byteIdentical ? "\n" + qsTr("The file is unchanged since Apply; Restore puts back the original file byte for byte.") : "") : qsTr("Nothing; GameOpti has not changed this game in %1").arg(card.launcherKind); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:12; wrapMode:Text.WrapAnywhere }
             Label { visible:String(card.launcherPreview.error || "").length > 0; Layout.fillWidth:true; text:App.I18n.message(String(card.launcherPreview.error || "")); color:App.Theme.warning; font.pixelSize:card.bodySize; wrapMode:Text.WordWrap }
         }
         Repeater { model:card.launcherFile ? [] : card.categories
@@ -168,10 +166,10 @@ ColumnLayout {
                 Layout.fillWidth:true; spacing:4
                 Label { Layout.fillWidth:true; text:card.categoryTitle(group.modelData)+" ("+group.items.length+")"; color:group.modelData==="unresolved" ? App.Theme.warning : App.Theme.text; font.bold:true; font.pixelSize:card.bodySize }
                 Repeater { model:group.items
-                    Label { required property var modelData; objectName:"launchEnvironmentRow"; Layout.fillWidth:true; text:card.rowText(modelData); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:card.couchMode ? 14 : 12; wrapMode:Text.WrapAnywhere }
+                    Label { required property var modelData; objectName:"launchEnvironmentRow"; Layout.fillWidth:true; text:card.rowText(modelData); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:12; wrapMode:Text.WrapAnywhere }
                 }
             }
         }
-        TextEdit { objectName:"launchPreviewText"; visible:!card.launcherFile; Layout.fillWidth:true; readOnly:true; selectByMouse:true; text:card.launcherKind === "local" ? card.commandText.replace("%command%", "<game executable>") : card.commandText; color:App.Theme.text; font.family:"monospace"; font.pixelSize:card.couchMode ? 14 : 12; wrapMode:TextEdit.WrapAnywhere }
+        TextEdit { objectName:"launchPreviewText"; visible:!card.launcherFile; Layout.fillWidth:true; readOnly:true; selectByMouse:true; text:card.launcherKind === "local" ? card.commandText.replace("%command%", "<game executable>") : card.commandText; color:App.Theme.text; font.family:"monospace"; font.pixelSize:12; wrapMode:TextEdit.WrapAnywhere }
     }
 }

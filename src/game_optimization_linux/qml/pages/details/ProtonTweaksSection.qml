@@ -10,7 +10,6 @@ SurfaceCard {
     signal integrationRequested()
     property var controller
     property var gameData: ({})
-    property bool couchMode: false
     property bool collapsible: false
     property bool expanded: !collapsible
     readonly property bool detailsOpen: !collapsible || expanded
@@ -22,17 +21,14 @@ SurfaceCard {
     property var previewData: ({})
     property int categoryIndex: 0
     property bool advanced: false
-    property bool integrationOpen: false
     readonly property bool launcherGame: ["Heroic", "Lutris"].indexOf(String(gameData.launcher || "")) >= 0
     property bool dirty: false
     property bool previewed: false
     property string errorMessage: ""
-    property int padIndex: 0
-    property var padFocusedItem: null
-    readonly property int bodySize: couchMode ? 17 : 13
-    readonly property int captionSize: couchMode ? 14 : 12
+    readonly property int bodySize: 13
+    readonly property int captionSize: 12
     readonly property var categories: [qsTr("Display and input"), qsTr("Latency"), qsTr("Diagnostics"), qsTr("Compatibility")]
-    padding: couchMode ? 18 : 14
+    padding: 14
 
     function labelFor(id, fallback) {
         var labels = {
@@ -136,37 +132,15 @@ SurfaceCard {
         var env=previewed ? previewData.environment || {} : information.environment || {}
         return Object.keys(env).sort().map(function(key) { return key+"="+env[key] }).join("\n") || qsTr("No GameOpti overrides")
     }
-    function controls(item, result) {
-        if (!item || !item.visible || !item.enabled) return
-        if (item.tweakAction !== undefined) result.push(item)
-        var children=item.children || []
-        for(var i=0;i<children.length;i++) controls(children[i], result)
-    }
-    function handlePadAction(action) {
-        if (action === "Back") return false
-        var list=[]; controls(section, list)
-        if (!list.length) return false
-        var focused=list.findIndex(function(item) { return item.activeFocus })
-        if (focused>=0) padIndex=focused
-        if (action==="NavigateDown" || action==="NavigateUp") padIndex=Math.max(0, Math.min(list.length-1,padIndex+(action==="NavigateDown" ? 1 : -1)))
-        padIndex=Math.min(padIndex,list.length-1)
-        var item=list[padIndex]; padFocusedItem=item; item.forceActiveFocus()
-        if (item.tweakAction==="combo" && ["NavigateLeft","NavigateRight","Confirm"].indexOf(action)>=0) {
-            item.currentIndex=(item.currentIndex+(action==="NavigateLeft" ? -1 : 1)+item.count)%item.count
-            item.activated(item.currentIndex)
-        } else if (item.tweakAction==="button" && action==="Confirm") item.clicked()
-        return true
-    }
 
     contentItem: ColumnLayout {
         spacing: 12
         RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth:true; text:qsTr("Proton Tweaks"); color:App.Theme.text; font.pixelSize:section.couchMode ? 25 : 20; font.bold:true }
+            Label { Layout.fillWidth:true; text:qsTr("Proton Tweaks"); color:App.Theme.text; font.pixelSize:20; font.bold:true }
             StatusBadge { text:section.dirty ? qsTr("Unsaved changes") : qsTr("Saved settings"); status:section.dirty ? "warning" : "neutral" }
         }
         AppButton {
-            property string tweakAction:"button"
             objectName:"protonTweaksToggle"; visible:section.collapsible; Layout.fillWidth:true
             kind:"secondary"; text:(section.detailsOpen ? "▾ " : "▸ ")+qsTr("Per-game tweaks")
             onClicked:section.expanded=!section.expanded
@@ -182,27 +156,8 @@ SurfaceCard {
                     Label { Layout.fillWidth:true; text:qsTr("Components found in a runner do not prove that the game loaded them. Driver, architecture, game and sandbox requirements still apply."); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
                     Label { Layout.fillWidth:true; text:(section.information.activation || {}).state === "active" ? qsTr("Launch integration configured · runtime not verified") : qsTr("Launch integration needs attention. Use Overview → Launch integration before testing."); color:(section.information.activation || {}).state === "active" ? App.Theme.textSecondary : App.Theme.warning; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
                     Flow { Layout.fillWidth:true; spacing:8
-                        AppButton { property string tweakAction:"button"; text:qsTr("Refresh"); kind:"secondary"; compact:true; textPixelSize:section.bodySize; onClicked:section.load(false) }
-                        AppButton { property string tweakAction:"button"; text:qsTr("Launch integration"); kind:"ghost"; compact:true; textPixelSize:section.bodySize; onClicked:section.couchMode ? section.integrationOpen=!section.integrationOpen : section.integrationRequested() }
-                    }
-                }
-            }
-            SurfaceCard {
-                Layout.fillWidth:true; visible:section.couchMode && section.integrationOpen; padding:12
-                contentItem:ColumnLayout {
-                    spacing:8
-                    Label { Layout.fillWidth:true; text:qsTr("Apply the saved profile to the launcher after Apply. Unsaved editor changes are not included."); color:App.Theme.textSecondary; font.pixelSize:section.bodySize; wrapMode:Text.WordWrap }
-                    Label { Layout.fillWidth:true; visible:section.launcherGame; text:App.I18n.message(String((section.information.activation || {}).message || "")); color:App.Theme.textSecondary; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
-                    Label { Layout.fillWidth:true; visible:!section.launcherGame; text:qsTr("Steam → Properties → General → Launch Options. Keep your other launch arguments when configuring the existing runner."); color:App.Theme.textSecondary; font.pixelSize:section.bodySize; wrapMode:Text.WordWrap }
-                    TextEdit { id:runnerCommand; objectName:"tweaksRunnerCommand"; Layout.fillWidth:true; visible:!section.launcherGame; text:String(section.information.steamCommand || (section.information.activation || {}).steamLaunchCommand || ""); readOnly:true; selectByMouse:true; color:App.Theme.text; wrapMode:TextEdit.WrapAnywhere; font.pixelSize:section.captionSize; font.family:"monospace" }
-                    Label { Layout.fillWidth:true; visible:section.launcherGame; text:Object.keys((section.information.activation || {}).environment || {}).sort().map(function(key) { return key+"="+section.information.activation.environment[key] }).join("\n"); color:App.Theme.textMuted; font.family:"monospace"; font.pixelSize:section.captionSize; wrapMode:Text.WrapAnywhere }
-                    Repeater { model:section.launcherGame ? ((section.information.activation || {}).changes || []) : []
-                        Label { required property var modelData; Layout.fillWidth:true; text:App.I18n.message(String(modelData)); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
-                    }
-                    Flow { Layout.fillWidth:true; spacing:8
-                        AppButton { property string tweakAction:"button"; objectName:"tweaksApplyLauncher"; visible:section.launcherGame; enabled:Boolean((section.information.activation || {}).canApply) && !section.dirty; text:qsTr("Apply to launcher"); textPixelSize:section.bodySize; onClicked:{ var result=section.controller.applyLauncherIntegration(section.gameId) || ({}); if(result.success) section.load(false); else section.errorMessage=App.I18n.message(String(result.error || result.message || "")) } }
-                        AppButton { property string tweakAction:"button"; visible:!section.launcherGame; enabled:runnerCommand.text.length>0; text:qsTr("Copy runner command"); kind:"secondary"; textPixelSize:section.bodySize; onClicked:{runnerCommand.selectAll(); runnerCommand.copy(); runnerCommand.deselect()} }
-                        AppButton { property string tweakAction:"button"; text:qsTr("Refresh"); kind:"secondary"; textPixelSize:section.bodySize; onClicked:section.load(false) }
+                        AppButton { text:qsTr("Refresh"); kind:"secondary"; compact:true; textPixelSize:section.bodySize; onClicked:section.load(false) }
+                        AppButton { text:qsTr("Launch integration"); kind:"ghost"; compact:true; textPixelSize:section.bodySize; onClicked:section.integrationRequested() }
                     }
                 }
             }
@@ -210,10 +165,10 @@ SurfaceCard {
                 Layout.fillWidth:true; columns:section.width<650 ? 2 : 4; columnSpacing:6; rowSpacing:6
                 Repeater { model:section.categories
                     AppButton { required property int index; required property string modelData
-                        property string tweakAction:"button"; Layout.fillWidth:true; Layout.minimumWidth:0
+                        Layout.fillWidth:true; Layout.minimumWidth:0
                         text:modelData; textPixelSize:section.bodySize; compact:true
                         kind:section.categoryIndex===index ? "primary" : "secondary"
-                        onClicked:{section.categoryIndex=index; section.padIndex=0}
+                        onClicked:section.categoryIndex=index
                     }
                 }
             }
@@ -222,7 +177,7 @@ SurfaceCard {
                 text:qsTr("Game architecture: %1 · layer binaries: %2").arg(((section.information.capabilities || {}).components || {}).gameArchitecture || qsTr("Unknown")).arg((((section.information.capabilities || {}).components || {}).lowLatencyArchitectures || []).join(" / ") || qsTr("Unknown"))
                 color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap
             }
-            AppButton { property string tweakAction:"button"; Layout.fillWidth:true; visible:section.categoryIndex===3; kind:"secondary"; text:(section.advanced ? "▾ " : "▸ ")+qsTr("Advanced compatibility options"); textPixelSize:section.bodySize; onClicked:section.advanced=!section.advanced }
+            AppButton { Layout.fillWidth:true; visible:section.categoryIndex===3; kind:"secondary"; text:(section.advanced ? "▾ " : "▸ ")+qsTr("Advanced compatibility options"); textPixelSize:section.bodySize; onClicked:section.advanced=!section.advanced }
             Repeater {
                 model:section.entries
                 SurfaceCard {
@@ -236,8 +191,8 @@ SurfaceCard {
                         GridLayout { Layout.fillWidth:true; columns:section.width<560 ? 1 : 2; rowSpacing:7
                             Label { Layout.fillWidth:true; Layout.minimumWidth:0; text:section.labelFor(row.tweakId,row.modelData.label); color:App.Theme.text; font.pixelSize:section.bodySize; font.bold:true; wrapMode:Text.WordWrap }
                             AppComboBox {
-                                objectName:"tweak-"+row.tweakId; property string tweakAction:"combo"
-                                Layout.preferredWidth:section.couchMode ? 220 : 175; Layout.maximumWidth:section.width-60; textPixelSize:section.bodySize
+                                objectName:"tweak-"+row.tweakId
+                                Layout.preferredWidth:175; Layout.maximumWidth:section.width-60; textPixelSize:section.bodySize
                                 model:row.modelData.disabledValue===null ? [qsTr("Default"),qsTr("Enabled")] : [qsTr("Default"),qsTr("Enabled"),qsTr("Disabled")]
                                 currentIndex:section.states[row.tweakId]==="enabled" ? 1 : section.states[row.tweakId]==="disabled" ? 2 : 0
                                 Accessible.name:section.labelFor(row.tweakId,row.modelData.label)
@@ -251,11 +206,11 @@ SurfaceCard {
             }
             ColumnLayout { Layout.fillWidth:true; visible:section.categoryIndex===2; spacing:6
                 Label { Layout.fillWidth:true; text:qsTr("Proton log folder: %1").arg(section.information.logDirectory || "-"); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WrapAnywhere }
-                AppButton { property string tweakAction:"button"; text:qsTr("Open log folder"); kind:"secondary"; textPixelSize:section.bodySize; onClicked:if(section.controller && section.controller.openProtonLogs) section.controller.openProtonLogs(section.gameId) }
+                AppButton { text:qsTr("Open log folder"); kind:"secondary"; textPixelSize:section.bodySize; onClicked:if(section.controller && section.controller.openProtonLogs) section.controller.openProtonLogs(section.gameId) }
             }
             Flow { Layout.fillWidth:true; spacing:8
-                AppButton { property string tweakAction:"button"; text:qsTr("Reset this section"); kind:"ghost"; textPixelSize:section.bodySize; onClicked:section.reset(false) }
-                AppButton { property string tweakAction:"button"; text:qsTr("Reset all tweaks"); kind:"ghost"; textPixelSize:section.bodySize; onClicked:section.reset(true) }
+                AppButton { text:qsTr("Reset this section"); kind:"ghost"; textPixelSize:section.bodySize; onClicked:section.reset(false) }
+                AppButton { text:qsTr("Reset all tweaks"); kind:"ghost"; textPixelSize:section.bodySize; onClicked:section.reset(true) }
             }
             Label { Layout.fillWidth:true; visible:section.dirty; text:qsTr("Resets change the editor first. Review and Apply to save. Other integrations and launcher-owned variables are preserved."); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
             SurfaceCard {
@@ -279,8 +234,8 @@ SurfaceCard {
             }
             Label { Layout.fillWidth:true; visible:section.errorMessage.length>0; text:section.errorMessage; color:App.Theme.danger; wrapMode:Text.WordWrap; font.pixelSize:section.bodySize }
             Flow { Layout.fillWidth:true; spacing:8
-                AppButton { property string tweakAction:"button"; objectName:"previewTweaks"; text:qsTr("Preview changes"); kind:"secondary"; textPixelSize:section.bodySize; enabled:section.dirty; onClicked:section.preview() }
-                AppButton { property string tweakAction:"button"; objectName:"applyTweaks"; text:qsTr("Apply"); textPixelSize:section.bodySize; enabled:section.dirty && section.previewed && !(section.previewData.conflicts || []).length && !(section.previewData.unsupported || []).length; onClicked:section.save() }
+                AppButton { objectName:"previewTweaks"; text:qsTr("Preview changes"); kind:"secondary"; textPixelSize:section.bodySize; enabled:section.dirty; onClicked:section.preview() }
+                AppButton { objectName:"applyTweaks"; text:qsTr("Apply"); textPixelSize:section.bodySize; enabled:section.dirty && section.previewed && !(section.previewData.conflicts || []).length && !(section.previewData.unsupported || []).length; onClicked:section.save() }
             }
         }
     }

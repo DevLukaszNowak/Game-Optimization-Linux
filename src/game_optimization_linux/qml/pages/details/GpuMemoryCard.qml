@@ -8,8 +8,7 @@ import "../.." as App
 SurfaceCard {
     id: card
     objectName: "gpuMemoryCard"
-    property bool couchMode: false
-    readonly property real controlTextSize: couchMode ? 20 : App.Theme.fontBody
+    readonly property real controlTextSize: App.Theme.fontBody
     font.pixelSize: controlTextSize
     property var controller
     property var gameData: ({})
@@ -34,8 +33,6 @@ SurfaceCard {
     property var comparison: ({})
     property bool recoveryApproved: false
     readonly property var legacyReview: statusData.legacyReview || ({})
-    property int padIndex: 0
-    property var padFocusedItem: null
     readonly property var system: statusData.system || ({})
     readonly property var regions: Object.keys(system.regions || ({}))
     readonly property var apiValues: ["auto", "d3d12", "d3d11", "vulkan", "opengl"]
@@ -72,38 +69,16 @@ SurfaceCard {
             + " · dmem.low " + metric(low === undefined ? null : low / 1048576, "MiB")
             + " · dmem.current " + metric(current === undefined ? null : current / 1048576, "MiB")
     }
-    function collectControls(item, result) {
-        if (!item || !item.visible || !item.enabled) return
-        if (item.gpuAction !== undefined) result.push(item)
-        var children = item.children || []
-        for (var i = 0; i < children.length; ++i) collectControls(children[i], result)
-    }
-    function handlePadAction(action) {
-        var controls = []; collectControls(card, controls)
-        if (!controls.length) return
-        if (action === "NavigateDown" || action === "NavigateUp")
-            padIndex = Math.max(0, Math.min(controls.length - 1, padIndex + (action === "NavigateDown" ? 1 : -1)))
-        padIndex = Math.min(padIndex, controls.length - 1)
-        var item = controls[padIndex]; padFocusedItem = item; item.forceActiveFocus()
-        if (item.gpuAction === "combo" && ["Confirm", "NavigateLeft", "NavigateRight"].indexOf(action) >= 0) {
-            item.currentIndex = (item.currentIndex + (action === "NavigateLeft" ? -1 : 1) + item.count) % item.count
-            item.activated(item.currentIndex)
-        } else if (action === "Confirm") {
-            if (item.gpuAction === "switch" || item.checkable) item.toggle()
-            item.clicked()
-        }
-    }
     Component.onCompleted: refresh()
     onGameIdChanged: { loaded = false; loadedProfile = ""; statusData = ({}); priority = false; smartScope = false; pressure = "default"; region = ""; api = "auto"; dirty = false; awaiting = 0; error = ""; sameScene = false; comparison = ({}); refresh() }
     Timer { interval: 1500; repeat: true; running: card.visible; onTriggered: card.refresh() }
     contentItem: ColumnLayout {
         spacing: 10
-        Label { Layout.fillWidth: true; text: qsTr("GPU memory"); color: App.Theme.text; font.pixelSize: card.couchMode ? 28 : 20; font.bold: true }
+        Label { Layout.fillWidth: true; text: qsTr("GPU memory"); color: App.Theme.text; font.pixelSize: 20; font.bold: true }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             text: qsTr("Protect the game's GPU allocations under memory pressure. This does not increase physical VRAM or reduce texture quality.") }
         AppSwitch {
             objectName: "gpuMemoryGlobalSwitch"
-            property string gpuAction: "switch"
             textPixelSize: card.controlTextSize
             Layout.fillWidth: true
             text: qsTr("Enable GameOpti GPU Memory globally (Polkit)")
@@ -125,7 +100,6 @@ SurfaceCard {
             text: qsTr("Global Off blocks new GameOpti protection and allocator changes. Cleanup waits for running sessions; games are not terminated. Per-game Off only changes this game's profile. Independent boosters are preserved. Smart remains an optional observer; global Off is not proof of an externally unprotected baseline.") }
         AppButton {
             objectName: "gpuMemoryCleanupRetry"
-            property string gpuAction: "button"
             textPixelSize: card.controlTextSize
             text: qsTr("Retry global Off cleanup (Polkit)")
             visible: !(card.statusData.globalGpuMemory || {}).enabled
@@ -185,9 +159,9 @@ SurfaceCard {
             text: qsTr("The running driver exposes no dmem region. Protection needs a supported kernel and GPU driver plus dmemcg-booster; GameOpti will not install experimental kernels or drivers.") }
         Flow {
             Layout.fillWidth: true; spacing: 8
-            AppButton { property string gpuAction: "button"; textPixelSize: card.controlTextSize; text: qsTr("Prepare host and enable globally (Polkit)"); enabled: !Boolean(card.statusData.busy) && !Boolean(card.system.legacySetup)
+            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Prepare host and enable globally (Polkit)"); enabled: !Boolean(card.statusData.busy) && !Boolean(card.system.legacySetup)
                 onClicked: card.operation(card.controller.setupGpuMemory(card.gameId), false) }
-            AppButton { property string gpuAction: "button"; textPixelSize: card.controlTextSize; text: qsTr("Restore GameOpti system setup"); enabled: !card.statusData.busy && Boolean(card.system.managedSetup)
+            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Restore GameOpti system setup"); enabled: !card.statusData.busy && Boolean(card.system.managedSetup)
                 visible: card.expanded
                 onClicked: card.operation(card.controller.restoreGpuMemorySystem(card.gameId), false) }
         }
@@ -197,12 +171,11 @@ SurfaceCard {
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
             visible: card.loaded && !card.statusData.launchSupported
             text: qsTr("This launcher cannot invoke the host scope. Use native Steam, Heroic, Lutris or a configured manual game. A launcher Flatpak needs its own supported integration; protection is not simulated.") }
-        AppSwitch { objectName: "gpuPrioritySwitch"; property string gpuAction: "switch"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Protect this game's GPU memory"); checked: card.priority
+        AppSwitch { objectName: "gpuPrioritySwitch"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Protect this game's GPU memory"); checked: card.priority
             enabled: !card.statusData.busy && (card.statusData.ready || card.priority)
             onClicked: { card.priority = checked; card.touch() } }
         AppSwitch {
             objectName: "smartGpuScopeSwitch"
-            property string gpuAction: "switch"
             Layout.fillWidth: true
             text: qsTr("Smart GPU Scope - session resource controller")
             checked: card.smartScope
@@ -237,19 +210,19 @@ SurfaceCard {
                 .arg((resource.unsupported || []).join("; "))
                 .arg((resource.errors || []).concat(resource.conflicts || []).join("; "))
         }
-        AppButton { property string gpuAction: "button"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Advanced controls and measurements")
+        AppButton { textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Advanced controls and measurements")
             checkable: true; checked: card.expanded; onClicked: card.expanded = checked }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
             visible: card.expanded
             text: qsTr("A private systemd scope is created before game allocations. Plasma/Gamescope may adjust foreground protection. Existing allocations are not moved: restart the game after Apply.") }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted; visible: card.expanded
             text: qsTr("Without a desktop foreground booster or Gamescope, protection lasts for the game session, including when unfocused.") }
-        AppComboBox { property string gpuAction: "combo"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; model: card.regions; currentIndex: Math.max(0, card.regions.indexOf(card.region))
+        AppComboBox { textPixelSize: card.controlTextSize; Layout.fillWidth: true; model: card.regions; currentIndex: Math.max(0, card.regions.indexOf(card.region))
             visible: card.expanded
             enabled: !card.statusData.busy && card.regions.length > 1
             onActivated: function(index) { card.region = card.regions[index]; card.touch() } }
         Label { text: qsTr("Graphics API / launch path"); color: App.Theme.text; visible: card.expanded }
-        AppComboBox { property string gpuAction: "combo"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; model: [qsTr("Automatic"), "D3D12 / vkd3d", "D3D11 / DXVK", "Vulkan", "OpenGL"]
+        AppComboBox { textPixelSize: card.controlTextSize; Layout.fillWidth: true; model: [qsTr("Automatic"), "D3D12 / vkd3d", "D3D11 / DXVK", "Vulkan", "OpenGL"]
             visible: card.expanded
             currentIndex: Math.max(0, card.apiValues.indexOf(card.api)); enabled: !card.statusData.busy
             onActivated: function(index) { card.api = card.apiValues[index]; card.touch() } }
@@ -257,7 +230,7 @@ SurfaceCard {
             visible: card.expanded
             text: qsTr("Detected: %1 · vkd3d: %2").arg(String(card.statusData.detectedApi || "-")).arg(String((card.statusData.tool || {}).version || qsTr("not established by an actual launch"))) }
         Label { text: qsTr("Memory-pressure profile (separate from protection)"); color: App.Theme.text; Layout.fillWidth: true; wrapMode: Text.WordWrap; visible: card.expanded }
-        AppComboBox { property string gpuAction: "combo"; Layout.fillWidth: true
+        AppComboBox { Layout.fillWidth: true
             textPixelSize: card.controlTextSize
             visible: card.expanded
             model: [qsTr("Default allocator behaviour"), qsTr("D3D12: keep UPLOAD heaps in system memory")]
@@ -272,9 +245,9 @@ SurfaceCard {
                 ? qsTr("UPLOAD profile unavailable: no actual Proton launch with verified 32/64-bit vkd3d support was found. Launch normally once, then refresh this page.")
                 : qsTr("UPLOAD profile unavailable: a discrete GPU with a large visible VRAM BAR was not verified. Shared-memory GPUs keep the default allocator.") }
         Flow { Layout.fillWidth: true; spacing: 8
-            AppButton { property string gpuAction: "button"; textPixelSize: card.controlTextSize; text: qsTr("Apply for next launch"); kind: "primary"; enabled: card.loaded && !card.statusData.busy
+            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Apply for next launch"); kind: "primary"; enabled: card.loaded && !card.statusData.busy
                 onClicked: card.operation(card.controller.applyGpuMemory(card.gameId, {priority: card.priority, smartScope: card.smartScope, smartMode: card.smartMode, pressure: card.pressure, region: card.region, api: card.api}), true) }
-            AppButton { property string gpuAction: "button"; textPixelSize: card.controlTextSize; text: qsTr("Reset editor to defaults"); enabled: !card.statusData.busy; onClicked: card.reset() }
+            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Reset editor to defaults"); enabled: !card.statusData.busy; onClicked: card.reset() }
         }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             objectName: "gpuRuntimeProtection"
@@ -316,12 +289,12 @@ SurfaceCard {
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             visible: card.expanded
             text: qsTr("Measure Off and On with the same scene and settings using the existing Baseline / Comparison recording below. GPU telemetry is saved beside MangoHud logs: VRAM/GTT, DRM residency where exposed, RAM pressure and process RSS. Per-process Vulkan budget can be unavailable. Compare FPS, p95/p99 and stutters; lower VRAM alone is not proof of improvement.") }
-        AppSwitch { property string gpuAction: "switch"; Layout.fillWidth: true
+        AppSwitch { Layout.fillWidth: true
             textPixelSize: card.controlTextSize
             visible: card.expanded
             text: qsTr("I compared the same scene, duration and graphics settings")
             checked: card.sameScene; onClicked: { card.sameScene = checked; card.comparison = ({}) } }
-        AppButton { property string gpuAction: "button"; textPixelSize: card.controlTextSize; text: qsTr("Compare GPU-memory recordings"); enabled: card.sameScene && !card.statusData.busy
+        AppButton { textPixelSize: card.controlTextSize; text: qsTr("Compare GPU-memory recordings"); enabled: card.sameScene && !card.statusData.busy
             visible: card.expanded
             onClicked: card.comparison = card.controller.compareGpuMemory(card.gameId, card.sameScene) }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary

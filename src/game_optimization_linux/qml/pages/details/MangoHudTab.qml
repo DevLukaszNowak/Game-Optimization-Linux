@@ -9,7 +9,6 @@ import "../.." as App
 Item {
     id: tab
     signal optimizationRequested()
-    signal textInputRequested(var field, string heading)
 
     property var controller
     property var gameData: ({})
@@ -70,11 +69,8 @@ Item {
     property bool livePreviewRunning: false
     property string livePreviewMessage: ""
     property int categoryIndex: 0
-    property bool couchMode: false
-    readonly property int bodySize: couchMode ? 17 : App.Theme.fontBody
-    readonly property int captionSize: couchMode ? 14 : App.Theme.fontCaption
-    property int padIndex: 0
-    property var padFocusedItem: null
+    readonly property int bodySize: App.Theme.fontBody
+    readonly property int captionSize: App.Theme.fontCaption
     property string loadedGameId: ""
     property bool appearanceAdvanced: false
     property bool advancedExpanded: false
@@ -501,54 +497,7 @@ Item {
         if (on) next.push(key)
         graphs = next; changed()
     }
-    function controls(item, result) {
-        if (!item || !item.visible || !item.enabled) return
-        if (item.mangoActionType !== undefined) result.push(item)
-        var children = item.children || []
-        for (var i=0;i<children.length;i++) controls(children[i], result)
-    }
-    function handlePadAction(action) {
-        if (action === "Back") {
-            if (colorPicker.visible) { colorPicker.close(); padIndex = 0; return true }
-            return false
-        }
-        var list=[]; controls(colorPicker.visible ? colorPicker.contentItem : tab, list)
-        if (!list.length) return false
-        var focused = list.findIndex(function(item) { return item.activeFocus })
-        if (focused >= 0) padIndex = focused
-        if (action === "NavigateDown" || action === "NavigateUp") padIndex = Math.max(0, Math.min(list.length-1, padIndex + (action === "NavigateDown" ? 1 : -1)))
-        padIndex = Math.min(padIndex, list.length-1)
-        var item=list[padIndex]; padFocusedItem=item; item.forceActiveFocus()
-        if (action === "NavigateLeft" || action === "NavigateRight" || action === "Confirm") {
-            var direction=action === "NavigateLeft" ? -1 : 1
-            if (item.mangoActionType === "slider") { item.value=Math.max(item.from, Math.min(item.to, item.value+direction*item.stepSize)); item.moved() }
-            else if (item.mangoActionType === "combo") { item.currentIndex=(item.currentIndex+direction+item.count)%item.count; item.activated(item.currentIndex) }
-            else if (item.mangoActionType === "check" && action === "Confirm") { item.toggle(); item.toggled() }
-            else if (item.mangoActionType === "button" && action === "Confirm") item.clicked()
-            else if (item.mangoActionType === "text" && action === "Confirm" && couchMode) {
-                if (colorPicker.visible) colorPicker.close()
-                textInputRequested(item, item.Accessible.name || qsTr("Edit value"))
-            }
-        }
-        if (!colorPicker.visible) revealControl(item)
-        return true
-    }
-    function commitPadText(item, text) {
-        if (item.mangoCommit) item.mangoCommit(text)
-        else if (item.mangoColor) setColor(item.mangoColor, text)
-        else if (item.mangoProperty) { tab[item.mangoProperty]=text; changed() }
-    }
-    function revealControl(item) {
-        var flick=optionScroll.contentItem
-        if (!flick || !flick.contentItem || !item) return
-        var ancestor=item
-        while (ancestor && ancestor!==flick.contentItem) ancestor=ancestor.parent
-        if (ancestor!==flick.contentItem) return
-        var y=item.mapToItem(flick.contentItem,0,0).y
-        if (y<flick.contentY || y+item.height>flick.contentY+flick.height)
-            flick.contentY=Math.max(0,Math.min(Math.max(0,flick.contentHeight-flick.height),y-flick.height/3))
-    }
-    function openColor(name) { colorTarget=name; padIndex=0; colorPicker.open() }
+    function openColor(name) { colorTarget=name; colorPicker.open() }
     function colorChannel(index) { return parseInt(colorValue(colorTarget).slice(index*2,index*2+2),16) }
     function setChannel(index, number) {
         var parts=[colorChannel(0),colorChannel(1),colorChannel(2)]; parts[index]=Math.round(number)
@@ -563,7 +512,7 @@ Item {
                 Label { text: qsTr("MangoHud editor"); color: App.Theme.text; font.bold: true; font.pixelSize: 20; Layout.fillWidth: true }
                 Label { Layout.fillWidth: true; text: (tab.runtimeInfo.environment || qsTr("Runtime not checked")) + " · " + (tab.runtimeInfo.version || qsTr("Version unknown")); color: App.Theme.textMuted; font.pixelSize: tab.captionSize; wrapMode: Text.WrapAnywhere }
             }
-            AppButton { textPixelSize:tab.bodySize; objectName: "refreshMangoHudProfileButton"; property string mangoActionType: "button"; text: qsTr("Refresh"); kind: "secondary"; compact: true; onClicked: tab.loadProfile() }
+            AppButton { textPixelSize:tab.bodySize; objectName: "refreshMangoHudProfileButton"; text: qsTr("Refresh"); kind: "secondary"; compact: true; onClicked: tab.loadProfile() }
         }
         Label { Layout.fillWidth: true; visible: tab.available; text: qsTr("Components detected · game runtime loading not verified"); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: tab.captionSize }
         Label { Layout.fillWidth: true; visible: !tab.available; text: App.I18n.message(tab.availabilityMessage); color: App.Theme.warning; wrapMode: Text.WordWrap; font.pixelSize: tab.captionSize }
@@ -580,10 +529,9 @@ Item {
                     GridLayout { Layout.fillWidth: true; columns: 4; columnSpacing: 4
                         Repeater { model: tab.categoryModel
                             AppButton { required property int index; required property string modelData
-                                property string mangoActionType: "button"
                                 Layout.fillWidth: true; Layout.minimumWidth: 0; compact: true
                                 text: modelData; kind: tab.categoryIndex===index ? "primary" : "secondary"
-                                textPixelSize: tab.couchMode ? 16 : tab.width < 550 ? 11 : App.Theme.fontCaption
+                                textPixelSize: tab.width < 550 ? 11 : App.Theme.fontCaption
                                 onClicked: { tab.categoryIndex=index; optionScroll.contentItem.contentY=0 }
                             }
                         }
@@ -596,11 +544,10 @@ Item {
                             width: optionScroll.availableWidth; spacing: 12
                             ColumnLayout {
                                 visible: tab.categoryIndex===0; Layout.fillWidth: true; spacing: 10
-                                AppSwitch { textPixelSize:tab.bodySize; objectName: "mangoHudEnabled"; property string mangoActionType: "check"; text: qsTr("Enable MangoHud for this game"); checked: tab.profileEnabled; onToggled: { tab.profileEnabled=checked; tab.changed() } }
+                                AppSwitch { textPixelSize:tab.bodySize; objectName: "mangoHudEnabled"; text: qsTr("Enable MangoHud for this game"); checked: tab.profileEnabled; onToggled: { tab.profileEnabled=checked; tab.changed() } }
                                 Label { font.pixelSize:tab.bodySize; Layout.fillWidth: true; text: qsTr("Choose a starting style, then adjust it. Nothing changes on disk before Apply."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
                                 Repeater { model: tab.presetModel.slice(0,3)
                                     AppButton { textPixelSize:tab.bodySize; required property var modelData
-                                        property string mangoActionType: "button"
                                         Layout.fillWidth: true; Layout.preferredHeight: Math.max(64, presetText.implicitHeight+20)
                                         kind: tab.preset===modelData.id ? "primary" : "secondary"
                                         onClicked: tab.choosePreset(modelData.id)
@@ -611,7 +558,7 @@ Item {
                                     }
                                 }
                                 Label { font.pixelSize:tab.bodySize; text: qsTr("Other presets"); color: App.Theme.textSecondary }
-                                AppComboBox { textPixelSize:tab.bodySize; property string mangoActionType: "combo"; Layout.fillWidth: true; model: tab.presetModel.map(function(p){return p.label}); currentIndex: tab.indexOf(tab.presetModel.map(function(p){return p.id}),tab.preset,0); onActivated: function(index){ tab.choosePreset(tab.presetModel[index].id) } }
+                                AppComboBox { textPixelSize:tab.bodySize; Layout.fillWidth: true; model: tab.presetModel.map(function(p){return p.label}); currentIndex: tab.indexOf(tab.presetModel.map(function(p){return p.id}),tab.preset,0); onActivated: function(index){ tab.choosePreset(tab.presetModel[index].id) } }
                             }
                             ColumnLayout {
                                 visible: tab.categoryIndex===1; Layout.fillWidth: true; spacing: 12
@@ -619,7 +566,7 @@ Item {
                                     GridLayout { columns: 3; rowSpacing: 4; columnSpacing: 4
                                         Repeater { model: ["top-left","top-center","top-right","middle-left","","middle-right","bottom-left","bottom-center","bottom-right"]
                                             AppButton { textPixelSize:tab.bodySize; required property string modelData; required property int index
-                                                objectName: "mangoHudPosition_"+modelData; property string mangoActionType: "button"
+                                                objectName: "mangoHudPosition_"+modelData
                                                 Layout.preferredWidth: 44; Layout.preferredHeight: 34; enabled: modelData!==""
                                                 Accessible.name: modelData ? tab.positionLabels[tab.positionValues.indexOf(modelData)] : ""
                                                 text: ["↖","↑","↗","←","·","→","↙","↓","↘"][index]
@@ -635,90 +582,90 @@ Item {
                                     }
                                 }
                                 GridLayout { Layout.fillWidth: true; columns: optionScroll.availableWidth>=590 ? 2 : 1
-                                    MangoHudNumber { largeControls:tab.couchMode; title: qsTr("Horizontal offset"); unit: "px"; controlName: "mangoHudOffsetX"; minimum:-4096; maximum:4096; value:tab.offsetX; enabled:tab.settingSupported("offset_x"); onEdited: function(number){tab.offsetX=number;tab.changed()} }
-                                    MangoHudNumber { largeControls:tab.couchMode; title: qsTr("Vertical offset"); unit: "px"; controlName: "mangoHudOffsetY"; minimum:-4096; maximum:4096; value:tab.offsetY; enabled:tab.settingSupported("offset_y"); onEdited: function(number){tab.offsetY=number;tab.changed()} }
+                                    MangoHudNumber { title: qsTr("Horizontal offset"); unit: "px"; controlName: "mangoHudOffsetX"; minimum:-4096; maximum:4096; value:tab.offsetX; enabled:tab.settingSupported("offset_x"); onEdited: function(number){tab.offsetX=number;tab.changed()} }
+                                    MangoHudNumber { title: qsTr("Vertical offset"); unit: "px"; controlName: "mangoHudOffsetY"; minimum:-4096; maximum:4096; value:tab.offsetY; enabled:tab.settingSupported("offset_y"); onEdited: function(number){tab.offsetY=number;tab.changed()} }
                                 }
-                                MangoHudNumber { largeControls:tab.couchMode; title: qsTr("Font size"); unit:"px"; controlName:"mangoHudFontSize"; minimum:8; maximum:96; value:tab.fontSize; onEdited:function(number){tab.fontSize=number;tab.changed()} }
-                                MangoHudNumber { largeControls:tab.couchMode; title: qsTr("Background opacity"); unit:"%"; controlName:"mangoHudOpacity"; value:Math.round(tab.backgroundAlpha*100); onEdited:function(number){tab.backgroundAlpha=number/100;tab.changed()} }
-                                MangoHudNumber { largeControls:tab.couchMode; title: qsTr("Rounded corners"); unit:"px"; controlName:"mangoHudCorners"; maximum:64; value:tab.roundCorners; onEdited:function(number){tab.roundCorners=number;tab.changed()} }
+                                MangoHudNumber { title: qsTr("Font size"); unit:"px"; controlName:"mangoHudFontSize"; minimum:8; maximum:96; value:tab.fontSize; onEdited:function(number){tab.fontSize=number;tab.changed()} }
+                                MangoHudNumber { title: qsTr("Background opacity"); unit:"%"; controlName:"mangoHudOpacity"; value:Math.round(tab.backgroundAlpha*100); onEdited:function(number){tab.backgroundAlpha=number/100;tab.changed()} }
+                                MangoHudNumber { title: qsTr("Rounded corners"); unit:"px"; controlName:"mangoHudCorners"; maximum:64; value:tab.roundCorners; onEdited:function(number){tab.roundCorners=number;tab.changed()} }
                                 GridLayout { Layout.fillWidth:true; columns: optionScroll.availableWidth>=540 ? 2 : 1; columnSpacing:12; rowSpacing:8
                                     Repeater { model:tab.colorModel
                                         ColumnLayout { required property var modelData; Layout.fillWidth:true; spacing:3
                                             Label { Layout.fillWidth:true; text:modelData.label; color:App.Theme.textSecondary; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
                                             RowLayout { Layout.fillWidth:true; spacing:6
-                                                AppButton { textPixelSize:tab.bodySize; property string mangoActionType:"button"; Layout.preferredWidth:44; Layout.preferredHeight:34; leftPadding:6; rightPadding:6; topPadding:6; bottomPadding:6; Accessible.name:modelData.label; onClicked:tab.openColor(modelData.id)
+                                                AppButton { textPixelSize:tab.bodySize; Layout.preferredWidth:44; Layout.preferredHeight:34; leftPadding:6; rightPadding:6; topPadding:6; bottomPadding:6; Accessible.name:modelData.label; onClicked:tab.openColor(modelData.id)
                                                     contentItem:Rectangle { color:"#"+tab.colorValue(modelData.id); radius:4; border.color:App.Theme.borderStrong; border.width:1 }
                                                 }
-                                                AppTextField { font.pixelSize:tab.bodySize; objectName:"mangoHudColor_"+modelData.id; property string mangoActionType:"text"; property string mangoColor:modelData.id; Layout.fillWidth:true; Layout.maximumWidth:140; text:tab.colorValue(modelData.id); maximumLength:7; Accessible.name:modelData.label; validator:RegularExpressionValidator {regularExpression:/#?[0-9A-Fa-f]{0,6}/}  onTextEdited:tab.setColor(modelData.id,text) }
+                                                AppTextField { font.pixelSize:tab.bodySize; objectName:"mangoHudColor_"+modelData.id; Layout.fillWidth:true; Layout.maximumWidth:140; text:tab.colorValue(modelData.id); maximumLength:7; Accessible.name:modelData.label; validator:RegularExpressionValidator {regularExpression:/#?[0-9A-Fa-f]{0,6}/}  onTextEdited:tab.setColor(modelData.id,text) }
                                             }
                                         }
                                     }
                                 }
-                                AppButton { textPixelSize:tab.bodySize; property string mangoActionType:"button"; objectName:"mangoHudLayoutAdvanced"; text:(tab.appearanceAdvanced ? "▾ " : "▸ ")+qsTr("Layout details"); kind:"secondary"; Layout.fillWidth:true; onClicked:tab.appearanceAdvanced=!tab.appearanceAdvanced }
+                                AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudLayoutAdvanced"; text:(tab.appearanceAdvanced ? "▾ " : "▸ ")+qsTr("Layout details"); kind:"secondary"; Layout.fillWidth:true; onClicked:tab.appearanceAdvanced=!tab.appearanceAdvanced }
                                 ColumnLayout { visible:tab.appearanceAdvanced; Layout.fillWidth:true; spacing:10
-                                    AppSwitch { textPixelSize:tab.bodySize; property string mangoActionType:"check"; text:qsTr("Compact layout"); checked:tab.compact; onToggled:{tab.compact=checked;tab.changed()} }
-                                    AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudHorizontal"; property string mangoActionType:"check"; text:qsTr("Horizontal layout"); checked:tab.horizontal; onToggled:{tab.horizontal=checked;tab.changed()} }
-                                    MangoHudNumber { largeControls:tab.couchMode; title:qsTr("Table columns"); controlName:"mangoHudColumns"; minimum:1; maximum:6; value:tab.tableColumns; onEdited:function(number){tab.tableColumns=number;tab.changed()} }
-                                    MangoHudNumber { largeControls:tab.couchMode; title:qsTr("Row spacing"); unit:"em"; controlName:"mangoHudSpacing"; minimum:-0.2; maximum:1; step:0.01; decimals:3; value:tab.cellPaddingY; enabled:tab.settingSupported("cellpadding_y"); onEdited:function(number){tab.cellPaddingY=number;tab.changed()} }
+                                    AppSwitch { textPixelSize:tab.bodySize; text:qsTr("Compact layout"); checked:tab.compact; onToggled:{tab.compact=checked;tab.changed()} }
+                                    AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudHorizontal"; text:qsTr("Horizontal layout"); checked:tab.horizontal; onToggled:{tab.horizontal=checked;tab.changed()} }
+                                    MangoHudNumber { title:qsTr("Table columns"); controlName:"mangoHudColumns"; minimum:1; maximum:6; value:tab.tableColumns; onEdited:function(number){tab.tableColumns=number;tab.changed()} }
+                                    MangoHudNumber { title:qsTr("Row spacing"); unit:"em"; controlName:"mangoHudSpacing"; minimum:-0.2; maximum:1; step:0.01; decimals:3; value:tab.cellPaddingY; enabled:tab.settingSupported("cellpadding_y"); onEdited:function(number){tab.cellPaddingY=number;tab.changed()} }
                                 }
                             }
                             ColumnLayout {
                                 visible:tab.categoryIndex===2; Layout.fillWidth:true; spacing:10
                                 Label { Layout.fillWidth:true; text:tab.mangoapp ? qsTr("Gamescope mangoapp monitors the compositor. Game API, driver, presentation, per-process memory/I/O and vkBasalt status are unavailable as game telemetry here; saved selections are kept.") : qsTr("In-game telemetry depends on driver and process access. Missing counters are unavailable, not measured zero. An FPS counter does not identify generated frames or input latency."); color:App.Theme.textSecondary; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
-                                AppComboBox { textPixelSize:tab.bodySize; objectName:"mangoHudMetricGroup"; property string mangoActionType:"combo"; Layout.fillWidth:true; model:[qsTr("Frame statistics"),qsTr("GPU"),qsTr("CPU"),qsTr("Memory and I/O"),qsTr("API and status")]; currentIndex:tab.metricGroup; onActivated:function(index){tab.metricGroup=index} }
-                                AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudFrameTimingGraph"; property string mangoActionType:"check"; text:qsTr("Frametime graph"); checked:tab.frameTimingGraph || tab.hasMetric("frametime_detailed"); onToggled:{var on=checked;if(!on && tab.hasMetric("frametime_detailed"))tab.setMetric("frametime_detailed",false);tab.frameTimingGraph=on;tab.changed()} }
+                                AppComboBox { textPixelSize:tab.bodySize; objectName:"mangoHudMetricGroup"; Layout.fillWidth:true; model:[qsTr("Frame statistics"),qsTr("GPU"),qsTr("CPU"),qsTr("Memory and I/O"),qsTr("API and status")]; currentIndex:tab.metricGroup; onActivated:function(index){tab.metricGroup=index} }
+                                AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudFrameTimingGraph"; text:qsTr("Frametime graph"); checked:tab.frameTimingGraph || tab.hasMetric("frametime_detailed"); onToggled:{var on=checked;if(!on && tab.hasMetric("frametime_detailed"))tab.setMetric("frametime_detailed",false);tab.frameTimingGraph=on;tab.changed()} }
                                 Repeater { model:tab.visibleMetrics
                                     RowLayout { required property var modelData; Layout.fillWidth:true; spacing:10
                                         ColumnLayout { Layout.fillWidth:true; spacing:2
                                             Label { font.pixelSize:tab.bodySize; text:modelData.label; color:App.Theme.text; Layout.fillWidth:true; wrapMode:Text.WordWrap }
                                             Label { Layout.fillWidth:true; visible:text.length>0; text:tab.metricSupported(modelData.id) ? String(modelData.description||"") : qsTr("Unavailable in this runtime or MangoHud version. Your saved selection is preserved."); color:App.Theme.textMuted; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
                                         }
-                                        AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudMetric_"+modelData.id; property string mangoActionType:"check"; enabled:tab.metricSupported(modelData.id); checked:tab.hasMetric(modelData.id); Accessible.name:modelData.label; onToggled:tab.setMetric(modelData.id,checked) }
+                                        AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudMetric_"+modelData.id; enabled:tab.metricSupported(modelData.id); checked:tab.hasMetric(modelData.id); Accessible.name:modelData.label; onToggled:tab.setMetric(modelData.id,checked) }
                                     }
                                 }
                                 Label { font.pixelSize:tab.bodySize; text:qsTr("Monitoring graphs"); color:App.Theme.text; font.bold:true }
                                 GridLayout { Layout.fillWidth:true; columns:optionScroll.availableWidth>460 ? 2 : 1
                                     Repeater { model:tab.graphModel
-                                        AppSwitch { textPixelSize:tab.bodySize; required property var modelData; property string mangoActionType:"check"; objectName:"mangoHudGraph_"+modelData.id; text:modelData.label; enabled:tab.settingSupported("graphs"); checked:tab.graphs.indexOf(modelData.id)>=0; onToggled:tab.setGraph(modelData.id,checked) }
+                                        AppSwitch { textPixelSize:tab.bodySize; required property var modelData; objectName:"mangoHudGraph_"+modelData.id; text:modelData.label; enabled:tab.settingSupported("graphs"); checked:tab.graphs.indexOf(modelData.id)>=0; onToggled:tab.setGraph(modelData.id,checked) }
                                     }
                                 }
                             }
                             ColumnLayout {
                                 visible:tab.categoryIndex===3; Layout.fillWidth:true; spacing:12
-                                AppSwitch { textPixelSize:tab.bodySize; property string mangoActionType:"check"; objectName:"mangoHudLogging"; text:qsTr("Enable recording controls"); checked:tab.loggingEnabled; onToggled:{tab.loggingEnabled=checked;tab.changed()} }
+                                AppSwitch { textPixelSize:tab.bodySize; objectName:"mangoHudLogging"; text:qsTr("Enable recording controls"); checked:tab.loggingEnabled; onToggled:{tab.loggingEnabled=checked;tab.changed()} }
                                 Label { font.pixelSize:tab.bodySize; Layout.fillWidth:true; text:qsTr("Recordings stay local and work with Performance Analysis. Start logging with the shortcut; enabling controls does not start a recording."); color:App.Theme.textSecondary; wrapMode:Text.WordWrap }
-                                MangoHudNumber { largeControls:tab.couchMode; enabled:tab.loggingEnabled; title:qsTr("Recording duration"); unit:"s"; controlName:"mangoHudLogDuration"; minimum:1; maximum:86400; value:tab.logDuration; onEdited:function(number){tab.logDuration=number;tab.changed()} }
-                                MangoHudNumber { largeControls:tab.couchMode; enabled:tab.loggingEnabled; title:qsTr("Sample interval"); unit:"s"; controlName:"mangoHudLogInterval"; minimum:0; maximum:60; decimals:3; step:0.1; value:tab.logInterval; onEdited:function(number){tab.logInterval=number;tab.changed()} }
+                                MangoHudNumber { enabled:tab.loggingEnabled; title:qsTr("Recording duration"); unit:"s"; controlName:"mangoHudLogDuration"; minimum:1; maximum:86400; value:tab.logDuration; onEdited:function(number){tab.logDuration=number;tab.changed()} }
+                                MangoHudNumber { enabled:tab.loggingEnabled; title:qsTr("Sample interval"); unit:"s"; controlName:"mangoHudLogInterval"; minimum:0; maximum:60; decimals:3; step:0.1; value:tab.logInterval; onEdited:function(number){tab.logInterval=number;tab.changed()} }
                                 Label { font.pixelSize:tab.bodySize; text:qsTr("Logging shortcut"); color:App.Theme.textSecondary }
-                                AppTextField { font.pixelSize:tab.bodySize; property string mangoActionType:"text"; property string mangoProperty:"toggleLoggingKey"; Accessible.name:qsTr("Logging shortcut"); enabled:tab.loggingEnabled; Layout.fillWidth:true; Layout.maximumWidth:280; text:tab.toggleLoggingKey; onTextEdited:{tab.toggleLoggingKey=text;tab.changed()} }
+                                AppTextField { font.pixelSize:tab.bodySize; Accessible.name:qsTr("Logging shortcut"); enabled:tab.loggingEnabled; Layout.fillWidth:true; Layout.maximumWidth:280; text:tab.toggleLoggingKey; onTextEdited:{tab.toggleLoggingKey=text;tab.changed()} }
                                 Label { font.pixelSize:tab.bodySize; text:qsTr("Output folder"); color:App.Theme.textSecondary }
-                                AppTextField { font.pixelSize:tab.bodySize; property string mangoActionType:"text"; property string mangoProperty:"outputFolder"; Accessible.name:qsTr("Output folder"); enabled:tab.loggingEnabled; Layout.fillWidth:true; text:tab.outputFolder; selectByMouse:true; onTextEdited:{tab.outputFolder=text;tab.changed()} }
+                                AppTextField { font.pixelSize:tab.bodySize; Accessible.name:qsTr("Output folder"); enabled:tab.loggingEnabled; Layout.fillWidth:true; text:tab.outputFolder; selectByMouse:true; onTextEdited:{tab.outputFolder=text;tab.changed()} }
                             }
-                            AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudAdvancedToggle"; property string mangoActionType:"button"; Layout.fillWidth:true; kind:"secondary"; text:(tab.advancedExpanded ? "▾ " : "▸ ")+qsTr("Advanced / configuration"); onClicked:tab.advancedExpanded=!tab.advancedExpanded }
+                            AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudAdvancedToggle"; Layout.fillWidth:true; kind:"secondary"; text:(tab.advancedExpanded ? "▾ " : "▸ ")+qsTr("Advanced / configuration"); onClicked:tab.advancedExpanded=!tab.advancedExpanded }
                             ColumnLayout { visible:tab.advancedExpanded; Layout.fillWidth:true; spacing:8
                                 Label { font.pixelSize:tab.bodySize; Layout.fillWidth:true; text:qsTr("FPS limiting is managed in Optimization. Existing limiter and presentation preferences are preserved."); color:App.Theme.textSecondary; wrapMode:Text.WordWrap }
-                                AppButton { textPixelSize:tab.bodySize; property string mangoActionType:"button"; text:qsTr("Open Optimization"); kind:"secondary"; onClicked:tab.optimizationRequested() }
+                                AppButton { textPixelSize:tab.bodySize; text:qsTr("Open Optimization"); kind:"secondary"; onClicked:tab.optimizationRequested() }
                                 Label { font.pixelSize:tab.bodySize; text:qsTr("HUD shortcut"); color:App.Theme.textSecondary }
-                                AppTextField { font.pixelSize:tab.bodySize; property string mangoActionType:"text"; property string mangoProperty:"toggleHudKey"; Accessible.name:qsTr("HUD shortcut"); Layout.fillWidth:true; Layout.maximumWidth:280; text:tab.toggleHudKey; onTextEdited:{tab.toggleHudKey=text;tab.changed()} }
+                                AppTextField { font.pixelSize:tab.bodySize; Accessible.name:qsTr("HUD shortcut"); Layout.fillWidth:true; Layout.maximumWidth:280; text:tab.toggleHudKey; onTextEdited:{tab.toggleHudKey=text;tab.changed()} }
                                 Label { font.pixelSize:tab.bodySize; text:qsTr("Main executable"); color:App.Theme.textSecondary }
-                                AppComboBox { textPixelSize:tab.bodySize; property string mangoActionType:"combo"; Layout.fillWidth:true; enabled:tab.executableCandidates.length>0; model:tab.executableLabels; currentIndex:tab.indexOf(tab.executableValues,tab.selectedExecutable,0); onActivated:function(index){tab.selectedExecutable=tab.executableValues[index];tab.changed()} }
+                                AppComboBox { textPixelSize:tab.bodySize; Layout.fillWidth:true; enabled:tab.executableCandidates.length>0; model:tab.executableLabels; currentIndex:tab.indexOf(tab.executableValues,tab.selectedExecutable,0); onActivated:function(index){tab.selectedExecutable=tab.executableValues[index];tab.changed()} }
                                 Label { font.pixelSize:tab.bodySize; Layout.fillWidth:true; text:tab.strategyLabel(); color:App.Theme.textMuted; wrapMode:Text.WordWrap }
                                 Label { Layout.fillWidth:true; visible:!tab.mangoapp && tab.runtimeInfo.layer32===false; text:qsTr("32-bit MangoHud layer not detected. A 32-bit game needs the matching layer in its launcher runtime."); color:App.Theme.warning; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
                                 Label { Layout.fillWidth:true; visible:!Boolean(tab.runtimeInfo.versionVerified); text:qsTr("The new monitoring controls require verified MangoHud 0.8.4 or newer. Update the launcher environment, then refresh."); color:App.Theme.warning; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
-                                AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudConfigToggle"; property string mangoActionType:"button"; Layout.fillWidth:true; kind:"secondary"; compact:true; text:qsTr("Generated configuration"); onClicked:tab.configExpanded=!tab.configExpanded }
+                                AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudConfigToggle"; Layout.fillWidth:true; kind:"secondary"; compact:true; text:qsTr("Generated configuration"); onClicked:tab.configExpanded=!tab.configExpanded }
                                 Rectangle { visible:tab.configExpanded; Layout.fillWidth:true; Layout.preferredHeight:200; color:App.Theme.input; radius:8; clip:true
                                     ScrollView { anchors.fill:parent; anchors.margins:8; contentWidth:availableWidth
                                         TextEdit { id:configTextEdit; objectName:"mangoHudConfigText"; width:parent.width; readOnly:true; selectByMouse:true; color:App.Theme.text; text:tab.configPreview; font.family:"monospace"; font.pixelSize:12; wrapMode:TextEdit.WrapAnywhere }
                                     }
                                 }
                                 RowLayout { Layout.fillWidth:true
-                                    AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudConfigCopy"; property string mangoActionType:"button"; text:qsTr("Copy"); kind:"secondary"; onClicked:tab.copyConfig() }
-                                    AppButton { textPixelSize:tab.bodySize; property string mangoActionType:"button"; text:qsTr("Open directory"); kind:"secondary"; onClicked:if(tab.controller && tab.controller.openMangoHudDirectory)tab.controller.openMangoHudDirectory(tab.gameId) }
+                                    AppButton { textPixelSize:tab.bodySize; objectName:"mangoHudConfigCopy"; text:qsTr("Copy"); kind:"secondary"; onClicked:tab.copyConfig() }
+                                    AppButton { textPixelSize:tab.bodySize; text:qsTr("Open directory"); kind:"secondary"; onClicked:if(tab.controller && tab.controller.openMangoHudDirectory)tab.controller.openMangoHudDirectory(tab.gameId) }
                                 }
                             }
                         }
                     }
-                    AppButton { textPixelSize:tab.bodySize; objectName:"resetMangoHudSectionButton"; property string mangoActionType:"button"; Layout.fillWidth:true; compact:true; kind:"secondary"; text:qsTr("Reset this section"); onClicked:tab.resetSection() }
+                    AppButton { textPixelSize:tab.bodySize; objectName:"resetMangoHudSectionButton"; Layout.fillWidth:true; compact:true; kind:"secondary"; text:qsTr("Reset this section"); onClicked:tab.resetSection() }
                 }
             }
             MangoHudPreview { editor:tab; compactPreview:!tab.wide; Layout.row:0; Layout.column:tab.wide ? 1 : 0; Layout.fillWidth:true; Layout.preferredWidth:tab.wide ? tab.width*0.4 : tab.width; Layout.alignment:Qt.AlignTop }
@@ -727,8 +674,8 @@ Item {
         Label { Layout.fillWidth:true; visible:tab.launcherSyncText.length>0; text:tab.launcherSyncText; color:App.Theme.textSecondary; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
         RowLayout { Layout.fillWidth:true; spacing:8
             Label { Layout.fillWidth:true; text:tab.dirty ? qsTr("Unsaved · preview only") : qsTr("Profile saved · restart game to apply"); color:tab.dirty ? App.Theme.warning : App.Theme.textMuted; wrapMode:Text.WordWrap; font.pixelSize:tab.captionSize }
-            AppButton { textPixelSize:tab.bodySize; objectName:"resetMangoHudProfileButton"; property string mangoActionType:"button"; text:qsTr("Reset editor"); compact:true; kind:"secondary"; onClicked:tab.resetEditor() }
-            AppButton { textPixelSize:tab.bodySize; objectName:"saveMangoHudProfileButton"; property string mangoActionType:"button"; text:qsTr("Apply"); compact:true; kind:"primary"; enabled:tab.profileLoaded && (!tab.profileEnabled || tab.available); onClicked:tab.saveProfile() }
+            AppButton { textPixelSize:tab.bodySize; objectName:"resetMangoHudProfileButton"; text:qsTr("Reset editor"); compact:true; kind:"secondary"; onClicked:tab.resetEditor() }
+            AppButton { textPixelSize:tab.bodySize; objectName:"saveMangoHudProfileButton"; text:qsTr("Apply"); compact:true; kind:"primary"; enabled:tab.profileLoaded && (!tab.profileEnabled || tab.available); onClicked:tab.saveProfile() }
         }
     }
     Dialog {
@@ -740,16 +687,16 @@ Item {
             Rectangle { Layout.fillWidth:true; Layout.preferredHeight:42; radius:8; color:"#"+tab.colorValue(tab.colorTarget) }
             GridLayout { Layout.fillWidth:true; columns:6
                 Repeater { model:["4FE3B8","8FD7EA","BAA6FF","EDB583","FFFFFF","020202","2E9762","2E97CB","AD64C1","C26693","FF6B75","F5D76E"]
-                    AppButton { textPixelSize:tab.bodySize; required property string modelData; property string mangoActionType:"button"; Layout.preferredWidth:42; Layout.preferredHeight:32; leftPadding:6; rightPadding:6; topPadding:6; bottomPadding:6; Accessible.name:"#"+modelData; onClicked:tab.setColor(tab.colorTarget,modelData)
+                    AppButton { textPixelSize:tab.bodySize; required property string modelData; Layout.preferredWidth:42; Layout.preferredHeight:32; leftPadding:6; rightPadding:6; topPadding:6; bottomPadding:6; Accessible.name:"#"+modelData; onClicked:tab.setColor(tab.colorTarget,modelData)
                         contentItem:Rectangle { color:"#"+modelData; radius:4 }
                     }
                 }
             }
             Repeater { model:["R","G","B"]
-                MangoHudNumber { largeControls:tab.couchMode; required property string modelData; required property int index; title:modelData; maximum:255; value:tab.colorChannel(index); onEdited:function(number){tab.setChannel(index,number)} }
+                MangoHudNumber { required property string modelData; required property int index; title:modelData; maximum:255; value:tab.colorChannel(index); onEdited:function(number){tab.setChannel(index,number)} }
             }
-            AppTextField { font.pixelSize:tab.bodySize; property string mangoActionType:"text"; property string mangoColor:tab.colorTarget; Layout.fillWidth:true; text:tab.colorValue(tab.colorTarget); maximumLength:7; Accessible.name:qsTr("Hex colour"); validator:RegularExpressionValidator{regularExpression:/#?[0-9A-Fa-f]{0,6}/}  onTextEdited:tab.setColor(tab.colorTarget,text) }
-            AppButton { textPixelSize:tab.bodySize; property string mangoActionType:"button"; text:qsTr("Done"); onClicked:colorPicker.close() }
+            AppTextField { font.pixelSize:tab.bodySize; Layout.fillWidth:true; text:tab.colorValue(tab.colorTarget); maximumLength:7; Accessible.name:qsTr("Hex colour"); validator:RegularExpressionValidator{regularExpression:/#?[0-9A-Fa-f]{0,6}/}  onTextEdited:tab.setColor(tab.colorTarget,text) }
+            AppButton { textPixelSize:tab.bodySize; text:qsTr("Done"); onClicked:colorPicker.close() }
         }
     }
     onGameIdChanged: { profileLoaded=false; loadProfile() }
