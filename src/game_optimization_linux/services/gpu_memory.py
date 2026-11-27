@@ -305,6 +305,7 @@ class GpuMemoryService:
                 "state": state, "session": session, "gameProcesses": games, "smartScope": smart,
                 "runtimeProtectionVerified": effective, "failedLaunch": failed,
                 "sessionState": session_state,
+                "lastLaunchProtectionError": str(session.get("protectionError", "")),
                 "interruptedSession": session_state == "interrupted",
                 "runtimeState": runtime_state,
                 "protectionOrigin": ("managed_scope" if effective and all(g["scopeMatches"] for g in games)

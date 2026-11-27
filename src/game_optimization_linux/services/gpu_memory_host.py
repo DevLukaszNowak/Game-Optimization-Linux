@@ -37,6 +37,7 @@ USER_UNIT = "dmemcg-booster-user.service"
 HELPER = Path("/usr/libexec/game-optimization-linux-gpu-memory")
 RECORD = Path("/var/lib/game-optimization-linux/gpu-memory-setup.json")
 PROTOCOL_VERSION = 3
+SCOPE_LOW_TIMEOUT = 8
 
 
 def legacy_review():
@@ -756,7 +757,8 @@ def smart_tick(args, observer, managers):
         return observer
     policy = smart_policy()
     if observer is None:
-        observer = policy.ScopeObserver(group, args.region, record.get("chain", []), requested=bool(args.protect))
+        observer = policy.ScopeObserver(group, args.region, record.get("chain", []),
+                                        requested=bool(record.get("protected", args.protect)))
     samples = policy.scope_samples(sys.modules[__name__], group, args.region)
     names = {sample.get("command", "") for sample in samples}
     current_managers = set(managers)
@@ -828,10 +830,37 @@ def run_scope(args):
         raise KeyboardInterrupt
 
     previous_term = signal.signal(signal.SIGTERM, on_signal)
-    process = subprocess.Popen(launch)
-    if not scoped:
-        atomic(args.output, {**snapshot(process.pid, args.region), "key": args.key, "createdAt": started,
-                             "status": "observing", "protected": False})
+
+    def start_unscoped(reason):
+        # The scope never ran enter: protection is best effort, the game is not.
+        print(f"GameOpti: warning: GPU memory protection is not applied: {reason}", file=sys.stderr)
+        direct = subprocess.Popen(argv)
+        record = json.loads(read(args.output) or "{}")
+        atomic(args.output, {**snapshot(direct.pid, args.region), **{name: record[name] for name in
+                             ("wrapperPid", "wrapperStartTicks") if name in record},
+                             "key": args.key, "createdAt": started, "status": "observing",
+                             "protected": False, "protectionError": reason})
+        return direct
+
+    def scope_failed():
+        if not scoped or process.poll() in (None, 0):
+            return False
+        try:
+            record = json.loads(read(args.output) or "{}")
+        except ValueError:
+            return False
+        return record.get("key") == args.key and record.get("status") == "starting"
+
+    try:
+        process = subprocess.Popen(launch)
+    except OSError as error:
+        if not scoped:
+            raise
+        process, scoped = start_unscoped(f"systemd-run is unavailable: {error.strerror or error}"), False
+    else:
+        if not scoped:
+            atomic(args.output, {**snapshot(process.pid, args.region), "key": args.key, "createdAt": started,
+                                 "status": "observing", "protected": False})
     metrics = open(args.metrics, "a", buffering=1) if args.metrics else None
     if metrics:
         os.chmod(args.metrics, 0o600)
@@ -854,7 +883,12 @@ def run_scope(args):
         except (OSError, subprocess.SubprocessError):
             pass  # unavailable manager evidence is not an ownership claim
     try:
-        while process.poll() is None or (scoped and scope_populated(args.output, unit)):
+        while True:
+            if scope_failed():
+                process, scoped = start_unscoped(
+                    f"systemd-run could not start the scope (exit status {process.returncode})"), False
+            if not (process.poll() is None or (scoped and scope_populated(args.output, unit))):
+                break
             waited_for_descendants |= process.poll() is not None
             if getattr(args, "smart_scope", False):
                 try:
@@ -1017,17 +1051,34 @@ def _enter(args):
         raise ValueError("Not inside the private GameOpti systemd scope")
     capacities = pairs(CG / "dmem.capacity")
     selected = {args.region: capacities[args.region]} if args.region in capacities else {}
-    if not selected and args.protect:
-        raise ValueError("Selected GPU memory region is unavailable")
     low = CG / relative.lstrip("/") / "dmem.low"
-    deadline = time.monotonic() + 8
-    while args.protect and not low.exists() and time.monotonic() < deadline:
+    # Protection is best effort: any failure below starts the game unprotected.
+    error = "Selected GPU memory region is unavailable" if args.protect and not selected else ""
+    deadline = time.monotonic() + SCOPE_LOW_TIMEOUT
+    while args.protect and not error and not low.exists() and time.monotonic() < deadline:
         time.sleep(.1)
-    for key, value in selected.items() if args.protect else []:
-        low.write_text(f"{key} {value}\n")
+    if args.protect and not error and not low.exists():
+        error = "The game scope has no dmem.low file"
+    written = False
+    for key, value in selected.items() if args.protect and not error else []:
+        try:
+            low.write_text(f"{key} {value}\n")
+            written = True
+        except OSError as failure:
+            error = f"Cannot write {low.name}: {failure.strerror or failure}"
     evidence = snapshot(os.getpid(), args.region)
-    if args.protect and not evidence["lowChainVerified"]:
-        raise ValueError("Protection is blocked by an ancestor; game was not started")
+    if args.protect and not error and not evidence["lowChainVerified"]:
+        error = "Protection is blocked by an ancestor cgroup"
+    if error:
+        if written:
+            try:
+                low.write_text(f"{args.region} 0\n")
+            except OSError:
+                pass
+            evidence = snapshot(os.getpid(), args.region)
+        args.protect = 0
+        evidence["protectionError"] = error
+        print(f"GameOpti: warning: GPU memory protection is not applied: {error}", file=sys.stderr)
     try:
         previous = json.loads(read(args.output) or "{}")
     except ValueError:

@@ -2965,7 +2965,11 @@ class AppController(QObject):
         plan = self._manual_runtime_plan(game, configuration, plan, measurement_environment)
         from ..services.gpu_memory import launch_prefix as gpu_memory_prefix, game_key as gpu_memory_key
         from ..services.custom_launch import CustomLaunchRepository, launch_key as custom_launch_key
-        prefix = gpu_memory_prefix(gpu_memory_key(game), self._gpu_memory_service.root, metrics=gpu_metrics)
+        try:
+            prefix = gpu_memory_prefix(gpu_memory_key(game), self._gpu_memory_service.root, metrics=gpu_metrics)
+        except Exception as error:  # noqa: BLE001 - protection must never stop the game
+            logger.warning("GPU memory protection is not applied to manual game %s: %s", game.id, error)
+            prefix = []
         custom = CustomLaunchRepository(self._post_processing_service.root).load(custom_launch_key(game))
         if not custom.empty:
             # The GPU-memory scope already waits for every game process; otherwise

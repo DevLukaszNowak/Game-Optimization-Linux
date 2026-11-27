@@ -652,16 +652,21 @@ class OptimizationController:
                     "used (Proton runs without the Steam Runtime container and UMU game fixes)"
                 )
         from ..services.gpu_memory import load_profile as gpu_memory_profile, launch_prefix as gpu_memory_prefix
-        gpu_profile = gpu_memory_profile(key, app._optiscaler_service.profile_repository.root)
         gpu_prefix = []
-        if feature("gpu_memory", gpu_profile.get("priority", False) or gpu_profile.get("smartScope", False)
-                   or gpu_profile.get("pressure", "default") != "default", game.launcher_variant != "flatpak",
-                   "The launcher Flatpak cannot access the host systemd GPU-memory scope"):
-            metrics = None
-            session = app._baseline_sessions.load(key)
-            if session and session.status in {"waiting_for_launcher", "recording", "waiting_for_game_exit"}:
-                metrics = session.directory / "gpu-memory.jsonl"
-            gpu_prefix = gpu_memory_prefix(key, app._optiscaler_service.profile_repository.root, metrics=metrics)
+        try:
+            gpu_profile = gpu_memory_profile(key, app._optiscaler_service.profile_repository.root)
+            if feature("gpu_memory", gpu_profile.get("priority", False) or gpu_profile.get("smartScope", False)
+                       or gpu_profile.get("pressure", "default") != "default", game.launcher_variant != "flatpak",
+                       "The launcher Flatpak cannot access the host systemd GPU-memory scope"):
+                metrics = None
+                session = app._baseline_sessions.load(key)
+                if session and session.status in {"waiting_for_launcher", "recording", "waiting_for_game_exit"}:
+                    metrics = session.directory / "gpu-memory.jsonl"
+                gpu_prefix = gpu_memory_prefix(key, app._optiscaler_service.profile_repository.root, metrics=metrics)
+        except Exception as error:  # noqa: BLE001 - protection must never stop the game
+            logger.warning("GPU memory protection is not applied to %s: %s", key, error)
+            warnings.append(f"GPU memory protection is not applied: {error}")
+            gpu_prefix = []
         command = list(plan.command)
         marker = command.index("%command%") if "%command%" in command else len(command)
         if plan.custom_arguments:
@@ -1683,8 +1688,11 @@ class OptimizationController:
                 gpu_metrics=session.directory / "gpu-memory.jsonl", require_tree=True)
             report = dict(self._app._manual_runtime_reports.get(game_id) or {})
             from ..services.gpu_memory import launch_prefix as gpu_prefix, game_key as gpu_key
-            if gpu_prefix(gpu_key(game), self._app._gpu_memory_service.root):
-                report["gpuMemoryMetrics"] = str(session.directory / "gpu-memory.jsonl")
+            try:
+                if gpu_prefix(gpu_key(game), self._app._gpu_memory_service.root):
+                    report["gpuMemoryMetrics"] = str(session.directory / "gpu-memory.jsonl")
+            except Exception as error:  # noqa: BLE001 - the plan above already launches without it
+                logger.warning("GPU memory metrics are not recorded for %s: %s", game_id, error)
             report.update(baselineSessionId=session.id, timestamp=datetime.now(UTC).isoformat(),
                           runner=support["runner"].get("kind", ""))
             path = self._app._runner_report_path(app_id)

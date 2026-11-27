@@ -45,6 +45,26 @@ _HOST_LAUNCH_START_TIMEOUT_SECONDS = 60.0
 _HOST_LAUNCH_HEARTBEAT_SECONDS = 5.0
 
 
+def _gpu_memory_prefix(app_id: str, root: Path, metrics: Path | None = None) -> list[str]:
+    # GPU memory protection must never stop the game from starting.
+    try:
+        return gpu_memory_prefix(app_id, root, metrics=metrics)
+    except Exception as error:  # noqa: BLE001 - reported, the game starts without the wrapper
+        print(f"game-optimization-run: warning: GPU memory protection is not applied: "
+              f"{error or type(error).__name__}", file=sys.stderr)
+        return []
+
+
+def _gpu_memory_environment(app_id: str, root: Path, environment: Mapping[str, str],
+                            argv: Sequence[str]) -> dict[str, str]:
+    try:
+        return pressure_environment(app_id, root, environment, argv)
+    except Exception as error:  # noqa: BLE001 - reported, the default allocator is kept
+        print(f"game-optimization-run: warning: GPU memory profile is not applied: "
+              f"{error or type(error).__name__}", file=sys.stderr)
+        return {}
+
+
 def _wait_for_baseline_process(
     process: subprocess.Popen[bytes],
     sessions: BaselineSessionRepository,
@@ -733,7 +753,7 @@ def main(
             frame_generation_prefix=fg_prefix,
             frame_generation_report=fg_resolved.report(),
             custom_launch=custom_launch,
-            gpu_memory_environment=pressure_environment(app_id, profiles.root, {**steam_environment, **proton_environment}, game_argv),
+            gpu_memory_environment=_gpu_memory_environment(app_id, profiles.root, {**steam_environment, **proton_environment}, game_argv),
             existing_wine_overrides=steam_environment.get("WINEDLLOVERRIDES", ""),
             proton_environment=proton_environment,
             existing_environment=steam_environment,
@@ -893,7 +913,7 @@ def main(
                 if key in steam_environment:
                     launch_environment[key] = steam_environment[key]
             metrics = baseline_session.directory / "gpu-memory.jsonl" if baseline_session else None
-            gpu_prefix = gpu_memory_prefix(app_id, profiles.root, metrics=metrics)
+            gpu_prefix = _gpu_memory_prefix(app_id, profiles.root, metrics=metrics)
             report["gpuMemoryWrapper"] = gpu_prefix
             if metrics:
                 report["gpuMemoryMetrics"] = str(metrics)
@@ -926,7 +946,7 @@ def main(
                     # Marks the measurement session failed instead of leaving it recording.
                     raise ValueError("a before-launch command failed; the game was not started")
                 process = subprocess.Popen(
-                    [*gpu_memory_prefix(app_id, profiles.root, metrics=baseline_session.directory / "gpu-memory.jsonl"), *plan.command],
+                    [*_gpu_memory_prefix(app_id, profiles.root, metrics=baseline_session.directory / "gpu-memory.jsonl"), *plan.command],
                     stdin=subprocess.DEVNULL,
                     shell=False,
                     env=process_environment,
@@ -969,7 +989,7 @@ def main(
                 )
                 _run_post(plan, process_environment, started=True)
             else:
-                gpu_prefix = gpu_memory_prefix(app_id, profiles.root)
+                gpu_prefix = _gpu_memory_prefix(app_id, profiles.root)
                 full_command = [*gpu_prefix, *plan.command]
                 if plan.pre_launch or plan.post_exit:
                     result = _run_with_hooks(plan, full_command, process_environment)
