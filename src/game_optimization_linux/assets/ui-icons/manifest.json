@@ -574,20 +574,6 @@
     "theme": "light"
   },
   {
-    "filename": "system-controllers.svg",
-    "semantic_name": "Controller",
-    "category": "system",
-    "default_color": "#4FE3B8",
-    "theme": "dark"
-  },
-  {
-    "filename": "system-controllers-on-light.svg",
-    "semantic_name": "Controller",
-    "category": "system",
-    "default_color": "#128A66",
-    "theme": "light"
-  },
-  {
     "filename": "system-runtime.svg",
     "semantic_name": "Runtime",
     "category": "system",

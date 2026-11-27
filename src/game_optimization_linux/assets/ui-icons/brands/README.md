@@ -33,6 +33,6 @@ byte-for-byte on 2026-10-19; no recolouring, cropping or theming. Steam and the
 Steam logo are trademarks of Valve Corporation and identify only the launcher
 a game comes from (Valve "Steam Brand Guidelines and Logos", Steamworks docs).
 
-The full-colour icon is used on both themes. It replaces the previous
-monochrome `couch/launchers/steam*.png` silhouettes, which rendered as a washed
-out light-grey disc on dark covers and plates.
+The full-colour icon is used on both themes. It replaces earlier monochrome
+silhouettes, which rendered as a washed out light-grey disc on dark covers and
+plates.

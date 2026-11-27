@@ -495,12 +495,6 @@ def d_compression_verify() -> list[Shape]:
     return [Shape(block, holes=[c[0], c[1]])], Cut(16.5, 16.5, -58)
 
 
-def d_compressed_block() -> list[Shape]:
-    # Compression profile: the squeezed block with a level bar instead of a check.
-    block = poly(4, 3, 20, 3, 20, 8.5, 17.6, 12, 20, 15.5, 20, 21, 4, 21, 4, 15.5, 6.4, 12, 4, 8.5)
-    return [Shape(block, holes=[rect(8.5, 10.9, 7, 2.2, 1.1)])], Cut(16.5, 16.5, -58)
-
-
 def d_exact_measure() -> list[Shape]:
     # Exact measurement: a crosshair reticle with a precise centre point.
     ticks = [rect(11, 1.8, 2, 4.6, 0.8), rect(11, 17.6, 2, 4.6, 0.8), rect(1.8, 11, 4.6, 2, 0.8), rect(17.6, 11, 4.6, 2, 0.8)]
@@ -586,16 +580,6 @@ def d_folder() -> list[Shape]:
     return [Shape(poly(2.5, 4.5, 9.5, 4.5, 11.8, 7, 21.5, 7, 21.5, 20, 2.5, 20))], Cut(14, 14, -58)
 
 
-def d_controllers() -> list[Shape]:
-    # Controllers: a compact gamepad with a wireless signal arc above it.
-    g = (_arc(7.6, 12.4, 4.6, 180, 270, 6) + _arc(16.4, 12.4, 4.6, 270, 360, 6)
-         + [(21.4, 18.4)] + _arc(18.8, 19.9, 2.5, 10, 120, 6) + [(15, 18.6), (9, 18.6)]
-         + _arc(5.2, 19.9, 2.5, 60, 170, 6) + [(2.6, 18.4)])
-    dpad = poly(7, 10, 8.6, 10, 8.6, 12, 10.6, 12, 10.6, 13.6, 8.6, 13.6, 8.6, 15.6, 7, 15.6, 7, 13.6, 5, 13.6, 5, 12, 7, 12)
-    return [Shape(g, holes=[dpad, circle(15.2, 11.4, 1.15, 20), circle(17.6, 13.8, 1.15, 20)]),
-            accent(band(12, 7.5, 5.2, 3.4, 225, 315, 10)), accent(circle(12, 6.4, 1.2))], Cut(13.4, 14, -58)
-
-
 def d_runtime() -> list[Shape]:
     # Runtime: a layered stack (Flatpak-like) with the top layer lifted.
     return [
@@ -652,324 +636,8 @@ DESKTOP: dict[str, tuple[str, str, object]] = {
     "status-experimental": ("status", "Experimental", d_status_experimental),
     "file-file": ("file", "File", d_file),
     "file-folder": ("file", "Folder", d_folder),
-    "system-controllers": ("system", "Controller", d_controllers),
     "system-runtime": ("system", "Runtime", d_runtime),
 }
-
-# -- Couch-only designs ------------------------------------------------------------
-
-def d_check_updates() -> list[Shape]:
-    # Check for updates: the update badge with a magnifier handle.
-    up = poly(10.5, 5.2, 15.4, 10.2, 12.3, 10.2, 12.3, 15.4, 8.7, 15.4, 8.7, 10.2, 5.6, 10.2)
-    return [Shape(circle(10.5, 10.5, 8.2), holes=[up]), Shape(capsule(16.6, 16.6, 20.4, 20.4, 3.2))], Cut(14, 14, -58)
-
-
-def d_overview() -> list[Shape]:
-    # Overview: a dashboard of four tiles, one highlighted.
-    return [body(rect(2.5, 2.5, 8.6, 8.6, 1.8)), body(rect(12.9, 2.5, 8.6, 8.6, 1.8)),
-            body(rect(2.5, 12.9, 8.6, 8.6, 1.8)), accent(rect(12.9, 12.9, 8.6, 8.6, 1.8))]
-
-
-def d_storage() -> list[Shape]:
-    # Storage: a drive enclosure with an activity light.
-    return [Shape(rect(2.5, 4, 19, 7, 1.8), holes=[circle(17.5, 7.5, 1.1)]),
-            Shape(rect(2.5, 13, 19, 7, 1.8), holes=[circle(17.5, 16.5, 1.1)])], Cut(12, 12, -58)
-
-
-def d_optimization() -> list[Shape]:
-    # Optimization: a gauge dial with the needle pushed into the high range.
-    return [Shape(band(12, 14, 9.8, 5.4, 180, 360, 30)),
-            accent(capsule(12, 14, 17.2, 7.8, 2.4)), accent(circle(12, 14, 2.4))], Cut(12, 12, -58)
-
-
-def d_optiscaler_tile() -> list[Shape]:
-    # OptiScaler: a frame being scaled up along the diagonal (upscaling).
-    return [body(rect(2.5, 9.5, 12, 12, 1.8), holes=[rect(5.5, 12.5, 6, 6, 1)]),
-            accent(poly(13, 2.5, 21.5, 2.5, 21.5, 11, 18.6, 11, 18.6, 7.5, 13.2, 12.9, 11.1, 10.8, 16.5, 5.4, 13, 5.4))]
-
-
-def d_volume() -> list[Shape]:
-    # Volume: a speaker with two sound arcs.
-    return [body(poly(2.5, 8.5, 6.5, 8.5, 12, 4, 12, 20, 6.5, 15.5, 2.5, 15.5)),
-            accent(band(12.5, 12, 6.4, 4.2, -50, 50, 12)), accent(band(12.5, 12, 9.8, 7.6, -50, 50, 12))]
-
-
-def d_gamemode() -> list[Shape]:
-    # GameMode: a bold lightning bolt (performance governor).
-    bolt = poly(14.5, 1.5, 3.5, 13.5, 10.6, 13.5, 8.6, 22.5, 20.5, 9.5, 13.2, 9.5)
-    return [Shape(bolt)], Cut(12.5, 12, -58)
-
-
-def d_gamescope() -> list[Shape]:
-    # Gamescope: a micro-compositor - the display frame holds a smaller game
-    # window, and an accent arrow pushes it toward the frame corner (scaling /
-    # fitting the game to the output). Distinct from the GameMode bolt.
-    return [body(rect(2, 3.5, 20, 14.5, 2), holes=[rect(5, 6.5, 14, 8.5, 1)]),
-            accent(rect(6.2, 9.4, 5.6, 4.2, 0.8)),
-            *[s.as_("accent") for s in arrow(13.2, 12.4, 17.6, 8, 1.8, head=2.8, head_w=4)],
-            body(rect(8, 19.5, 8, 2.2, 1.1))]
-
-
-# -- glyph-only designs (Couch controls, metrics, Gamescope/MangoHud settings) ------
-
-def screen(inner: list[Shape] | None = None) -> list[Shape]:
-    """Shared display chassis used by the Gamescope/monitor family."""
-    return [body(rect(2, 3.5, 20, 15, 1.8), holes=[rect(4.6, 6.1, 14.8, 9.8, 0.8)]),
-            *(inner or []), body(rect(7.5, 20, 9, 2.2, 1.1))]
-
-
-def d_backspace() -> list[Shape]:
-    c = cross(13.6, 12, 2.4, 1.9)
-    return [Shape(poly(2.5, 12, 8.5, 4.5, 21.5, 4.5, 21.5, 19.5, 8.5, 19.5), holes=[c[0], c[1]])], Cut(16, 15, -58)
-
-
-def d_borderless() -> list[Shape]:
-    # Borderless window: the pane fills the whole screen, no bezel at all.
-    return [Shape(rect(2.5, 4.5, 19, 15, 1.6))], Cut(13, 12, -58)
-
-
-def d_fullscreen() -> list[Shape]:
-    cs = []
-    for (x, y, sx, sy) in ((2.5, 2.5, 1, 1), (21.5, 2.5, -1, 1), (2.5, 21.5, 1, -1), (21.5, 21.5, -1, -1)):
-        cs.append(poly(x, y, x + 7.5 * sx, y, x + 7.5 * sx, y + 2.6 * sy, x + 2.6 * sx, y + 2.6 * sy,
-                       x + 2.6 * sx, y + 7.5 * sy, x, y + 7.5 * sy))
-    return [Shape(c) for c in cs]
-
-
-def d_windowed() -> list[Shape]:
-    return [Shape(rect(2.5, 4, 19, 16, 1.8), holes=[rect(5, 9, 14, 8.5, 0.8)])], Cut(14, 14, -58)
-
-
-def d_desktop() -> list[Shape]:
-    return screen(), Cut(16, 13, -58)
-
-
-def d_details() -> list[Shape]:
-    return [Shape(rect(3.5, 2.5, 17, 19, 2.2), holes=[rect(7, 7, 10, 2, 1), rect(7, 11, 10, 2, 1), rect(7, 15, 6.5, 2, 1)])], Cut(16, 16, -58)
-
-
-def d_filter() -> list[Shape]:
-    return [Shape(poly(2.5, 4, 21.5, 4, 14.2, 13, 14.2, 20.5, 9.8, 22, 9.8, 13))]
-
-
-def d_fit() -> list[Shape]:
-    # Image fit: a frame with inward arrows at opposite corners.
-    return [body(rect(2.5, 3.5, 19, 17, 2), holes=[rect(5.5, 6.5, 13, 11, 1)]),
-            *[s.as_("accent") for s in arrow(6.8, 15.2, 10.6, 11.4, 1.8, head=2.8, head_w=3.8)],
-            *[s.as_("accent") for s in arrow(17.2, 8.8, 13.4, 12.6, 1.8, head=2.8, head_w=3.8)]]
-
-
-def d_fps() -> list[Shape]:
-    return [Shape(band(12, 14.5, 10, 6, 180, 360, 30)), accent(capsule(12, 14.5, 17, 8.2, 2.3)), accent(circle(12, 14.5, 2.3))], Cut(12, 12, -58)
-
-
-def d_fps_limit() -> list[Shape]:
-    return [Shape(band(12, 15.5, 9.6, 5.6, 180, 360, 30)), accent(capsule(12, 15.5, 12, 9, 2.3)), accent(circle(12, 15.5, 2.3)),
-            body(rect(6, 2.5, 12, 2.4, 1.2))], Cut(12, 13, -58)
-
-
-def d_frametime() -> list[Shape]:
-    return [body(rect(2.5, 18.5, 19, 2.2, 1.1)), body(rect(3.5, 11, 2.6, 6, 1)), body(rect(7.6, 12, 2.6, 5, 1)),
-            accent(rect(11.7, 4, 2.6, 13, 1)), body(rect(15.8, 11.5, 2.6, 5.5, 1)), body(rect(18.3, 12.5, 2.6, 4.5, 1))]
-
-
-def d_grab() -> list[Shape]:
-    # Capture keyboard: a key row the compositor takes over.
-    return [Shape(rect(2.5, 6, 19, 12, 2.4), holes=[rect(6, 9.5, 3, 2, 0.6), rect(10.5, 9.5, 3, 2, 0.6), rect(15, 9.5, 3, 2, 0.6), rect(7, 13.5, 10, 2, 0.8)])], Cut(16, 14, -58)
-
-
-def d_hdr() -> list[Shape]:
-    # HDR: a sun with eight rays - extended brightness range.
-    rays = []
-    for i in range(8):
-        a = math.radians(i * 45)
-        rays.append(capsule(12 + 7.2 * math.cos(a), 12 + 7.2 * math.sin(a), 12 + 9.2 * math.cos(a), 12 + 9.2 * math.sin(a), 2.2))
-    return [Shape(circle(12, 12, 5.2)), *[Shape(r) for r in rays]], Cut(12, 12, -58)
-
-
-def d_keyboard() -> list[Shape]:
-    holes = [rect(5 + i * 3.2, 7.5, 2, 2, 0.5) for i in range(5)] + [rect(5 + i * 3.2, 11, 2, 2, 0.5) for i in range(5)] + [rect(7, 14.5, 10, 2, 0.8)]
-    return [Shape(rect(2.5, 5, 19, 14, 2), holes=holes)], Cut(17, 15, -58)
-
-
-def d_library_offline() -> list[Shape]:
-    # Library offline: the gamepad, cut through by a wide diagonal gap with
-    # the lower half dimmed - "disconnected".
-    shapes, _ = d_games()
-    return [Shape(shapes[0].outer, shapes[0].holes, opacity=1.0)], Cut(12, 12, 45, gap=3.0)
-
-
-def d_memory() -> list[Shape]:
-    # Memory: a RAM module - two chips cut out, a contact row below.
-    return [Shape(rect(2.5, 4, 19, 12, 1.6), holes=[rect(5.5, 7, 5.5, 6, 0.8), rect(13, 7, 5.5, 6, 0.8)]),
-            *[Shape(rect(4 + i * 3.2, 17.5, 2.2, 3, 0.6)) for i in range(6)]], Cut(14, 12, -58)
-
-
-def d_more() -> list[Shape]:
-    return [body(circle(5, 12, 2.4)), Shape(circle(12, 12, 2.4)), accent(circle(19, 12, 2.4))]
-
-
-def d_next() -> list[Shape]:
-    c = chevron(12, 12, 7, 3.2, "right")
-    return [Shape(c[0]), Shape(c[1])]
-
-
-def d_previous() -> list[Shape]:
-    c = chevron(12, 12, 7, 3.2, "left")
-    return [Shape(c[0]), Shape(c[1])]
-
-
-def d_position() -> list[Shape]:
-    # Overlay position: a HUD box pinned in one corner of the screen.
-    return screen([accent(rect(5.6, 7.1, 6, 4, 0.6))])
-
-
-def d_preset() -> list[Shape]:
-    # Preset: a stack of cards with the top card lifted.
-    return [body(rect(4.5, 9, 15, 11, 1.8)), accent(rect(2.5, 3.5, 15, 11, 1.8), holes=[rect(5.5, 6.5, 9, 2, 1), rect(5.5, 10, 6, 2, 1)])]
-
-
-def d_resolution_game() -> list[Shape]:
-    return screen([accent(rect(7.5, 8.5, 9, 5, 0.8))])
-
-
-def d_resolution_output() -> list[Shape]:
-    return screen([accent(rect(4.6, 6.1, 14.8, 9.8, 0.8))])
-
-
-def d_save() -> list[Shape]:
-    return [Shape(poly(2.5, 2.5, 17.5, 2.5, 21.5, 6.5, 21.5, 21.5, 2.5, 21.5), holes=[rect(6, 2.5, 10, 5.5, 0.6), rect(6.5, 13, 11, 6, 1)])], Cut(16, 16, -58)
-
-
-def d_scan_source() -> list[Shape]:
-    # Recognition source: a scanning beam across the screen.
-    return screen([accent(rect(4.6, 10, 14.8, 2.2, 1.1))])
-
-
-def d_sharpness() -> list[Shape]:
-    return [Shape(poly(12, 2.5, 21.5, 12, 12, 21.5, 2.5, 12), holes=[poly(12, 7.5, 16.5, 12, 12, 16.5, 7.5, 12)])]
-
-
-def d_sort() -> list[Shape]:
-    return [body(rect(2.5, 4, 19, 2.6, 1.3)), body(rect(2.5, 10.7, 13, 2.6, 1.3)), accent(rect(2.5, 17.4, 7, 2.6, 1.3))]
-
-
-def d_source() -> list[Shape]:
-    # Game source / launcher: a tag.
-    return [Shape(poly(2.5, 2.5, 12, 2.5, 21.5, 12, 12, 21.5, 2.5, 12), holes=[circle(7.2, 7.2, 1.7)])]
-
-
-def d_start() -> list[Shape]:
-    return [Shape(poly(6, 3, 21, 12, 6, 21))]
-
-
-def d_stop() -> list[Shape]:
-    return [Shape(rect(4, 4, 16, 16, 2.4))]
-
-
-def d_temperature() -> list[Shape]:
-    return [Shape(rect(9, 2.5, 6, 13, 3), holes=[rect(11, 7, 2, 7)]), Shape(circle(12, 17.5, 4.5)), accent(circle(12, 17.5, 2.2)), accent(rect(11, 10, 2, 7))], Cut(14, 14, -58)
-
-
-def d_text_size() -> list[Shape]:
-    big = poly(1.8, 20, 7.3, 3.5, 10.8, 3.5, 16.3, 20, 13.1, 20, 11.8, 15.8, 6.3, 15.8, 5, 20)
-    small = poly(14.6, 20, 17.7, 11, 19.5, 11, 22.4, 20, 20.3, 20, 19.7, 18, 17.4, 18, 16.8, 20)
-    return [body(big, holes=[poly(7.3, 12.8, 9.05, 7.2, 10.8, 12.8)]), accent(small, holes=[poly(18, 16, 18.6, 13.6, 19.2, 16)])]
-
-
-def d_toggle_on() -> list[Shape]:
-    return [accent(rect(2.5, 6.5, 19, 11, 5.5), holes=[circle(16.5, 12, 3.8)])]
-
-
-def d_toggle_off() -> list[Shape]:
-    return [body(rect(2.5, 6.5, 19, 11, 5.5), holes=[rect(4.6, 8.6, 14.8, 6.8, 3.4)]), body(circle(7.5, 12, 2.6))]
-
-
-def d_usage() -> list[Shape]:
-    return [body(rect(2.5, 14, 4, 7.5, 1)), body(rect(8, 10, 4, 11.5, 1)), accent(rect(13.5, 6, 4, 15.5, 1)), accent(rect(17.5, 2.5, 4, 19, 1))]
-
-
-def d_vrr() -> list[Shape]:
-    # VRR: a refresh wave whose wavelength varies across the screen.
-    wave = []
-    for i in range(0, 41):
-        t = i / 40
-        wave.append((4.6 + t * 14.8, 11 + 2.4 * math.sin(t * 3.0 * math.pi * (0.6 + t))))
-    thick = [(x, y - 1.1) for x, y in wave] + [(x, y + 1.1) for x, y in reversed(wave)]
-    return screen([accent(thick)])
-
-
-# Couch tiles (couch/*.svg) and actions (couch/actions/*.svg): dark-surface only
-# artwork, tinted monochrome by CouchIcon on light surfaces.
-COUCH_TILES: dict[str, tuple[str, object]] = {
-    "library": ("Library", d_games),
-    "tasks": ("Tasks", d_tasks),
-    "updates": ("Updates", d_updates),
-    "settings": ("Settings", d_settings),
-    "launch": ("Launch", d_launch),
-    "check-updates": ("Check for updates", d_check_updates),
-    "overview": ("Overview", d_overview),
-    "storage": ("Storage", d_storage),
-    "optimization": ("Optimization", d_optimization),
-    "optiscaler": ("OptiScaler", d_optiscaler_tile),
-
-}
-COUCH_ACTIONS: dict[str, tuple[str, object]] = {
-    "analyze": ("Analyze", d_analyze),
-    "verify-compression": ("Verify compression", d_compression_verify),
-    "apply-optimization": ("Apply optimization", d_optimization_profile),
-
-
-    "volume": ("Volume", d_volume),
-
-
-    "install": ("Install", d_install),
-    "remove": ("Remove", d_remove),
-    "gamemode": ("GameMode", d_gamemode),
-    "gamescope": ("Gamescope", d_gamescope),
-    # "mangohud" is upstream brand artwork (brands/README.md) - never generated.
-}
-COUCH_DARK = ("#E3ECF2", "#4FE3B8")
-
-# Couch glyphs (couch/glyphs/*.svg + *-on-light.svg). "mangohud" is brand artwork.
-GLYPHS: dict[str, tuple[str, object]] = {
-    "analyze": ("Analyze", d_analyze), "backspace": ("Backspace", d_backspace),
-    "borderless": ("Borderless", d_borderless), "cancel": ("Cancel", d_cancel),
-     "compress": ("Compress", d_compress),
-    "compression-profile": ("Compression profile", d_compressed_block),
-    "controller": ("Controller", d_games), "desktop": ("Desktop", d_desktop),
-    "details": ("Details", d_details), "download": ("Download", d_download),
-    "filter": ("Filter", d_filter), "fit": ("Image fit", d_fit),
-    "fps-limit": ("FPS limit", d_fps_limit), "fps": ("FPS", d_fps),
-    "frametime": ("Frametime", d_frametime), "fullscreen": ("Fullscreen", d_fullscreen),
-    "gamemode": ("GameMode", d_gamemode), "gamescope": ("Gamescope", d_gamescope),
-    "grab": ("Capture keyboard", d_grab), "hdr": ("HDR", d_hdr),
-    "info": ("Information", d_status_information), "install": ("Install", d_install),
-    "keyboard": ("Keyboard", d_keyboard), "launch": ("Launch", d_launch),
-    "library-offline": ("Library offline", d_library_offline), "library": ("Library", d_games),
-    "memory": ("Memory", d_memory), "more": ("More", d_more),
-    "next": ("Next", d_next), "optimization": ("Optimization", d_optimization),
-    "optiscaler": ("OptiScaler", d_optiscaler_tile), "overview": ("Overview", d_overview),
-    "position": ("Position", d_position), "preset": ("Preset", d_preset),
-    "previous": ("Previous", d_previous), "refresh": ("Refresh", d_refresh),
-     "remove": ("Remove", d_remove),
-    "resolution-game": ("Game resolution", d_resolution_game),
-    "resolution-output": ("Output resolution", d_resolution_output),
-    "save": ("Save", d_save), "scan-source": ("Recognition source", d_scan_source),
-    "search": ("Search", d_search), "settings": ("Settings", d_settings),
-    "sharpness": ("Sharpness", d_sharpness), "sort": ("Sort", d_sort), "source": ("Source", d_source),
-     "start": ("Start", d_start),
-    "status-error": ("Error", d_status_error), "status-ready": ("Ready", d_status_success),
-    "status-warning": ("Warning", d_status_warning), "stop": ("Stop", d_stop),
-    "storage": ("Storage", d_storage),
-    "tasks": ("Tasks", d_tasks), "temperature": ("Temperature", d_temperature),
-    "text-size": ("Text size", d_text_size), "toggle-off": ("Off", d_toggle_off),
-    "toggle-on": ("On", d_toggle_on), "tune": ("Tune", d_advanced), "updates": ("Updates", d_updates),
-    "usage": ("Usage", d_usage), "verify-compression": ("Verify compression", d_compression_verify),
-    "verify": ("Verify", d_verify),  "volume": ("Volume", d_volume),
-    "vrr": ("VRR", d_vrr), "windowed": ("Windowed", d_windowed),
-}
-GLYPH_STATUS_TONE = {"status-error": "error", "status-ready": "success", "status-warning": "warning"}
 
 # Status icons keep their semantic colour in both themes.
 STATUS_TONE = {"status-success": "success", "status-warning": "warning",
@@ -1001,19 +669,6 @@ def build_all() -> dict[str, str]:
             manifest.append({"filename": f"{stem}{suffix}.svg", "semantic_name": name,
                              "category": category, "default_color": palette[1], "theme": theme})
     files["manifest.json"] = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
-    for stem, (name, design) in COUCH_TILES.items():
-        shapes, cut = unpack(design())
-        files[f"couch/{stem}.svg"] = render_svg(name, shapes, COUCH_DARK, cut)
-    for stem, (name, design) in COUCH_ACTIONS.items():
-        shapes, cut = unpack(design())
-        files[f"couch/actions/{stem}.svg"] = render_svg(name, shapes, COUCH_DARK, cut)
-    for stem, (name, design) in GLYPHS.items():
-        shapes, cut = unpack(design())
-        tone = GLYPH_STATUS_TONE.get(stem)
-        dark = STATUS_DARK[tone] if tone else COUCH_DARK
-        light = STATUS_LIGHT[tone] if tone else LIGHT
-        files[f"couch/glyphs/{stem}.svg"] = render_svg(name, shapes, dark, cut)
-        files[f"couch/glyphs/{stem}-on-light.svg"] = render_svg(name, shapes, light, cut)
     return files
 
 
@@ -1026,10 +681,9 @@ def main() -> int:
     stale = []
     # Generated SVGs that are no longer produced must not linger in the
     # package (every packaged Desktop SVG has to be referenced by UiIcons.qml).
-    for existing in list(args.out.glob("*.svg")) + list(args.out.glob("couch/*.svg")) \
-            + list(args.out.glob("couch/actions/*.svg")) + list(args.out.glob("couch/glyphs/*.svg")):
+    for existing in args.out.glob("*.svg"):
         rel = existing.relative_to(args.out).as_posix()
-        if rel not in files and "mangohud" not in rel:
+        if rel not in files:
             if args.check:
                 stale.append(rel + " (orphan)")
             else:
