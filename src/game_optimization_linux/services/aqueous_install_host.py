@@ -40,7 +40,8 @@ WAYLAND_PROTOCOLS = {"url": "https://gitlab.freedesktop.org/wayland/wayland-prot
                      "sha256": "4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5", "size": None}
 FEDORA_PACKAGES = (
     "git", "curl", "patch", "tar", "gzip", "xz", "gcc", "gcc-c++", "clang", "llvm", "lld", "binutils", "meson",
-    "ninja-build", "pkgconf-pkg-config", "scdoc", "glslang", "glslc", "hwdata", "python3",
+    "ninja-build", "pkgconf-pkg-config", "scdoc", "glslang", "glslc", "hwdata", "python3", "jq", "diffutils",
+    "findutils", "file", "libasan", "libubsan",
     "pkgconfig(wayland-protocols) >= 1.49", "pkgconfig(wayland-server)", "pkgconfig(wayland-client)",
     "pkgconfig(wayland-scanner)", "pkgconfig(xkbcommon)", "pkgconfig(libinput)", "pkgconfig(libevdev)",
     "pkgconfig(pixman-1)", "pkgconfig(libdrm)", "pkgconfig(gbm)", "pkgconfig(egl)", "pkgconfig(glesv2)",
@@ -49,7 +50,8 @@ FEDORA_PACKAGES = (
     "pkgconfig(xcb-composite)", "pkgconfig(xcb-ewmh)", "pkgconfig(xcb-icccm)", "pkgconfig(xcb-render)",
     "pkgconfig(xcb-res)", "pkgconfig(xcb-xfixes)", "pkgconfig(xcb-errors)", "pkgconfig(xcb-renderutil)",
     "pkgconfig(xcb-dri3)", "pkgconfig(xcb-present)", "pkgconfig(xcb-shm)", "pkgconfig(xcb-xinput)",
-    "pkgconfig(libsystemd)", "pkgconfig(libpipewire-0.3)", "xorg-x11-server-Xwayland")
+    "pkgconfig(libsystemd)", "pkgconfig(libpipewire-0.3)", "pkgconfig(libpng)", "pkgconfig(freetype2)",
+    "pkgconfig(fontconfig)", "pkgconfig(inih)", "xorg-x11-server-Xwayland")
 DEBIAN_PACKAGES = (
     "git", "curl", "patch", "tar", "xz-utils", "build-essential", "clang", "llvm", "lld", "meson", "ninja-build",
     "pkgconf", "scdoc", "glslang-tools", "glslc", "hwdata", "python3", "libwayland-dev", "wayland-protocols",
@@ -58,7 +60,8 @@ DEBIAN_PACKAGES = (
     "liblcms2-dev", "libvulkan-dev", "libsystemd-dev", "libpipewire-0.3-dev", "libxcb1-dev",
     "libxcb-composite0-dev", "libxcb-ewmh-dev", "libxcb-icccm4-dev", "libxcb-render0-dev", "libxcb-res0-dev",
     "libxcb-xfixes0-dev", "libxcb-errors-dev", "libxcb-render-util0-dev", "libxcb-dri3-dev",
-    "libxcb-present-dev", "libxcb-shm0-dev", "libxcb-xinput-dev", "xwayland")
+    "libxcb-present-dev", "libxcb-shm0-dev", "libxcb-xinput-dev", "xwayland", "libpng-dev", "libfreetype-dev",
+    "libfontconfig-dev", "libinih-dev", "jq", "diffutils", "file")
 # wlroots 0.20.2 meson.build minimums; wayland-protocols < 1.49 is built privately.
 DEBIAN_MINIMUMS = {"libdrm-dev": "2.4.129", "libxkbcommon-dev": "1.8.0", "libpixman-1-dev": "0.43.0",
                    "libinput-dev": "1.19.0", "libdisplay-info-dev": "0.2.0", "libliftoff-dev": "0.4.0",

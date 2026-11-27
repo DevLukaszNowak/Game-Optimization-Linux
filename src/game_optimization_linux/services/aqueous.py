@@ -95,7 +95,7 @@ def is_available() -> bool:
                                   capture_output=True, timeout=3, check=False).returncode == 0:
                     return True
             except (OSError, subprocess.SubprocessError):
-                return False
+                continue
         return False
     return bool(executable())
 

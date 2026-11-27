@@ -141,8 +141,15 @@ class InstallJob:
                     result = self._step(verb, log)
                     if result.get("error"):
                         raise ValueError(result["error"])
-            self._update(state="complete", phase="done", result=result)
-            self.refresh_plan()
+            # Installed means it starts: never trust a step's exit status alone.
+            self._update(phase="verify")
+            after = self.planner()
+            if after.get("method") != "installed":
+                raise ValueError("The installation finished but Aqueous does not start (" +
+                                 str(after.get("reason") or "aqueous -version failed") + "). See " + str(path))
+            with self.lock:
+                self.plan = after
+            self._update(state="complete", phase="done", result={**result, "version": after.get("version", "")})
         except Exception as error:  # reported to the UI, never raised into Qt
             self._update(state="cancelled" if self.cancelled else "failed", error=str(error))
         finally:

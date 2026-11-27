@@ -40,6 +40,7 @@ ColumnLayout {
         case "wlroots": return qsTr("Building wlroots")
         case "compositor": return qsTr("Building Aqueous")
         case "install": return qsTr("Installing")
+        case "verify": return qsTr("Checking that Aqueous starts")
         default: return String(phase || "")
         }
     }
