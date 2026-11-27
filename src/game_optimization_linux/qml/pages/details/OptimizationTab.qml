@@ -42,6 +42,14 @@ Item {
     property string aqueousAnchor: "center"
     property string aqueousSize: "native"
     property string aqueousBufferPolicy: "native"
+    readonly property var aqueousDefaults: ({resolution: "", refresh: 0, outputScale: 0, scaleFilter: "", keepRender: false,
+        xwayland: true, xwaylandScaling: "legacy", gpuPolicy: "follow", renderGpu: "auto", presentation: "auto"})
+    property var aqueousOptions: ({})
+    function setAqueousOption(key, value) {
+        var next = Object.assign({}, aqueousOptions)
+        next[key] = value
+        aqueousOptions = next
+    }
     function refreshScope() {
         if (!controller || !controller.getScopeProfile || !gameId) return
         scopeProfile = controller.getScopeProfile(gameId) || ({})
@@ -54,12 +62,18 @@ Item {
         aqueousAnchor = String(scopeProfile.anchor || "center")
         aqueousSize = String(scopeProfile.size || "native")
         aqueousBufferPolicy = String(scopeProfile.buffer_scale_policy || "native")
+        var options = {}
+        for (var key in aqueousDefaults)
+            options[key] = scopeProfile[key] !== undefined ? scopeProfile[key] : aqueousDefaults[key]
+        aqueousOptions = options
     }
     function saveScope(remove) {
         if (!controller || !controller.saveScopeProfile) return
         var values = {scope: remove ? "none" : selectedScope, fullscreen: aqueousFullscreen, layout: aqueousLayout,
             appId: aqueousAppId, output: aqueousOutput, anchor: aqueousAnchor, size: aqueousSize,
-            buffer_scale_policy: aqueousBufferPolicy, vrr: false, hdr: false}
+            buffer_scale_policy: aqueousBufferPolicy}
+        for (var key in aqueousDefaults)
+            values[key] = aqueousOptions[key] !== undefined ? aqueousOptions[key] : aqueousDefaults[key]
         if (aqueousWorkspace > 0) values.workspace = aqueousWorkspace
         var result = controller.saveScopeProfile(gameId, values)
         if (!result || !result.success) {
@@ -950,6 +964,9 @@ Item {
                         visible: !Boolean(tab.scopeProfile.available)
                         onChanged: tab.refreshScope()
                     }
+                    Label { objectName: "aqueousLauncherUnsupported"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+                        visible: Boolean(tab.scopeProfile.available) && !Boolean(tab.scopeProfile.fullIntegrationAvailable)
+                        text: qsTr("Aqueous is installed. GameOpti starts it only for native Steam games launched through the GameOpti runner.") }
                     SettingRow {
                         visible: Boolean(tab.scopeProfile.fullIntegrationAvailable)
                         Layout.fillWidth: true
@@ -976,9 +993,6 @@ Item {
                         SettingRow { Layout.fillWidth: true; title: qsTr("Layout")
                             AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Game"), qsTr("Floating")]; currentIndex: tab.aqueousLayout === "floating" ? 1 : 0; onActivated: function(index) { tab.aqueousLayout = index === 1 ? "floating" : "game" } }
                         }
-                        SettingRow { Layout.fillWidth: true; title: "VRR"; description: qsTr("Per-app support not verified; unavailable")
-                            AppSwitch { enabled: false; checked: false }
-                        }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Window app_id / WM_CLASS"); description: qsTr("Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.")
                             AppTextField { objectName: "aqueousMatcher"; Layout.preferredWidth: 220; text: tab.aqueousAppId; onTextEdited: tab.aqueousAppId = text }
                         }
@@ -997,9 +1011,60 @@ Item {
                         SettingRow { Layout.fillWidth: true; title: qsTr("Client buffer scaling"); description: qsTr("Integer-ceil may use larger buffers and more GPU memory.")
                             AppComboBox { Layout.preferredWidth: 220; model: ["native", "integer-ceil"]; currentIndex: tab.aqueousBufferPolicy === "integer-ceil" ? 1 : 0; onActivated: function(index) { tab.aqueousBufferPolicy = model[index] } }
                         }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("HDR passthrough"); description: qsTr("Per-app support not verified; unavailable")
-                            AppSwitch { enabled: false; checked: false }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Window resolution"); description: qsTr("Size of the nested Aqueous window, for example 2560x1440. Empty uses the default.")
+                            AppTextField { objectName: "aqueousResolution"; Layout.preferredWidth: 220; placeholderText: "1920x1080"
+                                text: String(tab.aqueousOptions.resolution || ""); onTextEdited: tab.setAqueousOption("resolution", text.trim()) }
                         }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Refresh rate (Hz, 0 = default)"); description: qsTr("Used together with the window resolution.")
+                            SpinBox { from: 0; to: 1000; value: Number(tab.aqueousOptions.refresh || 0)
+                                enabled: Boolean(tab.aqueousOptions.resolution); onValueModified: tab.setAqueousOption("refresh", value) }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Output scale")
+                            AppComboBox { readonly property var values: [0, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+                                Layout.preferredWidth: 220
+                                model: values.map(function(v) { return v ? String(v) : qsTr("Default") })
+                                currentIndex: Math.max(0, values.indexOf(Number(tab.aqueousOptions.outputScale || 0)))
+                                onActivated: function(index) { tab.setAqueousOption("outputScale", values[index]) } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Scaling filter"); description: qsTr("How Aqueous resamples the game when its buffer scale differs from the output. This is not an upscaler such as FSR.")
+                            AppComboBox { readonly property var values: ["", "auto", "bilinear", "nearest", "high-quality"]
+                                Layout.preferredWidth: 220
+                                model: [qsTr("Default"), "auto", "bilinear", "nearest", "high-quality"]
+                                currentIndex: Math.max(0, values.indexOf(String(tab.aqueousOptions.scaleFilter || "")))
+                                onActivated: function(index) { tab.setAqueousOption("scaleFilter", values[index]) } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Keep rendering when hidden")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.keepRender); onToggled: tab.setAqueousOption("keepRender", checked) }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: "XWayland"; description: qsTr("Turn off only for native Wayland games. Proton games usually need XWayland.")
+                            AppSwitch { checked: tab.aqueousOptions.xwayland !== false; onToggled: tab.setAqueousOption("xwayland", checked) }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("XWayland scaling"); description: qsTr("Native gives X11 games sharp output with fractional scaling.")
+                            AppComboBox { Layout.preferredWidth: 220; model: ["legacy", "native"]
+                                enabled: tab.aqueousOptions.xwayland !== false
+                                currentIndex: tab.aqueousOptions.xwaylandScaling === "native" ? 1 : 0
+                                onActivated: function(index) { tab.setAqueousOption("xwaylandScaling", model[index]) } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Game GPU"); description: qsTr("Follow sets the game's GPU to the one Aqueous renders on. Inherit keeps the GPU chosen by the launch settings.")
+                            AppComboBox { readonly property var values: ["follow", "inherit"]
+                                Layout.preferredWidth: 220; model: [qsTr("Follow Aqueous"), qsTr("Inherit")]
+                                currentIndex: tab.aqueousOptions.gpuPolicy === "inherit" ? 1 : 0
+                                onActivated: function(index) { tab.setAqueousOption("gpuPolicy", values[index]) } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Aqueous render GPU")
+                            AppComboBox { readonly property var values: ["auto", "integrated", "discrete"]
+                                Layout.preferredWidth: 220; model: [qsTr("Automatic"), qsTr("Integrated"), qsTr("Discrete")]
+                                currentIndex: Math.max(0, values.indexOf(String(tab.aqueousOptions.renderGpu || "auto")))
+                                onActivated: function(index) { tab.setAqueousOption("renderGpu", values[index]) } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Presentation"); description: qsTr("Copy is a slower fallback for driver problems.")
+                            AppComboBox { readonly property var values: ["auto", "direct", "copy"]
+                                Layout.preferredWidth: 220; model: [qsTr("Automatic"), qsTr("Direct"), qsTr("Copy")]
+                                currentIndex: Math.max(0, values.indexOf(String(tab.aqueousOptions.presentation || "auto")))
+                                onActivated: function(index) { tab.setAqueousOption("presentation", values[index]) } }
+                        }
+                        Label { objectName: "aqueousHdrNote"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
+                            text: qsTr("HDR and VRR only work when Aqueous drives the display directly; the nested window GameOpti starts is SDR.") }
                         Label { Layout.fillWidth: true; text: qsTr("Rules file: %1").arg(String(tab.scopeProfile.rulesPath || "")); color: App.Theme.textSecondary; wrapMode: Text.WrapAnywhere }
                     }
                     RowLayout {

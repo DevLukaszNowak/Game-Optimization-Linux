@@ -50,6 +50,11 @@ else:  # reviewed, standalone stdlib-only host bridge
                 temporary.unlink(missing_ok=True)
 
 SYSTEM_EXECUTABLE = Path("/usr/bin/aqueous")
+# First entry is Aqueous's own default.
+LAUNCH_CHOICES = {"xwaylandScaling": ("legacy", "native"), "gpuPolicy": ("follow", "inherit"),
+                  "renderGpu": ("auto", "integrated", "discrete"), "presentation": ("auto", "direct", "copy")}
+LAUNCH_ENVIRONMENT = {"gpuPolicy": "AQUEOUS_GPU_POLICY", "renderGpu": "AQUEOUS_RENDER_GPU_PREFERENCE",
+                      "presentation": "AQUEOUS_VULKAN_PRESENTATION"}
 INSTALL_URL = "https://github.com/Seafoam-Labs/Aqueous#installation"
 _lock = threading.RLock()
 _process = None
@@ -156,10 +161,31 @@ def _settings(settings: dict) -> dict:
         if type(settings.get(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
     if settings.get("vrr") or settings.get("hdr"):
-        raise ValueError("Per-app VRR/HDR is not supported by this Aqueous integration")
-    value = {"layout": layout, "fullscreen": settings.get("fullscreen", True), "vrr": False, "hdr": False}
+        raise ValueError("HDR and VRR need Aqueous on the display itself; the nested window is SDR")
+    value = {"layout": layout, "fullscreen": settings.get("fullscreen", True)}
+    for key, default in (("keepRender", False), ("xwayland", True)):
+        if type(settings.get(key, default)) is not bool:
+            raise ValueError(f"{key} must be boolean")
+        value[key] = settings.get(key, default)
+    for key, allowed in LAUNCH_CHOICES.items():
+        choice = settings.get(key, allowed[0])
+        if choice not in allowed:
+            raise ValueError(f"Invalid Aqueous {key}")
+        value[key] = choice
+    resolution = settings.get("resolution", "")
+    if not isinstance(resolution, str) or not (resolution == "" or re.fullmatch(r"[1-9][0-9]{1,4}x[1-9][0-9]{1,4}", resolution)):
+        raise ValueError("Resolution must be empty or WxH")
+    refresh = settings.get("refresh", 0)
+    if type(refresh) not in (int, float) or not (refresh == 0 or (resolution and 1 <= refresh <= 1000)):
+        raise ValueError("Refresh rate needs a resolution and must be 1-1000 Hz")
+    scale = settings.get("outputScale", 0)
+    if type(scale) not in (int, float) or not (scale == 0 or 0.5 <= scale <= 3.0):
+        raise ValueError("Output scale must be 0.5-3.0")
+    value.update(resolution=resolution, refresh=refresh, outputScale=scale)
     enums = {"anchor": {"center", "top", "bottom", "left", "right"},
              "buffer_scale_policy": {"native", "integer-ceil"}}
+    if settings.get("scaleFilter", ""):
+        enums["scaleFilter"] = {"auto", "bilinear", "nearest", "high-quality"}
     for key, allowed in enums.items():
         if key in settings:
             if settings[key] not in allowed:
@@ -190,7 +216,31 @@ def generate_rules(app_id: str, settings: dict) -> str:
     # Wayland app_id and XWayland WM_CLASS are distinct matchers (OR rules).
     extra = "".join(f"{key} = {json.dumps(value[key])}\n" for key in
                     ("output", "workspace", "anchor", "size", "buffer_scale_policy") if key in value)
+    if "scaleFilter" in value:
+        extra += f"scale_filter = {json.dumps(value['scaleFilter'])}\n"
+    if value["keepRender"]:
+        extra += "keep_render = true\n"
     return "".join(f'[[window]]\n{matcher} = {json.dumps(app_id)}\nlayout = "{layout}"\nfullscreen = {str(value["fullscreen"]).lower()}\n{extra}\n' for matcher in ("app_id", "class"))
+
+
+def outputs_toml(value: dict) -> str:
+    """Nested output mode/scale; outputs without advertised modes accept any WxH."""
+    lines = []
+    if value.get("resolution"):
+        refresh = value.get("refresh") or 0
+        lines.append(f'mode = "{value["resolution"]}' + (f'@{refresh:g}' if refresh else "") + '"')
+    if value.get("outputScale"):
+        lines.append(f'scale = {float(value["outputScale"])}')
+    return '[[output]]\nname = "*"\n' + "".join(line + "\n" for line in lines) if lines else ""
+
+
+def launch_arguments(value: dict) -> tuple[list[str], dict[str, str]]:
+    flags = [] if value.get("xwayland", True) else ["-no-xwayland"]
+    if value.get("xwayland", True) and value.get("xwaylandScaling", "legacy") != "legacy":
+        flags += ["-xwayland-scaling", value["xwaylandScaling"]]
+    env = {name: value[key] for key, name in LAUNCH_ENVIRONMENT.items()
+           if value.get(key, LAUNCH_CHOICES[key][0]) != LAUNCH_CHOICES[key][0]}
+    return flags, env
 
 
 def rules_path(root: Path = GAMES_CONFIG_DIR) -> Path:
@@ -223,6 +273,22 @@ def _update_rules(app_id, settings, path):
 
 def write_rules(app_id: str, settings: dict, *, path: Path | None = None) -> None:
     _update_rules(app_id, settings, path or rules_path())
+
+
+@contextmanager
+def session_files(key, scope, *, root=GAMES_CONFIG_DIR):
+    """Private rules (and outputs when set) for the nested instance, as environment overrides.
+
+    wm.toml/input.toml/layout.toml stay the user's: they hold the keyboard layout.
+    """
+    with session_rules(key, scope, root=root) as rules:
+        env = {"AQUEOUS_RULES": str(rules)}
+        outputs = outputs_toml(_settings(scope))
+        if outputs:
+            path = rules.with_name("outputs.toml")
+            path.write_text(outputs)
+            env["AQUEOUS_OUTPUTS"] = str(path)
+        yield env
 
 
 @contextmanager
@@ -301,7 +367,8 @@ def select_scope(profile, *, root=GAMES_CONFIG_DIR):
     return profile, selection, warning
 
 
-def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, environment=None) -> subprocess.Popen:
+def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, environment=None,
+                  flags=(), extra_env=None) -> subprocess.Popen:
     """Start -c inside the compositor's child environment, not the parent display.
 
     The command string is parsed as argv, then quoted again; shell operators are
@@ -327,6 +394,7 @@ def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, 
         env["AQUEOUS_MOD"] = "Alt"
         if rules_path is not None:
             env["AQUEOUS_RULES"] = str(Path(rules_path).resolve())
+        env.update(extra_env or {})
         temporary = tempfile.TemporaryDirectory(prefix="gameopti-aqueous-")
         directory = Path(temporary.name)
         # -c starts only after Aqueous has established its own display environment.
@@ -336,7 +404,7 @@ def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, 
         display_file = shlex.quote(str(directory / "display"))
         script = f'printf "%s\\n%s\\n%s\\n" "$WAYLAND_DISPLAY" "${{AQUEOUS_SOCKET-}}" "${{AQUEOUS_INSTANCE-}}" > {display_file}; ' + script
         try:
-            process = subprocess.Popen([binary, "-c", script], env=env, start_new_session=True, shell=False)
+            process = subprocess.Popen([binary, *flags, "-c", script], env=env, start_new_session=True, shell=False)
         except BaseException:
             temporary.cleanup()
             raise
@@ -483,13 +551,14 @@ def main(argv=None):
             print("Aqueous not installed; direct launch", file=sys.stderr)
             result = subprocess.call(command, shell=False)
             return result
-        rules_context = session_rules(app_id, scope, root=root)
-        temporary_rules = rules_context.__enter__()
+        rules_context = session_files(app_id, scope, root=root)
+        session_env = rules_context.__enter__()
         def interrupted(number, _frame):
             raise InterruptedError(f"Aqueous launch interrupted by signal {number}")
         for number in (signal.SIGTERM, signal.SIGINT):
             previous[number] = signal.signal(number, interrupted)
-        launch_nested(scope["appId"], shlex.join(command), rules_path=temporary_rules)
+        flags, launch_env = launch_arguments(scope)
+        launch_nested(scope["appId"], shlex.join(command), flags=flags, extra_env={**launch_env, **session_env})
         next_observation = 0
 
         def observe_window():
