@@ -33,12 +33,6 @@ Item {
     TextEdit { id: clipboardHelper; visible: false }
     property var controller
     property var scopeProfile: ({})
-    property var aqueousDownload: ({})
-    Timer {
-        interval: 400; repeat: true; running: tab.aqueousDownload.state === "downloading"
-        onTriggered: if (tab.controller && tab.controller.aqueousDownloadStatus)
-            tab.aqueousDownload = tab.controller.aqueousDownloadStatus()
-    }
     property string selectedScope: "none"
     property bool aqueousFullscreen: true
     property string aqueousLayout: "game"
@@ -950,28 +944,12 @@ Item {
                 padding: 18
                 contentItem: ColumnLayout {
                     Label { text: qsTr("Desktop scope"); color: App.Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
-                    AppButton {
-                        objectName: "downloadAqueousButton"
-                        visible: !Boolean(tab.scopeProfile.fullIntegrationAvailable)
-                        text: qsTr("Download Aqueous")
-                        enabled: tab.aqueousDownload.state !== "downloading"
-                        onClicked: {
-                            if (tab.controller && tab.controller.startAqueousDownload) {
-                                tab.controller.startAqueousDownload()
-                                tab.aqueousDownload = tab.controller.aqueousDownloadStatus()
-                            }
-                        }
+                    AqueousInstallPanel {
+                        Layout.fillWidth: true
+                        controller: tab.controller
+                        visible: !Boolean(tab.scopeProfile.available)
+                        onChanged: tab.refreshScope()
                     }
-                    ProgressBar { Layout.fillWidth: true; visible: tab.aqueousDownload.state === "downloading"
-                        indeterminate: !Number(tab.aqueousDownload.total || 0)
-                        value: Number(tab.aqueousDownload.received || 0) / Math.max(1, Number(tab.aqueousDownload.total || 0)) }
-                    Label { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: App.Theme.textSecondary
-                        visible: Boolean(tab.aqueousDownload.state) && tab.aqueousDownload.state !== "idle"
-                        text: String(tab.aqueousDownload.state || "") + " · " + String(tab.aqueousDownload.phase || "") + " · " + String(tab.aqueousDownload.received || 0)
-                            + (tab.aqueousDownload.errorCategory ? "[" + String(tab.aqueousDownload.errorCategory) + "] " : "")
-                            + String(tab.aqueousDownload.error || "") + "\n"
-                            + String(tab.aqueousDownload.path || tab.aqueousDownload.error || "") + "\n"
-                            + String(tab.aqueousDownload.message || "") }
                     SettingRow {
                         visible: Boolean(tab.scopeProfile.fullIntegrationAvailable)
                         Layout.fillWidth: true

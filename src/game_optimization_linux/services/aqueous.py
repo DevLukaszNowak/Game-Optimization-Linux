@@ -56,17 +56,42 @@ _process = None
 _temporary = None
 
 
+def private_bin() -> Path:
+    """Where GameOpti installs a source build (aqueous_install_host.install_root)."""
+    if __package__:
+        from .host_bootstrap import host_home_directory
+        home = host_home_directory(os.environ)
+    else:
+        home = Path.home()
+    return home / ".local/share/game-optimization-linux/aqueous/1.2.1/bin"
+
+
+def _usable(path: Path) -> bool:
+    return path.is_file() and os.access(path, os.X_OK)
+
+
 def executable() -> str:
-    return shutil.which("aqueous") or (str(SYSTEM_EXECUTABLE) if SYSTEM_EXECUTABLE.is_file() and os.access(SYSTEM_EXECUTABLE, os.X_OK) else "")
+    for candidate in (shutil.which("aqueous"), SYSTEM_EXECUTABLE, private_bin() / "aqueous"):
+        if candidate and _usable(Path(candidate)):
+            return str(candidate)
+    return ""
+
+
+def control_executable() -> str:
+    private = private_bin() / "aqueousctl"
+    return shutil.which("aqueousctl") or (str(private) if _usable(private) else "")
 
 
 def is_available() -> bool:
     if os.environ.get("FLATPAK_ID"):
-        try:
-            return subprocess.run(["flatpak-spawn", "--host", "aqueous", "-version"],
-                                  capture_output=True, timeout=3, check=False).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            return False
+        for binary in ("aqueous", str(private_bin() / "aqueous")):
+            try:
+                if subprocess.run(["flatpak-spawn", "--host", binary, "-version"],
+                                  capture_output=True, timeout=3, check=False).returncode == 0:
+                    return True
+            except (OSError, subprocess.SubprocessError):
+                return False
+        return False
     return bool(executable())
 
 
@@ -89,7 +114,7 @@ def window_observation(app_id, *, environment=None):
     """Read upstream window-info JSON, without guessing a window-to-PID mapping."""
     unavailable = {"available": False, "focused": None, "pidCorrelation": "unavailable", "observedAt": time.time()}
     try:
-        result = subprocess.run(["aqueousctl", "windows", "--json"], capture_output=True,
+        result = subprocess.run([control_executable() or "aqueousctl", "windows", "--json"], capture_output=True,
                                 text=True, timeout=2, check=False, env=environment)
         if result.returncode:
             return unavailable

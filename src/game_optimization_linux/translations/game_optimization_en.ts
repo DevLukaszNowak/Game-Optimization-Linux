@@ -13298,7 +13298,7 @@ Current: %2</translation>
         <source>Best Quality</source>
         <translation>Best Quality</translation>
     </message>
-<message><source>Anchor</source><translation>Anchor</translation></message><message><source>Apply</source><translation>Apply</translation></message><message><source>Client buffer scaling</source><translation>Client buffer scaling</translation></message><message><source>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</source><translation>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</translation></message><message><source>Could not save scope</source><translation>Could not save scope</translation></message><message><source>Desktop scope</source><translation>Desktop scope</translation></message><message><source>Download Aqueous</source><translation>Download Aqueous</translation></message><message><source>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</source><translation>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</translation></message><message><source>Floating</source><translation>Floating</translation></message><message><source>Game</source><translation>Game</translation></message><message><source>Game-mode size (native or WxH)</source><translation>Game-mode size (native or WxH)</translation></message><message><source>HDR passthrough</source><translation>HDR passthrough</translation></message><message><source>Integer-ceil may use larger buffers and more GPU memory.</source><translation>Integer-ceil may use larger buffers and more GPU memory.</translation></message><message><source>Last scope measurement (before start / after exit):
+<message><source>Anchor</source><translation>Anchor</translation></message><message><source>Apply</source><translation>Apply</translation></message><message><source>Client buffer scaling</source><translation>Client buffer scaling</translation></message><message><source>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</source><translation>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</translation></message><message><source>Could not save scope</source><translation>Could not save scope</translation></message><message><source>Desktop scope</source><translation>Desktop scope</translation></message><message><source>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</source><translation>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</translation></message><message><source>Floating</source><translation>Floating</translation></message><message><source>Game</source><translation>Game</translation></message><message><source>Game-mode size (native or WxH)</source><translation>Game-mode size (native or WxH)</translation></message><message><source>HDR passthrough</source><translation>HDR passthrough</translation></message><message><source>Integer-ceil may use larger buffers and more GPU memory.</source><translation>Integer-ceil may use larger buffers and more GPU memory.</translation></message><message><source>Last scope measurement (before start / after exit):
 %1</source><translation>Last scope measurement (before start / after exit):
 %1</translation></message><message><source>Layout</source><translation>Layout</translation></message><message><source>Not installed</source><translation>Not installed</translation></message><message><source>Optional compositor for runner launches. Gamescope settings below remain independent.</source><translation>Optional compositor for runner launches. Gamescope settings below remain independent.</translation></message><message><source>Optional, for example DP-1. Missing outputs use normal placement.</source><translation>Optional, for example DP-1. Missing outputs use normal placement.</translation></message><message><source>Output connector</source><translation>Output connector</translation></message><message><source>Per-app support not verified; unavailable</source><translation>Per-app support not verified; unavailable</translation></message><message><source>Remove</source><translation>Remove</translation></message><message><source>Rules file: %1</source><translation>Rules file: %1</translation></message><message><source>Scope</source><translation>Scope</translation></message><message><source>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</source><translation>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</translation></message><message><source>Window app_id / WM_CLASS</source><translation>Window app_id / WM_CLASS</translation></message><message><source>Workspace (0 = default)</source><translation>Workspace (0 = default)</translation></message></context>
 <context>
@@ -16803,5 +16803,31 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
         <source>Restore</source>
         <translation>Restore</translation>
     </message>
+</context>
+<context>
+    <name>AqueousInstallPanel</name>
+    <message><source>Checking the system</source><translation>Checking the system</translation></message>
+    <message><source>Installing from the Seafoam Labs repository</source><translation>Installing from the Seafoam Labs repository</translation></message>
+    <message><source>Installing build packages</source><translation>Installing build packages</translation></message>
+    <message><source>Downloading Zig</source><translation>Downloading Zig</translation></message>
+    <message><source>Building wayland-protocols</source><translation>Building wayland-protocols</translation></message>
+    <message><source>Downloading the Aqueous source</source><translation>Downloading the Aqueous source</translation></message>
+    <message><source>Building wlroots</source><translation>Building wlroots</translation></message>
+    <message><source>Building Aqueous</source><translation>Building Aqueous</translation></message>
+    <message><source>Installing</source><translation>Installing</translation></message>
+    <message><source>Install Aqueous…</source><translation>Install Aqueous…</translation></message>
+    <message><source>Checking how Aqueous can be installed on this system…</source><translation>Checking how Aqueous can be installed on this system…</translation></message>
+    <message><source>Remove the GameOpti build of Aqueous</source><translation>Remove the GameOpti build of Aqueous</translation></message>
+    <message><source>Steps:</source><translation>Steps:</translation></message>
+    <message><source>Changes to your system:</source><translation>Changes to your system:</translation></message>
+    <message><source>Packages: %1</source><translation>Packages: %1</translation></message>
+    <message><source>I reviewed these changes and want to install Aqueous</source><translation>I reviewed these changes and want to install Aqueous</translation></message>
+    <message><source>Install (Polkit)</source><translation>Install (Polkit)</translation></message>
+    <message><source>Close</source><translation>Close</translation></message>
+    <message><source>Aqueous is installed.</source><translation>Aqueous is installed.</translation></message>
+    <message><source>Installation cancelled.</source><translation>Installation cancelled.</translation></message>
+    <message><source>Installation failed: %1</source><translation>Installation failed: %1</translation></message>
+    <message><source>Full log: %1</source><translation>Full log: %1</translation></message>
+    <message><source>Cancel installation</source><translation>Cancel installation</translation></message>
 </context>
 </TS>

@@ -12,6 +12,7 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Event
@@ -1612,17 +1613,42 @@ class AppController(QObject):
     def gpuMemoryRecovery(self, game_id: str, values: Mapping[str, Any]) -> bool:
         return self._gpu_memory_controller.submit(game_id, "recovery", values)
 
+    def _aqueous_install(self):
+        from ..services.aqueous_install import InstallJob
+        if not hasattr(self, "_aqueous_install_job"):
+            self._aqueous_install_job = InstallJob()
+        return self._aqueous_install_job
+
     @Slot(result=bool)
-    def startAqueousDownload(self) -> bool:
-        from ..services.aqueous_download import DownloadJob
-        if not hasattr(self, "_aqueous_download_job"):
-            self._aqueous_download_job = DownloadJob()
-        return self._aqueous_download_job.start(DATA_DIR / "downloads/aqueous")
+    def checkAqueousInstall(self) -> bool:
+        return self._aqueous_install().refresh_plan()
+
+    @Slot("QVariantMap", result=bool)
+    def startAqueousInstall(self, values: Mapping[str, Any]) -> bool:
+        try:
+            return self._aqueous_install().start(values)
+        except ValueError as error:
+            self._emit_toast(str(error), "error")
+            return False
 
     @Slot(result="QVariantMap")
-    def aqueousDownloadStatus(self) -> dict[str, Any]:
-        job = getattr(self, "_aqueous_download_job", None)
-        return job.status() if job else {"state": "idle", "received": 0, "total": 0}
+    def aqueousInstallStatus(self) -> dict[str, Any]:
+        return self._aqueous_install().status()
+
+    @Slot(result=bool)
+    def cancelAqueousInstall(self) -> bool:
+        return self._aqueous_install().cancel()
+
+    @Slot(result=bool)
+    def removeAqueous(self) -> bool:
+        from ..services import aqueous_install
+        try:
+            aqueous_install.remove()
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            self._emit_toast(str(error), "error")
+            return False
+        self._aqueous_install().refresh_plan()
+        return True
 
     @Slot(str, bool, result="QVariantMap")
     def compareGpuMemory(self, game_id: str, same_scene: bool) -> dict[str, Any]:
