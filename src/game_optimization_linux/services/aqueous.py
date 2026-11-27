@@ -261,12 +261,6 @@ def save_profile(app_id, settings, *, root: Path = GAMES_CONFIG_DIR) -> dict:
 
 
 def select_scope(profile, *, root=GAMES_CONFIG_DIR):
-    try:
-        mode = (Path(root) / "aqueous" / "interface-mode").read_text().strip()
-    except OSError:
-        mode = "desktop"
-    if mode == "couch":
-        return profile, {"scope": "legacy", "active": False}, ""
     selection = load_profile(profile.app_id, root=root)
     scope = selection["scope"]
     active = scope == "aqueous" and runner_supported() and is_available() and bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
@@ -280,13 +274,6 @@ def select_scope(profile, *, root=GAMES_CONFIG_DIR):
     elif scope == "gamescope":
         profile = replace(profile, gamescope_enabled=True, gamescope_mode="native" if profile.gamescope_mode == "disabled" else profile.gamescope_mode)
     return profile, selection, warning
-
-
-def set_interface_mode(mode, *, root=GAMES_CONFIG_DIR):
-    """Runner guard: a Desktop sidecar must never take over Couch launches."""
-    if mode not in {"desktop", "couch"}:
-        raise ValueError("Invalid interface mode")
-    _atomic_write(Path(root) / "aqueous" / "interface-mode", mode + "\n")
 
 
 def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, environment=None) -> subprocess.Popen:
