@@ -16,6 +16,7 @@ nested clipping were removed. Visible path coordinates, their group transforms,
 original orange/green colours and cream background are preserved.
 The icon generator fits this artwork into a 19 × 19 area of a 24 × 24 canvas;
 it does not redraw, recolour, round or stretch the logo.
+`mangohud-24.svg` is that fitted 24 × 24 icon, shown in the MangoHud tab.
 
 The same brand colours are used in both themes. This artwork is an explicit
 exception to GameOpti's functional stroke/duotone icon system, and is not

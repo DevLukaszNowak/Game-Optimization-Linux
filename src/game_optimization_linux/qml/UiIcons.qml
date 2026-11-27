@@ -152,7 +152,7 @@ QtObject {
     readonly property url couchGlyphDesktopOnLight: Qt.resolvedUrl("../assets/ui-icons/couch/glyphs/desktop-on-light.svg")
 
     // Brand artwork keeps its upstream colours in both themes.
-    readonly property url brandMangoHud: Qt.resolvedUrl("../assets/ui-icons/couch/actions/mangohud.svg")
+    readonly property url brandMangoHud: Qt.resolvedUrl("../assets/ui-icons/brands/mangohud-24.svg")
     // Compatibility alias for older callers.
     readonly property url mangoHudTelemetry: brandMangoHud
     readonly property url brandOptiScaler: Theme.dark
@@ -179,7 +179,7 @@ QtObject {
     readonly property url couchRemove: Qt.resolvedUrl("../assets/ui-icons/couch/actions/remove.svg")
     readonly property url couchGameMode: Qt.resolvedUrl("../assets/ui-icons/couch/actions/gamemode.svg")
     readonly property url couchGamescope: Qt.resolvedUrl("../assets/ui-icons/couch/actions/gamescope.svg")
-    readonly property url couchMangoHud: Qt.resolvedUrl("../assets/ui-icons/couch/actions/mangohud.svg")
+    readonly property url couchMangoHud: Qt.resolvedUrl("../assets/ui-icons/brands/mangohud-24.svg")
 
     // Facet glyph set (scripts/build-facet-icons.py, docs/ui-icons.md).
     // Each glyph has artwork for dark surfaces and an OnLight variant.

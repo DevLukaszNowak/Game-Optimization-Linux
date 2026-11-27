@@ -151,6 +151,22 @@ Item {
                             }
                         }
                     }
+
+                    Divider { Layout.fillWidth: true }
+
+                    SettingRow {
+                        Layout.fillWidth: true
+                        title: qsTr("After launching a game")
+                        description: qsTr("Choose what the Game Optimization window should do")
+                        AppComboBox {
+                            property var values: ["Minimize", "Stay open", "Close launcher"]
+                            property var labels: [qsTr("Minimize"), qsTr("Stay open"), qsTr("Close launcher")]
+                            Layout.preferredWidth: 170
+                            model: labels
+                            currentIndex: page.indexOfValue(values, page.setting(["postLaunchBehavior", "post_launch_behavior"], "Minimize"), 0)
+                            onActivated: function(index) { page.save("postLaunchBehavior", values[index]) }
+                        }
+                    }
                 }
             }
 
@@ -980,22 +996,6 @@ Item {
                             AppSwitch {
                                 checked: Boolean(page.setting(["startCouchModeFullscreen", "start_couch_mode_fullscreen"], true))
                                 onToggled: page.save("startCouchModeFullscreen", checked)
-                            }
-                        }
-
-                        Divider { Layout.fillWidth: true }
-
-                        SettingRow {
-                            Layout.fillWidth: true
-                            title: qsTr("After launching a game")
-                            description: qsTr("Choose what the Game Optimization window should do")
-                            AppComboBox {
-                                property var values: ["Minimize", "Stay open", "Close launcher"]
-                                property var labels: [qsTr("Minimize"), qsTr("Stay open"), qsTr("Close launcher")]
-                                Layout.preferredWidth: 170
-                                model: labels
-                                currentIndex: page.indexOfValue(values, page.setting(["postLaunchBehavior", "post_launch_behavior"], "Minimize"), 0)
-                                onActivated: function(index) { page.save("postLaunchBehavior", values[index]) }
                             }
                         }
 
