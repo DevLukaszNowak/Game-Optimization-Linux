@@ -19,7 +19,8 @@
   <a href="#features">Features</a> ·
   <a href="#interface">Interface</a> ·
   <a href="#download-and-install">Download</a> ·
-  <a href="#documentation">Documentation</a>
+  <a href="#documentation">Documentation</a> ·
+  <a href="#support-development">Support</a>
 </p>
 
 <p align="center">
@@ -234,6 +235,22 @@ python -m venv .venv
 [Open an issue](https://github.com/DevVoidPL/Game-Optimization-Linux/issues)
 with the application version, steps to reproduce the problem and **Copy system info**
 from GameOpti. Remove personal data from any attached logs or screenshots.
+
+## Support development
+
+I build GameOpti and my other projects on my own, and they are free and open
+source. I use AI as a coding tool; it helps me make better apps. On many days I
+work on them from morning until late at night.
+
+I pay for development myself, so I look out for promotions, free AI credits and
+other ways to keep the costs down. If you want to help, your support goes toward
+AI tools, games I buy to test compatibility and performance, and new features.
+
+Supporting the project is completely optional. GameOpti stays free either way.
+
+<p align="center">
+  <a href="https://paypal.me/lukaszNowakPL"><img src="https://img.shields.io/badge/PayPal-Support_development-00457C?style=for-the-badge&amp;logo=paypal&amp;logoColor=white" alt="Support GameOpti development via PayPal"></a>
+</p>
 
 ## Credits and license
 
