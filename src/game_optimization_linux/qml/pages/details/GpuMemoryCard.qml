@@ -50,8 +50,29 @@ SurfaceCard {
         case "driver_region": return qsTr("Not available: the GPU driver exposes no dmem memory region.")
         case "booster_installed": return qsTr("dmemcg-booster is not installed.")
         case "booster_units": return qsTr("Installed dmemcg-booster uses old service names. Update it to 0.1.3-2 or newer.")
-        default: return qsTr("Host not prepared yet. Use Prepare host.")
+        default: return (statusData.globalGpuMemory || {}).enabled === false ? qsTr("Turn on GPU memory protection for this PC below.")
+                                                                           : qsTr("Host not prepared yet. Use Prepare host.")
         }
+    }
+    readonly property bool hostNeedsPrepare: ["booster_running", "delegated", "ancestors"].indexOf(blocker) >= 0
+    function runtimeText() {
+        if (!statusData.success) return qsTr("Checking the game…")
+        if (statusData.runtimeProtectionVerified)
+            return statusData.protectionOrigin === "managed_scope" ? qsTr("Game running: GPU memory protection is active.")
+                                                                   : qsTr("Game running: protected by another tool (desktop or Gamescope).")
+        if (statusData.runtimeState === "unprotected") return qsTr("Game running without GPU memory protection.")
+        if ((statusData.gameProcesses || []).length) return qsTr("Game running: protection could not be confirmed. See Advanced for details.")
+        return qsTr("The game is not running. Protection is checked while it runs.")
+    }
+    function smartText() {
+        var smart = statusData.smartScope || ({})
+        var resource = smart.resourceController || ({})
+        if (smart.state === "finished" || resource.state === "finished")
+            return resource.restored === false ? qsTr("Smart GPU Scope: the last session did not restore every setting. See Advanced.")
+                                               : qsTr("Smart GPU Scope: the last session ended and its settings were restored.")
+        if (resource.mode) return qsTr("Smart GPU Scope is running (%1).").arg(String(resource.mode))
+        if (smart.state === "unsupported") return qsTr("Smart GPU Scope can only observe on this system.")
+        return qsTr("Smart GPU Scope starts with the game.")
     }
     function boosterConsentText() {
         if (boosterInstall.method === "pacman")
@@ -135,31 +156,24 @@ SurfaceCard {
             objectName: "gpuMemoryGlobalSwitch"
             textPixelSize: card.controlTextSize
             Layout.fillWidth: true
-            text: qsTr("Enable GameOpti GPU Memory globally (Polkit)")
+            text: qsTr("GPU memory protection on this PC (Polkit)")
             checked: Boolean((card.statusData.globalGpuMemory || {}).enabled)
             enabled: !Boolean(card.statusData.busy) && Boolean(card.statusData.success) && !Boolean(card.system.legacySetup)
             onClicked: card.operation(card.controller.setGpuMemoryGlobal(card.gameId, checked), false)
         }
-        Label {
-            objectName: "gpuMemoryGlobalStatus"
-            Layout.fillWidth: true
-            wrapMode: Text.WordWrap
-            color: App.Theme.textSecondary
-            text: qsTr("Global GPU Memory: %1 · Cleanup: %2").arg(
-                (card.statusData.globalGpuMemory || {}).enabled ? qsTr("On") : qsTr("Off")).arg(
-                String((card.statusData.globalGpuMemory || {}).cleanupState || "unknown"))
-                + "\n" + String((card.statusData.globalGpuMemory || {}).error || "")
-        }
-        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
-            text: qsTr("Global Off blocks new GameOpti protection and allocator changes. Cleanup waits for running sessions; games are not terminated. Per-game Off only changes this game's profile. Independent boosters are preserved. Smart remains an optional observer; global Off is not proof of an externally unprotected baseline.") }
         AppButton {
             objectName: "gpuMemoryCleanupRetry"
             textPixelSize: card.controlTextSize
             text: qsTr("Retry global Off cleanup (Polkit)")
             visible: !(card.statusData.globalGpuMemory || {}).enabled
+                     && ["failed", "uncertain", "waiting_for_sessions"].indexOf(String((card.statusData.globalGpuMemory || {}).cleanupState)) >= 0
             enabled: !card.statusData.busy
             onClicked: card.operation(card.controller.setGpuMemoryGlobal(card.gameId, false), false)
         }
+        AppButton { objectName: "gpuPrepareHost"; textPixelSize: card.controlTextSize; text: qsTr("Prepare host (Polkit)")
+            visible: card.hostNeedsPrepare && Boolean((card.statusData.globalGpuMemory || {}).enabled)
+            enabled: !Boolean(card.statusData.busy) && !Boolean(card.system.legacySetup)
+            onClicked: card.operation(card.controller.setupGpuMemory(card.gameId), false) }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             visible: Boolean((card.system.gpus || []).length)
             text: (card.system.gpus || []).map(function(g) { return String(g.name || g.vendor || "") + " · "
@@ -170,10 +184,6 @@ SurfaceCard {
             text: qsTr("Host boosters - system: %1 · user: %2. Running services are not proof of game protection.")
                 .arg(String((card.system.systemBooster || {}).active || "unknown"))
                 .arg(String((card.system.userBooster || {}).active || "unknown")) }
-        Label { objectName: "gpuActualProtection"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
-            text: Boolean(card.statusData.runtimeProtectionVerified)
-                ? qsTr("Actual game protection: verified by current process evidence (%1)").arg(String(card.statusData.protectionOrigin || "unknown"))
-                : qsTr("Actual game protection: not verified. Saved profile and running boosters do not establish protection.") }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
             visible: Boolean(card.system.legacySetup)
             text: qsTr("Global On is blocked by a legacy Setup journal. Review legacy Setup below; per-game and Smart switches cannot repair host cleanup. Do not delete the journal.") }
@@ -192,16 +202,69 @@ SurfaceCard {
             enabled: card.recoveryApproved && !Boolean(card.statusData.busy) && !(card.legacyReview.blockers || []).length
             onClicked: card.operation(card.controller.gpuMemoryRecovery(card.gameId,
                 {action: "reconcile", approved: card.recoveryApproved, token: card.legacyReview.token}), false) }
+        Label { objectName: "gpuSavedProfile"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+            visible: card.loaded
+            text: ((card.statusData.profile || {}).priority ? qsTr("Saved GameOpti protection: On") : qsTr("Saved GameOpti protection: Off"))
+                + (card.dirty ? " · " + qsTr("Unsaved editor changes") : "") }
+        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
+            visible: card.loaded && !card.statusData.launchSupported
+            text: qsTr("This launcher cannot invoke the host scope. Use native Steam, Heroic, Lutris or a configured manual game. A launcher Flatpak needs its own supported integration; protection is not simulated.") }
+        AppSwitch { objectName: "gpuPrioritySwitch"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Protect this game's GPU memory"); checked: card.priority
+            enabled: !card.statusData.busy && (card.statusData.ready || card.priority)
+            onClicked: { card.priority = checked; card.touch() } }
+        AppSwitch {
+            objectName: "smartGpuScopeSwitch"
+            Layout.fillWidth: true
+            text: qsTr("Smart GPU Scope (balances CPU use while the game runs)")
+            checked: card.smartScope
+            enabled: !card.statusData.busy
+            onClicked: { card.smartScope = checked; card.touch() }
+        }
+        AppComboBox {
+            objectName: "smartResourceMode"
+            Layout.fillWidth: true
+            model: card.system.resourceControlAvailable ? [qsTr("Monitor"), qsTr("Balanced"), qsTr("Performance")] : [qsTr("Monitor")]
+            currentIndex: Math.max(0, ["monitor", "balanced", "performance"].indexOf(card.smartMode))
+            enabled: card.smartScope && !card.statusData.busy
+            onActivated: function(index) { card.smartMode = ["monitor", "balanced", "performance"][index]; card.touch() }
+        }
+        Flow { Layout.fillWidth: true; spacing: 8
+            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Apply for next launch"); kind: "primary"; enabled: card.loaded && !card.statusData.busy
+                onClicked: card.operation(card.controller.applyGpuMemory(card.gameId, {priority: card.priority, smartScope: card.smartScope, smartMode: card.smartMode, pressure: card.pressure, region: card.region, api: card.api}), true) }
+            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Reset editor to defaults"); enabled: !card.statusData.busy; onClicked: card.reset() }
+        }
+        Label { objectName: "gpuRuntimeProtection"; Layout.fillWidth: true; wrapMode: Text.WordWrap
+            color: card.statusData.runtimeProtectionVerified ? App.Theme.text : App.Theme.textSecondary
+            text: card.runtimeText() }
+        Label { objectName: "gpuSmartStatus"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+            visible: card.smartScope && text.length > 0
+            text: card.smartText() }
+        AppButton { textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Advanced controls and measurements")
+            checkable: true; checked: card.expanded; onClicked: card.expanded = checked }
+        Label {
+            objectName: "gpuMemoryGlobalStatus"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: App.Theme.textSecondary
+            visible: card.expanded
+            text: qsTr("Global GPU Memory: %1 · Cleanup: %2").arg(
+                (card.statusData.globalGpuMemory || {}).enabled ? qsTr("On") : qsTr("Off")).arg(
+                String((card.statusData.globalGpuMemory || {}).cleanupState || "unknown"))
+                + "\n" + String((card.statusData.globalGpuMemory || {}).error || "")
+        }
+        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted; visible: card.expanded
+            text: qsTr("Global Off blocks new GameOpti protection and allocator changes. Cleanup waits for running sessions; games are not terminated. Per-game Off only changes this game's profile. Independent boosters are preserved. Smart remains an optional observer; global Off is not proof of an externally unprotected baseline.") }
+        Label { objectName: "gpuActualProtection"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+            visible: card.expanded
+            text: Boolean(card.statusData.runtimeProtectionVerified)
+                ? qsTr("Actual game protection: verified by current process evidence (%1)").arg(String(card.statusData.protectionOrigin || "unknown"))
+                : qsTr("Actual game protection: not verified. Saved profile and running boosters do not establish protection.") }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             visible: card.expanded
             text: qsTr("Host helper: %1. Update only after closing all games; original helper is backed up. Old per-game copied wrappers must be regenerated from this application.")
                 .arg(String((card.system.components || {}).rootHelper || "unknown")) }
         AppButton { text: qsTr("Update host helper (Polkit)"); enabled: !Boolean(card.statusData.busy); visible: card.expanded
             onClicked: card.operation(card.controller.gpuMemoryRecovery(card.gameId, {action: "update-helper"}), false) }
-        Label { objectName: "gpuSavedProfile"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
-            visible: card.loaded
-            text: ((card.statusData.profile || {}).priority ? qsTr("Saved GameOpti protection: On") : qsTr("Saved GameOpti protection: Off"))
-                + (card.dirty ? " · " + qsTr("Unsaved editor changes") : "") }
         Label { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: App.Theme.textMuted
             visible: card.expanded
             text: qsTr("Running kernel: %1 · memory regions: %2").arg(String(card.system.kernel || "-")).arg(card.regions.join(", ") || "-") }
@@ -219,49 +282,24 @@ SurfaceCard {
             text: card.system.ttmProtectionEvidence === "cachyos-backport-btf"
                   ? qsTr("Kernel 7.3 TTM protection: found in the running module.")
                   : qsTr("Kernel 7.3 TTM protection: not found in the running module.") }
-        Flow {
-            Layout.fillWidth: true; spacing: 8
-            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Prepare host and enable globally (Polkit)"); enabled: !Boolean(card.statusData.busy) && !Boolean(card.system.legacySetup)
-                onClicked: card.operation(card.controller.setupGpuMemory(card.gameId), false) }
-            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Restore GameOpti system setup"); enabled: !card.statusData.busy && Boolean(card.system.managedSetup)
-                visible: card.expanded
-                onClicked: card.operation(card.controller.restoreGpuMemorySystem(card.gameId), false) }
-        }
+        AppButton { textPixelSize: card.controlTextSize; text: qsTr("Restore GameOpti system setup (Polkit)"); enabled: !card.statusData.busy && Boolean(card.system.managedSetup)
+            visible: card.expanded
+            onClicked: card.operation(card.controller.restoreGpuMemorySystem(card.gameId), false) }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
             visible: card.expanded
             text: qsTr("Setup uses the distro's dmemcg-booster and systemd. Restore keeps installed packages and independent service settings; it removes only GameOpti's setup changes. Per-game Off does not stop system services.") }
-        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
-            visible: card.loaded && !card.statusData.launchSupported
-            text: qsTr("This launcher cannot invoke the host scope. Use native Steam, Heroic, Lutris or a configured manual game. A launcher Flatpak needs its own supported integration; protection is not simulated.") }
-        AppSwitch { objectName: "gpuPrioritySwitch"; textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Protect this game's GPU memory"); checked: card.priority
-            enabled: !card.statusData.busy && (card.statusData.ready || card.priority)
-            onClicked: { card.priority = checked; card.touch() } }
-        AppSwitch {
-            objectName: "smartGpuScopeSwitch"
-            Layout.fillWidth: true
-            text: qsTr("Smart GPU Scope - session resource controller")
-            checked: card.smartScope
-            enabled: !card.statusData.busy
-            onClicked: { card.smartScope = checked; card.touch() }
-        }
-        AppComboBox {
-            objectName: "smartResourceMode"
-            Layout.fillWidth: true
-            model: card.system.resourceControlAvailable ? [qsTr("Monitor"), qsTr("Balanced"), qsTr("Performance")] : [qsTr("Monitor")]
-            currentIndex: Math.max(0, ["monitor", "balanced", "performance"].indexOf(card.smartMode))
-            enabled: card.smartScope && !card.statusData.busy
-            onActivated: function(index) { card.smartMode = ["monitor", "balanced", "performance"][index]; card.touch() }
-        }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            color: App.Theme.textSecondary
+            color: App.Theme.textMuted
+            visible: card.expanded
             text: qsTr("GPU memory observation: %1. CPU resource policies are independent of GPU Memory ON/OFF; no FPS or VRAM reservation guarantee.").arg(String((card.statusData.smartScope || {}).state || "not_configured"))
         }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            color: App.Theme.textSecondary
+            color: App.Theme.textMuted
+            visible: card.expanded
             property var resource: (card.statusData.smartScope || {}).resourceController || ({})
             text: qsTr("Resource controller: %1\nPolicies: %2\nReason: %3\nRestored: %4\nAqueous connected: %5\nLimitations: %6\nErrors: %7")
                 .arg(String(resource.mode || "not running"))
@@ -272,8 +310,12 @@ SurfaceCard {
                 .arg((resource.unsupported || []).join("; "))
                 .arg((resource.errors || []).concat(resource.conflicts || []).join("; "))
         }
-        AppButton { textPixelSize: card.controlTextSize; Layout.fillWidth: true; text: qsTr("Advanced controls and measurements")
-            checkable: true; checked: card.expanded; onClicked: card.expanded = checked }
+        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
+            visible: card.expanded && Boolean(card.statusData.observedAt)
+            text: qsTr("Observation: %1 · protection is best effort, not a measured benefit").arg(Qt.formatTime(new Date(card.statusData.observedAt), "HH:mm:ss")) }
+        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
+            visible: card.expanded && card.loaded
+            text: qsTr("Measured benefit: unverified until a controlled comparison. Gamescope or desktop protection can remain active in both Off and On.") }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
             visible: card.expanded
             text: qsTr("A private systemd scope is created before game allocations. Plasma/Gamescope may adjust foreground protection. Existing allocations are not moved: restart the game after Apply.") }
@@ -306,26 +348,6 @@ SurfaceCard {
             text: !(card.statusData.tool || {}).noUploadHvv
                 ? qsTr("UPLOAD profile unavailable: no actual Proton launch with verified 32/64-bit vkd3d support was found. Launch normally once, then refresh this page.")
                 : qsTr("UPLOAD profile unavailable: a discrete GPU with a large visible VRAM BAR was not verified. Shared-memory GPUs keep the default allocator.") }
-        Flow { Layout.fillWidth: true; spacing: 8
-            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Apply for next launch"); kind: "primary"; enabled: card.loaded && !card.statusData.busy
-                onClicked: card.operation(card.controller.applyGpuMemory(card.gameId, {priority: card.priority, smartScope: card.smartScope, smartMode: card.smartMode, pressure: card.pressure, region: card.region, api: card.api}), true) }
-            AppButton { textPixelSize: card.controlTextSize; text: qsTr("Reset editor to defaults"); enabled: !card.statusData.busy; onClicked: card.reset() }
-        }
-        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
-            objectName: "gpuRuntimeProtection"
-            text: !card.statusData.success ? qsTr("Checking game process…") : card.statusData.runtimeProtectionVerified
-                ? (card.statusData.protectionOrigin === "managed_scope"
-                    ? qsTr("Game process: protection verified in GameOpti scope")
-                    : qsTr("Game process: independent protection verified, including when GameOpti is Off"))
-                : card.statusData.runtimeState === "unprotected" ? qsTr("Game process: protection absent in the observed cgroup chain")
-                : (card.statusData.gameProcesses || []).length ? qsTr("Game process: protection unverified · incomplete GPU or cgroup evidence")
-                : qsTr("No matching game process detected · runtime protection unverified") }
-        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
-            visible: Boolean(card.statusData.observedAt)
-            text: qsTr("Observation: %1 · protection is best effort, not a measured benefit").arg(Qt.formatTime(new Date(card.statusData.observedAt), "HH:mm:ss")) }
-        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
-            visible: card.loaded
-            text: qsTr("Measured benefit: unverified until a controlled comparison. Gamescope or desktop protection can remain active in both Off and On.") }
         Label { objectName: "gpuMemoryInterruptedSession"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             visible: Boolean(card.statusData.interruptedSession)
             text: qsTr("The last GameOpti session was interrupted before it saved a final state. Its protection data is historical and does not describe the current game.") }

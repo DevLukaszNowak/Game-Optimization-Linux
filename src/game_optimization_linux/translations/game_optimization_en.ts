@@ -3609,6 +3609,21 @@
 </context>
 <context>
     <name>GpuMemoryCard</name>
+    <message><source>Turn on GPU memory protection for this PC below.</source><translation>Turn on GPU memory protection for this PC below.</translation></message>
+    <message><source>Checking the game…</source><translation>Checking the game…</translation></message>
+    <message><source>Game running: GPU memory protection is active.</source><translation>Game running: GPU memory protection is active.</translation></message>
+    <message><source>Game running: protected by another tool (desktop or Gamescope).</source><translation>Game running: protected by another tool (desktop or Gamescope).</translation></message>
+    <message><source>Game running without GPU memory protection.</source><translation>Game running without GPU memory protection.</translation></message>
+    <message><source>Game running: protection could not be confirmed. See Advanced for details.</source><translation>Game running: protection could not be confirmed. See Advanced for details.</translation></message>
+    <message><source>The game is not running. Protection is checked while it runs.</source><translation>The game is not running. Protection is checked while it runs.</translation></message>
+    <message><source>Smart GPU Scope: the last session did not restore every setting. See Advanced.</source><translation>Smart GPU Scope: the last session did not restore every setting. See Advanced.</translation></message>
+    <message><source>Smart GPU Scope: the last session ended and its settings were restored.</source><translation>Smart GPU Scope: the last session ended and its settings were restored.</translation></message>
+    <message><source>Smart GPU Scope is running (%1).</source><translation>Smart GPU Scope is running (%1).</translation></message>
+    <message><source>Smart GPU Scope can only observe on this system.</source><translation>Smart GPU Scope can only observe on this system.</translation></message>
+    <message><source>Smart GPU Scope starts with the game.</source><translation>Smart GPU Scope starts with the game.</translation></message>
+    <message><source>GPU memory protection on this PC (Polkit)</source><translation>GPU memory protection on this PC (Polkit)</translation></message>
+    <message><source>Smart GPU Scope (balances CPU use while the game runs)</source><translation>Smart GPU Scope (balances CPU use while the game runs)</translation></message>
+    <message><source>Restore GameOpti system setup (Polkit)</source><translation>Restore GameOpti system setup (Polkit)</translation></message>
     <message><source>This system</source><translation>This system</translation></message>
     <message><source>Ready to protect this game&apos;s GPU memory.</source><translation>Ready to protect this game&apos;s GPU memory.</translation></message>
     <message><source>Not available: the running kernel (%1) has no dmem cgroup controller. %2 does not support GPU memory protection with this kernel.</source><translation>Not available: the running kernel (%1) has no dmem cgroup controller. %2 does not support GPU memory protection with this kernel.</translation></message>
@@ -3695,11 +3710,6 @@
         <location line="+3" />
         <source>Prepare host (Polkit)</source>
         <translation>Prepare host (Polkit)</translation>
-    </message>
-    <message>
-        <location line="+2" />
-        <source>Restore GameOpti system setup</source>
-        <translation>Restore GameOpti system setup</translation>
     </message>
     <message>
         <location line="+6" />
@@ -3790,36 +3800,6 @@
         <location line="+2" />
         <source>Reset editor to defaults</source>
         <translation>Reset editor to defaults</translation>
-    </message>
-    <message>
-        <location line="+4" />
-        <source>Checking game process…</source>
-        <translation>Checking game process…</translation>
-    </message>
-    <message>
-        <location line="+2" />
-        <source>Game process: protection verified in GameOpti scope</source>
-        <translation>Game process: protection verified in GameOpti scope</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Game process: independent protection verified, including when GameOpti is Off</source>
-        <translation>Game process: independent protection verified, including when GameOpti is Off</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Game process: protection absent in the observed cgroup chain</source>
-        <translation>Game process: protection absent in the observed cgroup chain</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>Game process: protection unverified · incomplete GPU or cgroup evidence</source>
-        <translation>Game process: protection unverified · incomplete GPU or cgroup evidence</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>No matching game process detected · runtime protection unverified</source>
-        <translation>No matching game process detected · runtime protection unverified</translation>
     </message>
     <message>
         <location line="+3" />
@@ -3940,10 +3920,6 @@
         <translation>Smart GPU Scope: %1. Observes the game's scope and descendants; detects protection changes without overwriting another manager. It does not infer focus or guarantee reserved VRAM.</translation>
     </message>
     <message>
-        <source>Enable GameOpti GPU Memory globally (Polkit)</source>
-        <translation>Enable GameOpti GPU Memory globally (Polkit)</translation>
-    </message>
-    <message>
         <source>Global GPU Memory: %1 · Cleanup: %2</source>
         <translation>Global GPU Memory: %1 · Cleanup: %2</translation>
     </message>
@@ -3960,10 +3936,6 @@
         <translation>On</translation>
     </message>
     <message>
-        <source>Prepare host and enable globally (Polkit)</source>
-        <translation>Prepare host and enable globally (Polkit)</translation>
-    </message>
-    <message>
         <source>Retry global Off cleanup (Polkit)</source>
         <translation>Retry global Off cleanup (Polkit)</translation>
     </message>
@@ -3973,7 +3945,6 @@
     <message><source>Monitor</source><translation>Monitor</translation></message>
     <message><source>Performance</source><translation>Performance</translation></message>
     <message><source>Resource controller: %1\nPolicies: %2\nReason: %3\nRestored: %4\nAqueous connected: %5\nLimitations: %6\nErrors: %7</source><translation>Resource controller: %1\nPolicies: %2\nReason: %3\nRestored: %4\nAqueous connected: %5\nLimitations: %6\nErrors: %7</translation></message>
-    <message><source>Smart GPU Scope - session resource controller</source><translation>Smart GPU Scope - session resource controller</translation></message>
 <message><source>Device totals include other applications. Summed RSS can count shared pages more than once. Missing metrics are shown as -; GPU budget and inaccessible driver errors are not invented.</source><translation>Device totals include other applications. Summed RSS can count shared pages more than once. Missing metrics are shown as -; GPU budget and inaccessible driver errors are not invented.</translation></message><message><source>Host boosters - system: %1 · user: %2. Running services are not proof of game protection.</source><translation>Host boosters - system: %1 · user: %2. Running services are not proof of game protection.</translation></message><message><source>Resource controller: %1
 Policies: %2
 Reason: %3
@@ -16830,6 +16801,7 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
 </context>
 <context>
     <name>AqueousInstallPanel</name>
+    <message><source>Checking that Aqueous starts</source><translation>Checking that Aqueous starts</translation></message>
     <message><source>Checking the system</source><translation>Checking the system</translation></message>
     <message><source>Installing from the Seafoam Labs repository</source><translation>Installing from the Seafoam Labs repository</translation></message>
     <message><source>Installing build packages</source><translation>Installing build packages</translation></message>
@@ -16856,6 +16828,12 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
 </context>
 <context>
     <name>HelixSrPanel</name>
+    <message><source>Importing HelixSR</source><translation>Importing HelixSR</translation></message>
+    <message><source>%1: %2% (%3 of %4 MiB)</source><translation>%1: %2% (%3 of %4 MiB)</translation></message>
+    <message><source>%1: cancelled</source><translation>%1: cancelled</translation></message>
+    <message><source>Select the official HelixSR ZIP</source><translation>Select the official HelixSR ZIP</translation></message>
+    <message><source>Import downloaded ZIP…</source><translation>Import downloaded ZIP…</translation></message>
+    <message><source>Import takes the HelixSR-&lt;version&gt;.zip from the HelixSR release page; GameOpti checks it against the release&apos;s SHA-256 before using it.</source><translation>Import takes the HelixSR-&lt;version&gt;.zip from the HelixSR release page; GameOpti checks it against the release&apos;s SHA-256 before using it.</translation></message>
     <message><source>%1: done</source><translation>%1: done</translation></message>
     <message><source>%1 failed: %2</source><translation>%1 failed: %2</translation></message>
     <message><source>2x up to 6x, for games with DLSS Frame Generation. AMD FSR and Intel XeSS frame generation stay in HelixSR Scaler&apos;s menu.</source><translation>2x up to 6x, for games with DLSS Frame Generation. AMD FSR and Intel XeSS frame generation stay in HelixSR Scaler&apos;s menu.</translation></message>
