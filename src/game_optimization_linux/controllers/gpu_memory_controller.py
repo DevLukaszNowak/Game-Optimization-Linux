@@ -49,7 +49,8 @@ class GpuMemoryController:
         self.serial[key] = self.serial.get(key, 0) + 1
         self.errors.pop(key, None)
         method = {"global": "set_global", "apply": "apply", "setup": "setup",
-                  "restore-system": "restore_system", "recovery": "recovery"}[action]
+                  "restore-system": "restore_system", "recovery": "recovery",
+                  "install-booster": "install_booster"}[action]
         function = getattr(self.service, method)
         self.jobs[key] = self.executor.submit(function, game, *([dict(values)] if values is not None else []))
         return True

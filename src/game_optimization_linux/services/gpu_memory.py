@@ -52,6 +52,13 @@ def ensure_host_bridge():
     policy_source = Path(smart_gpu_scope.__file__).read_text()
     if not policy.exists() or policy.read_text() != policy_source:
         _atomic_write(policy, policy_source)
+    from . import host_distro
+    distro = target.with_name("host_distro.py")
+    if distro.is_symlink():
+        raise ValueError("Host distribution helper must not be a symlink")
+    distro_source = Path(host_distro.__file__).read_text()
+    if not distro.exists() or distro.read_text() != distro_source:
+        _atomic_write(distro, distro_source)
     source = Path(gpu_memory_host.__file__).read_text()
     if target.is_symlink():
         raise ValueError("GPU-memory host bridge must not be a symlink")
@@ -368,6 +375,17 @@ class GpuMemoryService:
 
     def setup(self, game):
         host_call("setup", privileged=True, timeout=240)
+        return self.status(game)
+
+    def install_booster(self, game, values):
+        if values.get("consent") is not True:
+            raise ValueError("Confirm the listed system changes before installing dmemcg-booster")
+        plan = host_call("probe").get("boosterInstall", {})
+        if plan.get("method") not in {"pacman", "copr"}:
+            raise ValueError(plan.get("detail") or "GameOpti cannot install dmemcg-booster on this system")
+        if values.get("method") != plan["method"]:
+            raise ValueError("The install method changed; review the changes again")
+        host_call("install-booster", privileged=True, timeout=600)
         return self.status(game)
 
     def restore_system(self, game):

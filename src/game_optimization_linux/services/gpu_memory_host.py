@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
 import fcntl
+import http.client
 import json
 import os
 from pathlib import Path
@@ -18,7 +19,9 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+from urllib.request import urlopen
 
 def smart_policy():
     # Privileged setup/restore must never import a user-writable policy module.
@@ -30,6 +33,26 @@ def smart_policy():
         import smart_gpu_scope
     return smart_gpu_scope
 
+
+def distro_module():
+    if os.getuid() == 0:
+        sys.dont_write_bytecode = True  # no root-owned caches in the user's bridge directory
+    try:
+        from . import host_distro
+    except ImportError:
+        import host_distro
+    return host_distro
+
+
+def distribution():
+    """The host's os-release. The bridge always runs on the host, so read it natively."""
+    try:
+        return distro_module().detect({})
+    except (ImportError, OSError, ValueError) as error:
+        return {"id": "", "idLike": [], "name": "", "versionId": "", "variantId": "", "family": "unknown",
+                "atomic": False, "machine": os.uname().machine, "error": str(error)}
+
+
 CG = Path("/sys/fs/cgroup")
 PROC = Path("/proc")
 SYSTEM_UNIT = "dmemcg-booster-system.service"
@@ -38,6 +61,29 @@ HELPER = Path("/usr/libexec/game-optimization-linux-gpu-memory")
 RECORD = Path("/var/lib/game-optimization-linux/gpu-memory-setup.json")
 PROTOCOL_VERSION = 3
 SCOPE_LOW_TIMEOUT = 8
+TTM_BTF = Path("/sys/kernel/btf/ttm")
+LEGACY_UNIT = "dmemcg-booster.service"
+UNIT_DIRS = {"system": ("/etc/systemd/system", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system"),
+             "user": ("/etc/systemd/user", "/usr/local/lib/systemd/user", "/usr/lib/systemd/user", "/lib/systemd/user")}
+BOOSTER_SOURCE = "https://gitlab.steamos.cloud/holo/dmemcg-booster"
+BOOSTER_COMMIT = "4305d7438ca81a5854fc1f62ead89eedd9fc0f0f"  # tag 0.1.3
+BOOSTER_MINIMUM = ((0, 1, 3), 2)  # 0.1.3-1 installed both units as dmemcg-booster.service
+COPR_RESULTS = "https://download.copr.fedorainfracloud.org/results/sachesi/personal-builds"
+COPR_KEY_URL = COPR_RESULTS + "/pubkey.gpg"
+COPR_FINGERPRINT = "326A76DF896EF60919D86D6DCCF80CB441DD5ED8"
+COPR_VERSIONS = {"44", "45"}
+COPR_KEY = Path("/etc/pki/rpm-gpg/RPM-GPG-KEY-gameopti-copr-sachesi-personal-builds")
+COPR_REPO = Path("/etc/yum.repos.d/gameopti-dmemcg-booster.repo")
+# The COPR project also builds 90+ unrelated packages; take only the booster.
+COPR_REPO_TEXT = ("[gameopti-dmemcg-booster]\n"
+                  "name=dmemcg-booster (COPR sachesi/personal-builds, added by GameOpti)\n"
+                  f"baseurl={COPR_RESULTS}/fedora-$releasever-$basearch/\n"
+                  "type=rpm-md\n"
+                  "gpgcheck=1\n"
+                  f"gpgkey=file://{COPR_KEY}\n"
+                  "repo_gpgcheck=0\n"
+                  "enabled=1\n"
+                  "includepkgs=dmemcg-booster\n")
 
 
 def legacy_review():
@@ -434,6 +480,187 @@ def unit_state(unit, uid=None):
             "invocation": run([*argv, "show", "--property=InvocationID", "--value", unit]).stdout.strip()}
 
 
+def booster_package():
+    """Installed dmemcg-booster version-release, or "" when no package manager knows it."""
+    queries = (("pacman", ["pacman", "-Q", "dmemcg-booster"]),
+               ("rpm", ["rpm", "-q", "--qf", "%{VERSION}-%{RELEASE}", "dmemcg-booster"]),
+               ("dpkg-query", ["dpkg-query", "-W", "-f", "${db:Status-Status} ${Version}", "dmemcg-booster"]))
+    for tool, argv in queries:
+        if not shutil.which(tool):
+            continue
+        result = command(argv)
+        fields = result.stdout.split()
+        if result.returncode or not fields:
+            continue
+        if tool == "dpkg-query":
+            if fields[0] == "installed" and len(fields) == 2:
+                return fields[1]
+            continue
+        return fields[-1] if tool == "pacman" else fields[0]
+    return ""
+
+
+def package_at_least(value, minimum=BOOSTER_MINIMUM):
+    match = re.fullmatch(r"(?:\d+:)?(\d+(?:\.\d+)*)-(\d+)\S*", value.strip())
+    return bool(match) and (tuple(int(part) for part in match[1].split(".")), int(match[2])) >= minimum
+
+
+def unit_file(kind, name):
+    return any((Path(directory) / name).exists() for directory in UNIT_DIRS[kind])
+
+
+def booster_units():
+    """Upstream unit files present, and whether only the pre-0.1.3-2 Fedora name exists."""
+    units = {"system": unit_file("system", SYSTEM_UNIT), "user": unit_file("user", USER_UNIT)}
+    legacy = not any(units.values()) and (unit_file("system", LEGACY_UNIT) or unit_file("user", LEGACY_UNIT))
+    return units, legacy
+
+
+def kernel_at_least(release, minimum=(7, 3)):
+    match = re.match(r"(\d+)\.(\d+)", release)
+    return bool(match) and (int(match[1]), int(match[2])) >= minimum
+
+
+def booster_install(distro, dmem, package=""):
+    """How dmemcg-booster gets onto this host. Local checks only: no network access."""
+    family, version = distro.get("family"), str(distro.get("versionId", ""))
+    name = distro.get("name") or "this system"
+    build = [f"git clone {BOOSTER_SOURCE}.git", f"git -C dmemcg-booster checkout {BOOSTER_COMMIT}",
+             "cd dmemcg-booster && cargo build --release",
+             "sudo install -Dm755 target/release/dmemcg-booster /usr/bin/dmemcg-booster",
+             f"sudo install -Dm644 {SYSTEM_UNIT} /usr/lib/systemd/system/{SYSTEM_UNIT}",
+             f"sudo install -Dm644 {USER_UNIT} /usr/lib/systemd/user/{USER_UNIT}"]
+    if family == "arch":
+        if shutil.which("pacman") and command(["pacman", "-Si", "dmemcg-booster"]).returncode == 0:
+            return {"method": "pacman", "detail": f"dmemcg-booster is in the {name} repositories. "
+                    "GameOpti installs it with pacman.", "commands": ["pacman -S --needed --noconfirm dmemcg-booster"]}
+        return {"method": "manual", "detail": "dmemcg-booster is only in the AUR. Build it with makepkg or an AUR helper, "
+                "then run Setup again.", "commands": ["git clone https://aur.archlinux.org/dmemcg-booster.git",
+                                                     "cd dmemcg-booster && makepkg -si"]}
+    if family == "fedora" and version.isdigit():
+        repo = {"path": str(COPR_REPO), "content": COPR_REPO_TEXT}
+        if distro.get("atomic"):
+            return {"method": "manual", "repoFile": repo,
+                    "detail": f"{name} is image based. Save the repository file below as {COPR_REPO.name}, check that "
+                              f"the key fingerprint is {COPR_FINGERPRINT}, layer the package and reboot.",
+                    "commands": [f"sudo curl -fLo {COPR_KEY} {COPR_KEY_URL}",
+                                 f"gpg --show-keys --with-colons {COPR_KEY}",
+                                 f"sudo cp {COPR_REPO.name} {COPR_REPO}",
+                                 "rpm-ostree install dmemcg-booster", "systemctl reboot"]}
+        detail = ("Fedora does not package dmemcg-booster. GameOpti can add the COPR repository "
+                  "sachesi/personal-builds, limited to this one package, after checking its key fingerprint "
+                  f"{COPR_FINGERPRINT}, and install dmemcg-booster with dnf.")
+        if version not in COPR_VERSIONS:
+            detail += f" Builds are known for Fedora 44 and 45; GameOpti checks for a Fedora {version} build first."
+        return {"method": "copr", "detail": detail, "repoFile": repo,
+                "commands": [f"Download {COPR_KEY_URL} and check fingerprint {COPR_FINGERPRINT}",
+                             f"Install the key as {COPR_KEY}", f"Write {COPR_REPO}",
+                             f"dnf {'upgrade' if package else 'install'} -y dmemcg-booster"]}
+    if family == "debian":
+        if not dmem:
+            return {"method": "unsupported", "commands": [],
+                    "detail": f"The running kernel ({os.uname().release}) has no dmem cgroup controller. Debian and Ubuntu "
+                              "kernels do not offer GPU memory protection yet."}
+        return {"method": "manual", "commands": build,
+                "detail": "No Debian or Ubuntu package exists. Build dmemcg-booster 0.1.3 from the upstream source "
+                          "(needs git and cargo), then run Setup again."}
+    return {"method": "manual", "commands": build,
+            "detail": f"Install dmemcg-booster from your distribution or build it from {BOOSTER_SOURCE} (tag 0.1.3), "
+                      "then run Setup again."}
+
+
+def install_instruction(plan):
+    steps = "; ".join(plan["commands"]) if plan["method"] in {"manual", "unsupported"} else ""
+    return plan["detail"] + (f" Commands: {steps}" if steps else "")
+
+
+def run_checked(argv, timeout):
+    result = command(argv, timeout=timeout)
+    if result.returncode:
+        output = (result.stderr.strip() or result.stdout.strip())[-600:]
+        raise ValueError(f"{' '.join(argv)} failed" + (f": {output}" if output else ""))
+    return result
+
+
+def install_file(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "wb") as stream:
+        os.fchmod(stream.fileno(), 0o644)
+        stream.write(data); stream.flush(); os.fsync(stream.fileno())
+    temporary.replace(path)
+
+
+def copr_build_exists(version):
+    url = f"{COPR_RESULTS}/fedora-{version}-x86_64/repodata/repomd.xml"
+    try:
+        with urlopen(url, timeout=20) as response:
+            return response.status == 200 and response.geturl().startswith("https://")
+    except (OSError, ValueError, http.client.HTTPException):
+        return False
+
+
+def verified_copr_key():
+    try:
+        with urlopen(COPR_KEY_URL, timeout=30) as response:
+            secure = response.geturl().startswith("https://")
+            key = response.read(65537)
+    except (OSError, http.client.HTTPException) as error:
+        raise ValueError(f"Cannot download {COPR_KEY_URL}: {error}") from error
+    if not secure:
+        raise ValueError("The COPR key download was redirected away from HTTPS")
+    if not key or len(key) > 65536:
+        raise ValueError("The COPR key download has an unexpected size")
+    # An isolated keyring: root's own GnuPG home is never read or changed.
+    with tempfile.TemporaryDirectory(prefix="gameopti-gpg-") as home:
+        path = Path(home) / "pubkey.gpg"
+        path.write_bytes(key)
+        result = command(["gpg", "--homedir", home, "--batch", "--show-keys", "--with-colons", str(path)])
+    records = [line.split(":") for line in result.stdout.splitlines()]
+    primary = [fields[9] for previous, fields in zip(records, records[1:])
+               if previous[0] == "pub" and fields[0] == "fpr" and len(fields) > 9]
+    if result.returncode or primary != [COPR_FINGERPRINT]:
+        raise ValueError(f"The COPR key does not have the expected fingerprint {COPR_FINGERPRINT}; nothing was changed")
+    return key
+
+
+def install_copr(version):
+    for tool in ("gpg", "dnf", "rpm"):
+        if not shutil.which(tool):
+            raise ValueError(f"{tool} is not installed; it is needed to add the dmemcg-booster repository")
+    if version not in COPR_VERSIONS and not copr_build_exists(version):
+        raise ValueError(f"COPR sachesi/personal-builds has no dmemcg-booster build for Fedora {version}")
+    if COPR_REPO.is_symlink() or (COPR_REPO.exists() and COPR_REPO.read_text() != COPR_REPO_TEXT):
+        raise ValueError(f"{COPR_REPO} already exists with other content. GameOpti does not overwrite it; "
+                         "review or remove it, then retry")
+    install_file(COPR_KEY, verified_copr_key())
+    install_file(COPR_REPO, COPR_REPO_TEXT.encode())
+    run_checked(["dnf", "upgrade" if booster_package() else "install", "-y", "dmemcg-booster"], timeout=540)
+    package = booster_package()
+    if not package_at_least(package):
+        raise ValueError(f"dmemcg-booster {package or '(not installed)'} is too old; 0.1.3-2 or newer is required")
+    if not all(booster_units()[0].values()):
+        raise ValueError(f"dmemcg-booster {package} did not install {SYSTEM_UNIT} and {USER_UNIT}")
+    return package
+
+
+def install_booster():
+    """Privileged. Nothing but the verb comes from the caller: detect again as root."""
+    authorize_setup()
+    distro = distribution()
+    plan = booster_install(distro, "dmem" in read(CG / "cgroup.controllers").split(), booster_package())
+    if plan["method"] == "pacman":
+        run_checked(["pacman", "-S", "--needed", "--noconfirm", "dmemcg-booster"], timeout=540)
+        if not booster_package():
+            raise ValueError("pacman finished but dmemcg-booster is not installed")
+    elif plan["method"] == "copr":
+        install_copr(str(distro.get("versionId", "")))
+    else:
+        raise ValueError(install_instruction(plan))
+    return {"installed": True, "method": plan["method"], "package": booster_package()}
+
+
 def cgroup(pid):
     return next((line[3:] for line in read(f"/proc/{pid}/cgroup").splitlines()
                  if line.startswith("0::") and "(deleted)" not in line), "")
@@ -500,23 +727,53 @@ def probe():
                  CG / manager.lstrip("/"), CG / manager.lstrip("/") / "app.slice"]
     ready_regions = [key for key in region if all(isinstance(pairs(p / "dmem.low").get(key), int)
                      and pairs(p / "dmem.low")[key] > 0 for p in hierarchy)]
-    btf = Path("/sys/kernel/btf/ttm")
     try:
-        data = btf.read_bytes()
+        data = TTM_BTF.read_bytes()
     except OSError:
         data = b""
     # A build-specific backport signature, not an inference from uname.
     ttm = all(name in data for name in (b"ttm_bo_alloc_state\0", b"may_try_low\0", b"ttm_bo_alloc_at_place\0", b"charge_pool\0"))
-    return {"kernel": os.uname().release, "regions": region, "gpus": gpu_devices(),
+    release = os.uname().release
+    controllers = read(CG / "cgroup.controllers").split()
+    delegated = "dmem" in read(CG / manager.lstrip("/") / "cgroup.controllers").split()
+    system_booster, user_booster = unit_state(SYSTEM_UNIT), unit_state(USER_UNIT, uid)
+    package = booster_package()
+    installed = bool(shutil.which("dmemcg-booster") or package)
+    units, legacy = booster_units()
+    distro = distribution()
+    missing = [unit for unit, kind in ((SYSTEM_UNIT, "system"), (USER_UNIT, "user")) if not units[kind]]
+    stopped = [unit for unit, state in ((SYSTEM_UNIT, system_booster), (USER_UNIT, user_booster)) if state["active"] != "active"]
+    checks = [
+        ("dmem_controller", "dmem" in controllers, "The kernel has the dmem cgroup controller" if "dmem" in controllers
+         else f"Kernel {release} has no dmem cgroup controller"),
+        ("driver_region", bool(region), "GPU memory regions: " + ", ".join(region) if region
+         else "No GPU driver exposes a memory region in dmem.capacity"),
+        ("booster_installed", installed, f"dmemcg-booster {package} is installed" if package
+         else "dmemcg-booster is installed" if installed else "dmemcg-booster is not installed"),
+        ("booster_units", not missing, "Both dmemcg-booster units are installed" if not missing
+         else f"dmemcg-booster {package} installs {LEGACY_UNIT}; update to 0.1.3-2 or newer" if legacy
+         else "Missing unit files: " + ", ".join(missing)),
+        ("booster_running", not stopped, "Both dmemcg-booster services are running" if not stopped
+         else "Not running: " + ", ".join(stopped)),
+        ("delegated", delegated, "dmem is enabled for the user session" if delegated
+         else f"dmem is not enabled for the user session {manager}".rstrip()),
+        ("ancestors", bool(ready_regions), "Parent cgroups protect GPU memory" if ready_regions
+         else "Parent cgroups do not protect GPU memory yet"),
+    ]
+    readiness = [{"id": name, "ok": bool(ok), "detail": detail} for name, ok, detail in checks]
+    return {"kernel": release, "regions": region, "gpus": gpu_devices(),
             "resourceControlAvailable": bool(uid and smart_policy().available() and manager),
-            "controllers": read(CG / "cgroup.controllers").split(), "managerCgroup": manager,
+            "controllers": controllers, "managerCgroup": manager,
             "readyRegions": ready_regions,
-            "delegated": "dmem" in read(CG / manager.lstrip("/") / "cgroup.controllers").split(),
+            "delegated": delegated,
             "writable": os.access(CG / manager.lstrip("/") / "app.slice", os.W_OK),
-            "systemBooster": unit_state(SYSTEM_UNIT), "userBooster": unit_state(USER_UNIT, uid),
+            "systemBooster": system_booster, "userBooster": user_booster,
             "plasmaBooster": unit_state("plasma-foreground-booster.service", uid),
-            "boosterInstalled": bool(shutil.which("dmemcg-booster")),
-            "boosterPackage": command(["pacman", "-Q", "dmemcg-booster"]).stdout.strip() if shutil.which("pacman") else "",
+            "boosterInstalled": installed, "boosterPackage": package,
+            "boosterUnits": units, "legacyUnitNames": legacy,
+            "distribution": distro, "kernelProtection": "full" if kernel_at_least(release) or ttm else "partial",
+            "readiness": readiness, "blocker": next((item["id"] for item in readiness if not item["ok"]), ""),
+            "boosterInstall": booster_install(distro, "dmem" in controllers, package),
             "helperInstalled": HELPER.exists(), "managedSetup": RECORD.exists(),
             "components": component_status(),
             "legacySetup": journal_state == "legacy", "setupJournalState": journal_state,
@@ -1309,7 +1566,9 @@ def _setup(restore=False):
         raise ValueError("Running kernel/driver does not expose a dmem memory region")
     # Package hooks have unbounded external side effects; require a preinstalled package.
     if not shutil.which("dmemcg-booster"):
-        raise ValueError("Install your distribution's dmemcg-booster package, then retry setup")
+        raise ValueError("dmemcg-booster is not installed. " + install_instruction(booster_install(distribution(), True)))
+    if booster_units()[1]:
+        raise ValueError("Setup cannot continue: update dmemcg-booster to 0.1.3-2 or newer (wrong unit names)")
     state = {"version": 2, "uid": uid, "phase": "preparing",
              "bootId": read("/proc/sys/kernel/random/boot_id"),
              "system": unit_state(SYSTEM_UNIT), "user": unit_state(USER_UNIT, uid),
@@ -1379,7 +1638,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["probe", "snapshot", "run", "enter", "setup", "restore-system", "reconcile", "smart-status",
                                           "global-on", "global-off", "global-status", "cleanup", "cleanup-worker",
-                                          "legacy-review", "legacy-reconcile", "components", "update-helper"])
+                                          "legacy-review", "legacy-reconcile", "components", "update-helper",
+                                          "install-booster"])
     parser.add_argument("--review-token", default="")
     parser.add_argument("--approve-exclusive-ownership", action="store_true")
     parser.add_argument("--smart-scope", action="store_true")
@@ -1398,8 +1658,9 @@ def main():
         return run_scope(args) if args.action == "run" else enter(args)
     if argv:
         raise ValueError("Unexpected arguments")
-    if args.action in {"legacy-review", "legacy-reconcile", "components", "update-helper"}:
+    if args.action in {"legacy-review", "legacy-reconcile", "components", "update-helper", "install-booster"}:
         value = (legacy_review() if args.action == "legacy-review" else
+                 install_booster() if args.action == "install-booster" else
                  reconcile_legacy(args.review_token, args.approve_exclusive_ownership) if args.action == "legacy-reconcile" else
                  update_helper() if args.action == "update-helper" else component_status())
         print(json.dumps(value))

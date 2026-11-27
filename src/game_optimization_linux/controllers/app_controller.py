@@ -1596,6 +1596,10 @@ class AppController(QObject):
     def setupGpuMemory(self, game_id: str) -> bool:
         return self._gpu_memory_controller.submit(game_id, "setup")
 
+    @Slot(str, "QVariantMap", result=bool)
+    def installGpuMemoryBooster(self, game_id: str, values: Mapping[str, Any]) -> bool:
+        return self._gpu_memory_controller.submit(game_id, "install-booster", values)
+
     @Slot(str, result=bool)
     def restoreGpuMemorySystem(self, game_id: str) -> bool:
         return self._gpu_memory_controller.submit(game_id, "restore-system")
