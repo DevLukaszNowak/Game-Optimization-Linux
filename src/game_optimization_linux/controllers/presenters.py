@@ -700,21 +700,7 @@ def settings_to_qml(settings: AppSettings) -> dict[str, Any]:
         "experimental_features": "experimentalFeatures",
         "log_level": "logLevel",
         "show_steam_tools_and_runtimes": "showSteamToolsAndRuntimes",
-        "controller_mode": "controllerMode",
-        "swap_accept_back": "swapAcceptBack",
-        "analog_deadzone": "analogDeadzone",
-        "navigation_repeat_delay_ms": "navigationRepeatDelayMs",
-        "navigation_repeat_rate_ms": "navigationRepeatRateMs",
-        "hide_cursor_in_couch_mode": "hideCursorInCouchMode",
-        "start_couch_mode_fullscreen": "startCouchModeFullscreen",
-        "couch_show_system_usage": "couchShowSystemUsage",
         "post_launch_behavior": "postLaunchBehavior",
-        "interface_sounds": "interfaceSounds",
-        "couch_menu_sounds_enabled": "couchMenuSoundsEnabled",
-        "couch_menu_sounds_volume": "couchMenuSoundsVolume",
-        "couch_music_enabled": "couchMusicEnabled",
-        "couch_music_volume": "couchMusicVolume",
-        "couch_motion_mode": "couchMotionMode",
     }
     for source, target in aliases.items():
         if source in raw:

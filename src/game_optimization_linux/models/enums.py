@@ -148,12 +148,6 @@ class ThemeMode(StringEnum):
     LIGHT = "light"
 
 
-class ControllerMode(StringEnum):
-    AUTOMATIC = "Automatic"
-    DESKTOP_ONLY = "Desktop only"
-    COUCH_ONLY = "Couch only"
-
-
 class PostLaunchBehavior(StringEnum):
     MINIMIZE = "Minimize"
     STAY_OPEN = "Stay open"

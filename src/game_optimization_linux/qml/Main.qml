@@ -22,8 +22,6 @@ ApplicationWindow {
                                          ? String(controller.currentPage) : "games"
     readonly property string applicationName: controller && controller.appName
                                               ? String(controller.appName) : qsTr("Application")
-    readonly property string interfaceMode: controller && controller.interfaceMode
-                                            ? String(controller.interfaceMode) : "desktop"
 
     width: 1360
     height: 850
@@ -57,41 +55,6 @@ ApplicationWindow {
             controller.navigate(pageName)
     }
 
-    function setting(name, fallback) {
-        var source = controller && controller.settings ? controller.settings : ({})
-        var value = source[name]
-        return value === undefined || value === null ? fallback : value
-    }
-
-    function synchronizeWindowMode() {
-        if (shuttingDown)
-            return
-        if (interfaceMode === "couch" && Boolean(setting("startCouchModeFullscreen", true)))
-            showFullScreen()
-        else if (visibility === Window.FullScreen)
-            showNormal()
-        updateCouchAudioActivity()
-    }
-
-    function updateCouchAudioActivity() {
-        if (controller && controller.setCouchWindowActive)
-            controller.setCouchWindowActive(interfaceMode === "couch"
-                                            && visible
-                                            && visibility !== Window.Minimized
-                                            && active)
-        // System-usage sampling follows visibility, not keyboard focus.
-        if (controller && controller.setCouchVisible)
-            controller.setCouchVisible(interfaceMode === "couch"
-                                       && visible
-                                       && visibility !== Window.Minimized
-                                       && visibility !== Window.Hidden)
-    }
-
-    onInterfaceModeChanged: Qt.callLater(synchronizeWindowMode)
-    onVisibilityChanged: Qt.callLater(updateCouchAudioActivity)
-    onActiveChanged: Qt.callLater(updateCouchAudioActivity)
-    Component.onCompleted: Qt.callLater(synchronizeWindowMode)
-
     function prepareForShutdown() {
         if (shuttingDown)
             return
@@ -104,7 +67,6 @@ ApplicationWindow {
         systemLoader.active = false
         settingsLoader.active = false
         detailsLoader.active = false
-        couchLoader.active = false
     }
 
     onClosing: function(close) {
@@ -174,14 +136,6 @@ ApplicationWindow {
         var count = Number(raw)
         return isFinite(count) && count > 0 ? Math.floor(count) : 0
     }
-
-    StackLayout {
-        id: interfaceStack
-        anchors.fill: parent
-        currentIndex: window.interfaceMode === "couch" ? 1 : 0
-
-        Item {
-            id: desktopShell
 
     RowLayout {
         anchors.fill: parent
@@ -312,36 +266,6 @@ ApplicationWindow {
             }
         }
     }
-        }
-
-        Item {
-            id: couchShell
-
-            Loader {
-                id: couchLoader
-                objectName: "couchModeLoader"
-                anchors.fill: parent
-                active: window.interfaceMode === "couch" && Boolean(window.controller && window.controller.couchAvailable)
-                asynchronous: false
-                source: Qt.resolvedUrl("couch/CouchMain.qml")
-
-                onLoaded: {
-                    if (!item)
-                        return
-                    if (item.hasOwnProperty("controller"))
-                        item.controller = window.controller
-                    if (item.hasOwnProperty("hideCursor"))
-                        item.hideCursor = Boolean(window.setting("hideCursorInCouchMode", true))
-                }
-                onStatusChanged: {
-                    if (status === Loader.Error
-                            && window.controller
-                            && window.controller.setInterfaceMode)
-                        window.controller.setInterfaceMode("desktop")
-                }
-            }
-        }
-    }
 
     Connections {
         target: window.activeDesktopLoader().item
@@ -356,18 +280,8 @@ ApplicationWindow {
         target: window.controller
         ignoreUnknownSignals: true
 
-        function onSettingsChanged() {
-            window.synchronizeWindowMode()
-            if (couchLoader.item && couchLoader.item.hasOwnProperty("hideCursor"))
-                couchLoader.item.hideCursor = Boolean(
-                            window.setting("hideCursorInCouchMode", true))
-        }
-
         function onToastRequested(message, level) {
-            if (window.interfaceMode === "couch")
-                toastHost.showSingle(message, level, 4200)
-            else
-                toastHost.show(message, level)
+            toastHost.show(message, level)
         }
 
         function onToastDismissRequested(message) {
@@ -407,13 +321,6 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+3"; onActivated: window.navigate("system") }
     Shortcut { sequence: "Ctrl+4"; onActivated: window.navigate("settings") }
     Shortcut { sequence: "Ctrl+5"; onActivated: window.navigate("updates") }
-    Shortcut {
-        sequence: "F11"
-        onActivated: {
-            if (window.controller && window.controller.toggleInterfaceMode)
-                window.controller.toggleInterfaceMode()
-        }
-    }
     Shortcut {
         sequences: [StandardKey.Back]
         enabled: window.activePage === "gameDetails"

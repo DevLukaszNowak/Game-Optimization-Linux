@@ -1,4 +1,4 @@
-"""One asynchronous LXB-based Steam connection for Desktop and Couch."""
+"""One asynchronous LXB-based Steam connection."""
 from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
@@ -64,7 +64,7 @@ class SteamIntegrationController:
         return True
 
     def _change(self, game, action):
-        # Directory flock also excludes a second Desktop/Couch process.
+        # Directory flock also excludes a second GameOpti process.
         directory = self.service.state_dir
         directory.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)

@@ -211,7 +211,7 @@ class BtrfsAnalysisTaskService:
     ) -> Task:
         """Run one already reviewed plan through the same queue as analysis.
 
-        ``interactive_measurement=False`` (Couch Mode) never starts the
+        ``interactive_measurement=False`` (automatic compression) never starts the
         password-protected compsize measurement; savings stay "not measured".
         """
 

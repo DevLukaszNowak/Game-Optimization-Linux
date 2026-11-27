@@ -550,67 +550,6 @@ Item {
                 }
             }
 
-            SurfaceCard {
-                Layout.fillWidth: true
-                Layout.leftMargin: App.Theme.contentPadding
-                Layout.rightMargin: App.Theme.contentPadding
-                padding: 20
-
-                contentItem: RowLayout {
-                    spacing: 16
-
-                    Rectangle {
-                        Layout.preferredWidth: 48
-                        Layout.preferredHeight: 48
-                        radius: 15
-                        color: App.Theme.accentSoft
-                        UiIcon {
-                            objectName: "systemControllersIcon"
-                            anchors.centerIn: parent
-                            width: 28
-                            height: 28
-                            sourceSize.width: 28
-                            sourceSize.height: 28
-                            source: App.UiIcons.systemControllers
-                        }
-                    }
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Controllers")
-                            color: App.Theme.text
-                            font.pixelSize: App.Theme.fontBodyLarge
-                            font.weight: Font.Bold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: Number(page.value(["controllerCount"], 0)) > 0
-                                  ? qsTr("%1 connected · active: %2").arg(page.value(["controllerCount"], 0)).arg(page.value(["activeControllerName"], qsTr("none")))
-                                  : qsTr("No controllers connected")
-                            color: App.Theme.textSecondary
-                            font.pixelSize: App.Theme.fontBody
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: String(page.value(["activeControllerName"], "")).length > 0
-                            text: qsTr("%1 · %2").arg(page.value(["activeControllerType"], qsTr("Unknown"))).arg(page.value(["activeControllerMapping"], qsTr("Mapping unknown")))
-                            color: App.Theme.textMuted
-                            font.pixelSize: App.Theme.fontCaption
-                            elide: Text.ElideRight
-                        }
-                    }
-
-                    StatusBadge {
-                        text: page.value(["sdl3Status"], qsTr("Missing"))
-                        status: String(page.value(["sdl3Status"], "Missing")).toLowerCase() === "available" ? "available" : "missing"
-                    }
-                }
-            }
-
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: App.Theme.contentPadding

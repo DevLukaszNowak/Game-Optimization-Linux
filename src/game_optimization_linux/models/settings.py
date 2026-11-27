@@ -9,7 +9,6 @@ from typing import Any, Mapping
 from .enums import (
     AutomaticCompressionMode,
     CompressionProfile,
-    ControllerMode,
     LogLevel,
     PostLaunchBehavior,
     ThemeMode,
@@ -33,9 +32,6 @@ _SUPPORTED_LANGUAGES = {
 }
 
 
-COUCH_MOTION_MODES = ("full", "reduced", "off")
-
-
 def _is_supported_language(value: str) -> bool:
     return value.strip().casefold().replace("-", "_") in _SUPPORTED_LANGUAGES
 
@@ -54,20 +50,6 @@ def _read_percentage(data: Mapping[str, Any], key: str, default: int) -> int:
     if not 1 <= value <= 100:
         raise ValueError(f"{key} must be between 1 and 100")
     return value
-
-
-def _read_optional_bool(data: Mapping[str, Any], key: str, default: bool) -> bool:
-    """Read newly introduced preferences without invalidating older settings."""
-
-    value = data.get(key, default)
-    return value if isinstance(value, bool) else default
-
-
-def _read_clamped_volume(data: Mapping[str, Any], key: str, default: int) -> int:
-    value = data.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return default
-    return max(0, min(100, int(round(float(value)))))
 
 
 def _read_int_range(
@@ -119,23 +101,7 @@ class AppSettings:
     experimental_features: bool = False
     log_level: LogLevel = LogLevel.INFO
     show_steam_tools_and_runtimes: bool = False
-    controller_mode: ControllerMode = ControllerMode.AUTOMATIC
-    swap_accept_back: bool = False
-    analog_deadzone: float = 0.20
-    navigation_repeat_delay_ms: int = 350
-    navigation_repeat_rate_ms: int = 110
-    hide_cursor_in_couch_mode: bool = True
-    start_couch_mode_fullscreen: bool = True
-    # Couch header CPU/GPU/RAM indicator.
-    couch_show_system_usage: bool = True
     post_launch_behavior: PostLaunchBehavior = PostLaunchBehavior.MINIMIZE
-    interface_sounds: bool = False
-    couch_menu_sounds_enabled: bool = True
-    couch_menu_sounds_volume: int = 40
-    couch_music_enabled: bool = True
-    couch_music_volume: int = 20
-    # Stable ids only: "full" | "reduced" | "off".
-    couch_motion_mode: str = "full"
 
     def __post_init__(self) -> None:
         if not isinstance(self.language, str) or not self.language.strip():
@@ -229,42 +195,8 @@ class AppSettings:
             raise ValueError("log_level must be a LogLevel value")
         if not isinstance(self.show_steam_tools_and_runtimes, bool):
             raise ValueError("show_steam_tools_and_runtimes must be a boolean")
-        if not isinstance(self.controller_mode, ControllerMode):
-            raise ValueError("controller_mode must be a ControllerMode value")
-        if not isinstance(self.swap_accept_back, bool):
-            raise ValueError("swap_accept_back must be a boolean")
-        if (
-            isinstance(self.analog_deadzone, bool)
-            or not isinstance(self.analog_deadzone, (int, float))
-            or not 0.05 <= float(self.analog_deadzone) <= 0.75
-        ):
-            raise ValueError("analog_deadzone must be between 0.05 and 0.75")
-        for value, field_name, minimum, maximum in (
-            (self.navigation_repeat_delay_ms, "navigation_repeat_delay_ms", 150, 1500),
-            (self.navigation_repeat_rate_ms, "navigation_repeat_rate_ms", 50, 500),
-        ):
-            if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
-                raise ValueError(f"{field_name} must be between {minimum} and {maximum}")
-        for value, field_name in (
-            (self.hide_cursor_in_couch_mode, "hide_cursor_in_couch_mode"),
-            (self.start_couch_mode_fullscreen, "start_couch_mode_fullscreen"),
-            (self.couch_show_system_usage, "couch_show_system_usage"),
-            (self.interface_sounds, "interface_sounds"),
-            (self.couch_menu_sounds_enabled, "couch_menu_sounds_enabled"),
-            (self.couch_music_enabled, "couch_music_enabled"),
-        ):
-            if not isinstance(value, bool):
-                raise ValueError(f"{field_name} must be a boolean")
-        for value, field_name in (
-            (self.couch_menu_sounds_volume, "couch_menu_sounds_volume"),
-            (self.couch_music_volume, "couch_music_volume"),
-        ):
-            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 100:
-                raise ValueError(f"{field_name} must be an integer between 0 and 100")
         if not isinstance(self.post_launch_behavior, PostLaunchBehavior):
             raise ValueError("post_launch_behavior must be a PostLaunchBehavior value")
-        if self.couch_motion_mode not in COUCH_MOTION_MODES:
-            raise ValueError("couch_motion_mode must be full, reduced or off")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -300,21 +232,7 @@ class AppSettings:
             "experimental_features": self.experimental_features,
             "log_level": self.log_level.value,
             "show_steam_tools_and_runtimes": self.show_steam_tools_and_runtimes,
-            "controller_mode": self.controller_mode.value,
-            "swap_accept_back": self.swap_accept_back,
-            "analog_deadzone": float(self.analog_deadzone),
-            "navigation_repeat_delay_ms": self.navigation_repeat_delay_ms,
-            "navigation_repeat_rate_ms": self.navigation_repeat_rate_ms,
-            "hide_cursor_in_couch_mode": self.hide_cursor_in_couch_mode,
-            "start_couch_mode_fullscreen": self.start_couch_mode_fullscreen,
-            "couch_show_system_usage": self.couch_show_system_usage,
             "post_launch_behavior": self.post_launch_behavior.value,
-            "interface_sounds": self.interface_sounds,
-            "couch_menu_sounds_enabled": self.couch_menu_sounds_enabled,
-            "couch_menu_sounds_volume": self.couch_menu_sounds_volume,
-            "couch_music_enabled": self.couch_music_enabled,
-            "couch_music_volume": self.couch_music_volume,
-            "couch_motion_mode": self.couch_motion_mode,
         }
 
     @classmethod
@@ -411,9 +329,6 @@ class AppSettings:
                 )
             )
             log_level = LogLevel(data.get("log_level", defaults.log_level.value))
-            controller_mode = ControllerMode(
-                data.get("controller_mode", defaults.controller_mode.value)
-            )
             post_launch_behavior = PostLaunchBehavior(
                 data.get("post_launch_behavior", defaults.post_launch_behavior.value)
             )
@@ -483,62 +398,5 @@ class AppSettings:
                 "show_steam_tools_and_runtimes",
                 defaults.show_steam_tools_and_runtimes,
             ),
-            controller_mode=controller_mode,
-            swap_accept_back=_read_bool(
-                data, "swap_accept_back", defaults.swap_accept_back
-            ),
-            analog_deadzone=_read_float_range(
-                data, "analog_deadzone", defaults.analog_deadzone, 0.05, 0.75
-            ),
-            navigation_repeat_delay_ms=_read_int_range(
-                data,
-                "navigation_repeat_delay_ms",
-                defaults.navigation_repeat_delay_ms,
-                150,
-                1500,
-            ),
-            navigation_repeat_rate_ms=_read_int_range(
-                data,
-                "navigation_repeat_rate_ms",
-                defaults.navigation_repeat_rate_ms,
-                50,
-                500,
-            ),
-            hide_cursor_in_couch_mode=_read_bool(
-                data,
-                "hide_cursor_in_couch_mode",
-                defaults.hide_cursor_in_couch_mode,
-            ),
-            start_couch_mode_fullscreen=_read_bool(
-                data,
-                "start_couch_mode_fullscreen",
-                defaults.start_couch_mode_fullscreen,
-            ),
-            couch_show_system_usage=_read_bool(
-                data,
-                "couch_show_system_usage",
-                defaults.couch_show_system_usage,
-            ),
             post_launch_behavior=post_launch_behavior,
-            interface_sounds=_read_bool(
-                data, "interface_sounds", defaults.interface_sounds
-            ),
-            couch_menu_sounds_enabled=_read_optional_bool(
-                data, "couch_menu_sounds_enabled", defaults.couch_menu_sounds_enabled
-            ),
-            couch_menu_sounds_volume=_read_clamped_volume(
-                data, "couch_menu_sounds_volume", defaults.couch_menu_sounds_volume
-            ),
-            couch_music_enabled=_read_optional_bool(
-                data, "couch_music_enabled", defaults.couch_music_enabled
-            ),
-            couch_music_volume=_read_clamped_volume(
-                data, "couch_music_volume", defaults.couch_music_volume
-            ),
-            # Older files have no value; unknown values fall back to "full".
-            couch_motion_mode=(
-                data["couch_motion_mode"]
-                if data.get("couch_motion_mode") in COUCH_MOTION_MODES
-                else defaults.couch_motion_mode
-            ),
         )

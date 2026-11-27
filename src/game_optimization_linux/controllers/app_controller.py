@@ -49,7 +49,6 @@ from ..models import (
     AppSettings,
     Backup,
     CompressionProfile,
-    ControllerMode,
     Game,
     GameOptimizationProfile,
     GameStatus,
@@ -64,7 +63,6 @@ from ..models import (
     TaskStatus,
     TaskType,
     is_exact_compsize_measurement_source,
-    normalize_gamepad_action,
 )
 from ..providers import (
     BtrfsCompressionProvider,
@@ -83,7 +81,6 @@ from ..services import (
     CompressionService,
     DemoBackupService,
     DemoTaskService,
-    GamepadService,
     HostServiceClient,
     GameUpdateRecord,
     GameArtworkResolver,
@@ -123,20 +120,17 @@ from ..services import (
     TaskHistoryStore,
     SteamLaunchError,
     SteamLauncher,
-    UiSoundService,
     UnavailableBackupService,
     UpdateDisplayStateStore,
     uses_flatpak_steam,
 )
 from ..services.library_cache import LibraryCache
-from ..services.system_usage import SystemUsageMonitor, format_memory
 from ..services.optiscaler_online import (
     CachedOptiScalerArchive,
     OptiScalerRelease,
     OptiScalerReleaseClient,
 )
 from .compression_controller import CompressionController
-from .couch_navigation import CouchNavigationController
 from .games_model import GamesListModel
 from .library_controller import LibraryController
 from .library_scanner import LibraryScanner
@@ -298,11 +292,6 @@ class AppController(QObject):
     libraryProviderDiagnosticsChanged = Signal()
     steamFoundChanged = Signal()
     isScanningChanged = Signal()
-    gamepadAvailableChanged = Signal()
-    controllersChanged = Signal()
-    activeControllerChanged = Signal()
-    interfaceModeChanged = Signal()
-    systemUsageChanged = Signal()
     mangoHudProfileChanged = Signal(str)
     mangoHudLivePreviewChanged = Signal("QVariantMap")
     gamescopeTestChanged = Signal("QVariantMap")
@@ -318,7 +307,6 @@ class AppController(QObject):
     toastRequested = Signal(str, str)
     toastDismissRequested = Signal(str)
     taskFinished = Signal(str, str)
-    gamepadAction = Signal(str)
     windowActionRequested = Signal(str)
 
     def __init__(
@@ -338,8 +326,6 @@ class AppController(QObject):
         filesystem_provider: FilesystemProviderLike | None = None,
         directory_size_scanner: DirectorySizeScannerLike | None = None,
         library_cache: LibraryCacheLike | None = None,
-        gamepad_service: GamepadService | None = None,
-        ui_sound_service: Any | None = None,
         compression_service: CompressionService | None = None,
         update_tracker: GameUpdateTracker | None = None,
         update_display_store: UpdateDisplayStateStore | None = None,
@@ -367,8 +353,6 @@ class AppController(QObject):
         initial_games: Sequence[Game] | None = None,
         demo_mode: bool | None = None,
         auto_refresh: bool = True,
-        initial_interface_mode: str | None = None,
-        reset_ui_mode: bool = False,
     ) -> None:
         super().__init__(parent)
         self._library_controller = LibraryController(self)
@@ -388,18 +372,6 @@ class AppController(QObject):
             SettingsStoreLike, SettingsStore(SETTINGS_FILE)
         )
         self._settings_model = self._load_settings()
-        if reset_ui_mode and self._settings_model.controller_mode is not ControllerMode.AUTOMATIC:
-            self._settings_model = replace(
-                self._settings_model,
-                controller_mode=ControllerMode.AUTOMATIC,
-            )
-            try:
-                self._settings_store.save(self._settings_model)
-            except Exception as error:
-                logger.warning("Could not persist the UI mode reset: %s", error)
-                self._deferred_toasts.append(
-                    ("UI mode was reset for this session but could not be saved", "warning")
-                )
         self._settings = settings_to_qml(self._settings_model)
         self._theme_mode = self._extract_theme_mode(self._settings)
         self._apply_runtime_log_level(str(self._settings.get("logLevel", "INFO")))
@@ -695,39 +667,6 @@ class AppController(QObject):
         )
         from .measured_optimization_controller import MeasuredOptimizationController
         self._measured_optimization = MeasuredOptimizationController(self)
-        self._ui_sound_service = (
-            UiSoundService(parent=self)
-            if ui_sound_service is None
-            else ui_sound_service
-        )
-        if isinstance(self._ui_sound_service, QObject) and self._ui_sound_service.parent() is None:
-            self._ui_sound_service.setParent(self)
-        self._ui_sound_service.set_enabled(self._settings_model.interface_sounds)
-        self._configure_couch_audio()
-        self._gamepad_service = gamepad_service or GamepadService(parent=self)
-        # Couch header CPU/GPU/RAM: samples only while enabled and visible.
-        self._system_usage = SystemUsageMonitor(parent=self)
-        self._system_usage.set_enabled(self._settings_model.couch_show_system_usage)
-        self._system_usage.changed.connect(self.systemUsageChanged)
-        self._couch_navigation = CouchNavigationController(self)
-        self._gamepad_service.availabilityChanged.connect(
-            self._on_gamepad_availability_changed
-        )
-        self._gamepad_service.controllersChanged.connect(
-            self._on_gamepad_controllers_changed
-        )
-        self._gamepad_service.activeControllerChanged.connect(
-            self._on_active_controller_changed
-        )
-        self._gamepad_service.controllerConnected.connect(
-            self._on_controller_connected
-        )
-        self._gamepad_service.controllerDisconnected.connect(
-            self._on_controller_disconnected
-        )
-        self._gamepad_service.actionTriggered.connect(self._on_gamepad_action)
-        self._gamepad_service.inputActivity.connect(self._on_gamepad_activity)
-        self._configure_gamepad_service()
 
         self._games: list[dict[str, Any]] = []
         self._games_model = GamesListModel(self)
@@ -762,24 +701,7 @@ class AppController(QObject):
         self._manual_launch_jobs: dict[str, Future[Any]] = {}
         self._manual_runtime_reports: dict[str, dict[str, Any]] = {}
         self._shutdown_requested = False
-        self._consume_gamepad_action = ""
-        # Do not steer the Couch UI while the game has focus.
-        self._window_active = True
         self._last_launch_request: dict[str, float] = {}
-        from ..edition import couch_available
-        self._couch_available = couch_available()
-        requested_interface_mode = str(initial_interface_mode or "").strip().casefold()
-        self._interface_mode = (
-            "desktop"
-            if not self._couch_available
-            else requested_interface_mode
-            if requested_interface_mode in {"desktop", "couch"}
-            else "couch"
-            if self._settings_model.controller_mode is ControllerMode.COUCH_ONLY
-            else "desktop"
-        )
-        self._ui_sound_service.set_couch_active(self._interface_mode == "couch")
-        self._sync_scope_interface_mode()
         self._update_executor: ThreadPoolExecutor | None = (
             ThreadPoolExecutor(
                 max_workers=1,
@@ -833,21 +755,6 @@ class AppController(QObject):
         self._scan_worker_active = False
         self._scan_retry_pending = False
         self._scan_request_groups: dict[str, dict[str, Any]] = {}
-
-        # Desktop Edition: no controller navigation, so the controller backend
-        # is never started (saved controller settings are kept untouched).
-        if self._couch_available:
-            self._gamepad_service.start()
-        self._couch_navigation.setControllerConnected(
-            self._gamepad_service.controllerCount > 0
-        )
-        if self._interface_mode == "couch" and not self._gamepad_service.available:
-            logger.warning(
-                "Couch Mode was requested but the controller backend is unavailable; "
-                "falling back to Desktop Mode"
-            )
-            self._interface_mode = "desktop"
-            self._ui_sound_service.set_couch_active(False)
 
         domain_games = [
             self._resolve_game_artwork(game)
@@ -950,10 +857,6 @@ class AppController(QObject):
     @Property(QObject, constant=True)
     def gamesModel(self) -> GamesListModel:
         return self._games_model
-
-    @Property(QObject, constant=True)
-    def couchNavigation(self) -> CouchNavigationController:
-        return self._couch_navigation
 
     @Property("QVariantList", notify=gamesChanged)
     def compressionLibrarySummaries(self) -> list[dict[str, Any]]:
@@ -1106,93 +1009,9 @@ class AppController(QObject):
     def isScanning(self) -> bool:
         return self._is_scanning
 
-    @Property(bool, notify=gamepadAvailableChanged)
-    def gamepadAvailable(self) -> bool:
-        return bool(self._gamepad_service.available)
-
-    @Property(str, notify=gamepadAvailableChanged)
-    def gamepadStatus(self) -> str:
-        return str(self._gamepad_service.status)
-
-    @Property("QVariantList", notify=controllersChanged)
-    def controllers(self) -> list[dict[str, Any]]:
-        return list(self._gamepad_service.controllers)
-
-    @Property(int, notify=controllersChanged)
-    def controllerCount(self) -> int:
-        return int(self._gamepad_service.controllerCount)
-
-    @Property("QVariantMap", notify=controllersChanged)
-    def controllerDiagnostics(self) -> dict[str, Any]:
-        return dict(self._gamepad_service.diagnostics)
-
-    @Property("QVariantMap", notify=activeControllerChanged)
-    def activeController(self) -> dict[str, Any]:
-        return dict(self._gamepad_service.activeController)
-
-    @Property("QVariantMap", notify=activeControllerChanged)
-    def gamepadButtonHints(self) -> dict[str, Any]:
-        return dict(self._gamepad_service.buttonHints)
-
-    @Property(str, notify=interfaceModeChanged)
-    def interfaceMode(self) -> str:
-        return self._interface_mode
-
-    @Property(bool, constant=True)
-    def couchAvailable(self) -> bool:
-        """False in the Desktop Edition: no Couch Mode or controller settings."""
-        return self._couch_available
-
-    @Property(str, constant=True)
-    def edition(self) -> str:
-        from ..edition import EDITION
-        return EDITION
-
-    @Property("QVariantMap", notify=systemUsageChanged)
-    def systemUsage(self) -> dict[str, Any]:
-        """Only metrics that were really read; missing ones are absent."""
-
-        usage = self._system_usage.usage
-        values: dict[str, Any] = {}
-        if usage.cpu_percent is not None:
-            values["cpuPercent"] = usage.cpu_percent
-        if usage.gpu_percent is not None:
-            values["gpuPercent"] = usage.gpu_percent
-        if usage.memory_used_bytes is not None and usage.memory_total_bytes:
-            language = str(self._settings_model.language).casefold()
-            values["memoryText"] = format_memory(
-                usage.memory_used_bytes,
-                usage.memory_total_bytes,
-                decimal_comma=language.startswith(("pl", "pol", "es", "spa")),
-            )
-        return values
-
-    @Slot(bool)
-    def setCouchVisible(self, visible: bool) -> None:
-        """Couch UI shown on screen (not minimised); drives usage sampling."""
-
-        self._system_usage.set_visible(bool(visible))
-
-    @Slot(result=bool)
-    def toggleInterfaceMode(self) -> bool:
-        if not self._couch_available:
-            return False
-        self._set_interface_mode(
-            "desktop" if self._interface_mode == "couch" else "couch"
-        )
-        return True
-
-    @Slot(str, result=bool)
-    def setInterfaceMode(self, mode: str) -> bool:
-        normalized = str(mode).strip().casefold()
-        if normalized not in {"desktop", "couch"} or (normalized == "couch" and not self._couch_available):
-            return False
-        self._set_interface_mode(normalized)
-        return True
-
     @Slot(str, result=bool)
     def requestWindowAction(self, action: str) -> bool:
-        """Expose only the safe window actions needed by both QML shells."""
+        """Expose only the safe window actions to QML."""
 
         normalized = str(action).strip().casefold()
         if normalized not in {"close", "minimize", "stay"}:
@@ -1540,14 +1359,6 @@ class AppController(QObject):
         self._emit_toast("Demo backup removed from the in-memory list", "success")
         return True
 
-    def _begin_couch_launch_audio(self) -> None:
-        if self._interface_mode == "couch":
-            self._ui_sound_service.begin_game_launch()
-
-    def _cancel_couch_launch_audio(self) -> None:
-        if self._interface_mode == "couch":
-            self._ui_sound_service.cancel_game_launch()
-
     @Slot(str, result=bool)
     def launchGame(self, game_id: str) -> bool:
         return self._launch_game(game_id)
@@ -1574,10 +1385,8 @@ class AppController(QObject):
             return False
         self._last_launch_request[game.id] = now
         if self._demo_mode:
-            self._begin_couch_launch_audio()
             logger.info("Demo launch requested for %s; no process was started", game.id)
             self._emit_toast(f"Demo launch requested for {game.name}", "info")
-            self._cancel_couch_launch_audio()
             return True
         if explicit_manual:
             from ..services.launcher_native import ManualLaunchError
@@ -1608,7 +1417,6 @@ class AppController(QObject):
                 list(plan.game_command),
                 sorted(key for key, _value in plan.environment),
             )
-            self._begin_couch_launch_audio()
             self._manual_launch_jobs[game.id] = self._manual_launch_executor.submit(
                 self._manual_game_launcher.execute, plan
             )
@@ -1616,17 +1424,14 @@ class AppController(QObject):
             self.windowActionRequested.emit("stay")
             return True
         if game.launcher is Launcher.MANUAL and game.data_source.casefold() == "local":
-            self._begin_couch_launch_audio()
             try:
                 command = self._runner_integration.launch_local(game)
             except Exception as error:
-                self._cancel_couch_launch_audio()
                 logger.warning("Could not launch local game %s: %s", game.id, error)
                 self._emit_toast(str(error), "error")
                 return False
             logger.info("Started local game %s through Game Optimization Runner", game.id)
             if not command:
-                self._cancel_couch_launch_audio()
                 self.windowActionRequested.emit("stay")
                 return False
             self._emit_toast(f"Starting {game.name}", "success")
@@ -1635,16 +1440,13 @@ class AppController(QObject):
         if game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}:
             from ..services.launcher_native import LauncherNativeError
 
-            self._begin_couch_launch_audio()
             try:
                 command = self._launcher_native.launch(game)
             except LauncherNativeError as error:
-                self._cancel_couch_launch_audio()
                 logger.warning("Could not launch %s: %s", game.id, error)
                 self._emit_toast(str(error), "error")
                 return False
             except Exception as error:
-                self._cancel_couch_launch_audio()
                 logger.exception("Unexpected launcher-native error for %s", game.id)
                 self._emit_toast(
                     f"Could not start {game.launcher.value}: {error}", "error"
@@ -1659,7 +1461,6 @@ class AppController(QObject):
             self._emit_toast(f"Starting {game.name}", "success")
             self._apply_post_launch_behavior()
             return True
-        self._begin_couch_launch_audio()
         try:
             activation = None
             profile = self._mangohud_profile_for_game(game)
@@ -1675,12 +1476,10 @@ class AppController(QObject):
                 else self._game_launcher.launch(game)
             )
         except SteamLaunchError as error:
-            self._cancel_couch_launch_audio()
             logger.warning("Could not launch %s: %s", game.id, error)
             self._emit_toast(str(error), "error")
             return False
         except Exception as error:
-            self._cancel_couch_launch_audio()
             logger.exception("Unexpected launch error for %s", game.id)
             self._emit_toast(f"Could not start Steam: {error}", "error")
             return False
@@ -1993,7 +1792,7 @@ class AppController(QObject):
         allow_anticheat_risk: bool,
         configuration: Mapping[str, Any],
     ) -> bool:
-        """The single "Install" path in Desktop and Couch (official release)."""
+        """The single "Install" path (official release)."""
 
         return self._optiscaler_controller.startOptiScalerInstall(
             game_id, executable, injection_dll, operation_name,
@@ -2038,51 +1837,6 @@ class AppController(QObject):
     @Slot(str, "QVariantMap", result=str)
     def buildLaunchPreview(self, game_id: str, options: Mapping[str, Any]) -> str:
         return self._optimization_controller.buildLaunchPreview(game_id, options)
-
-    @Slot(str, result=bool)
-    def playUiSound(self, kind: str) -> bool:
-        return self._optimization_controller.playUiSound(kind)
-
-    @Slot(str, result=bool)
-    def playCouchSound(self, kind: str) -> bool:
-        if self._interface_mode != "couch":
-            return False
-        return self._ui_sound_service.play_couch(kind)
-
-    @Slot(str, "QVariant", result=bool)
-    def previewCouchAudioSetting(self, key: str, value: Any) -> bool:
-        """Apply a Couch volume preview without mutating persisted settings."""
-
-        if self._interface_mode != "couch" or key not in {
-            "couchMenuSoundsVolume",
-            "couchMusicVolume",
-        }:
-            return False
-        try:
-            percentage = max(0, min(100, int(round(float(value)))))
-        except (TypeError, ValueError, OverflowError):
-            return False
-        self._ui_sound_service.configure_menu(
-            sounds_enabled=self._settings_model.couch_menu_sounds_enabled,
-            sounds_volume=(
-                percentage
-                if key == "couchMenuSoundsVolume"
-                else self._settings_model.couch_menu_sounds_volume
-            ),
-            music_enabled=self._settings_model.couch_music_enabled,
-            music_volume=(
-                percentage
-                if key == "couchMusicVolume"
-                else self._settings_model.couch_music_volume
-            ),
-        )
-        return True
-
-    @Slot(bool)
-    def setCouchWindowActive(self, active: bool) -> None:
-        self._window_active = bool(active)
-        self._ui_sound_service.set_window_active(bool(active))
-
 
     @Slot(str, result="QVariantMap")
     def optimizationDefaults(self, profile: str) -> dict[str, Any]:
@@ -2485,17 +2239,12 @@ class AppController(QObject):
         if self._shutdown_requested:
             return
         self._shutdown_requested = True
-        self._system_usage.stop()
         if hasattr(self, "_task_timer") and self._task_timer.isActive():
             self._task_timer.stop()
         for timer_name in ("_scan_debounce_timer", "_ignored_scan_event_timer"):
             timer = getattr(self, timer_name, None)
             if timer is not None and timer.isActive():
                 timer.stop()
-        if hasattr(self, "_gamepad_service"):
-            self._gamepad_service.stop()
-        if hasattr(self, "_ui_sound_service"):
-            self._ui_sound_service.shutdown()
         recompression_controller = getattr(self, "_deep_recompression_controller", None)
         if recompression_controller is not None:
             try:
@@ -2638,123 +2387,6 @@ class AppController(QObject):
                 logger.exception("Could not stop the compression provider cleanly")
         self._save_library_cache()
         logger.info("Stopped Game Optimization controller")
-
-    def _configure_gamepad_service(self) -> None:
-        self._gamepad_service.configure(
-            deadzone=float(self._settings_model.analog_deadzone),
-            repeat_delay_ms=int(self._settings_model.navigation_repeat_delay_ms),
-            repeat_rate_ms=int(self._settings_model.navigation_repeat_rate_ms),
-            swap_accept_back=bool(self._settings_model.swap_accept_back),
-        )
-
-    def _configure_couch_audio(self) -> None:
-        self._ui_sound_service.configure_menu(
-            sounds_enabled=self._settings_model.couch_menu_sounds_enabled,
-            sounds_volume=self._settings_model.couch_menu_sounds_volume,
-            music_enabled=self._settings_model.couch_music_enabled,
-            music_volume=self._settings_model.couch_music_volume,
-        )
-
-    def _add_gamepad_system_info(self) -> None:
-        return self._system_controller._add_gamepad_system_info()
-
-    @Slot()
-    def _on_gamepad_availability_changed(self) -> None:
-        if not self._gamepad_service.available and self._interface_mode == "couch":
-            self._set_interface_mode("desktop")
-            self._emit_toast(
-                "Controller support is unavailable; Desktop Mode is active",
-                "warning",
-            )
-        self.gamepadAvailableChanged.emit()
-        self._add_gamepad_system_info()
-        self.systemInfoChanged.emit()
-
-    @Slot()
-    def _on_gamepad_controllers_changed(self) -> None:
-        self.controllersChanged.emit()
-        self._add_gamepad_system_info()
-        self.systemInfoChanged.emit()
-
-    @Slot()
-    def _on_active_controller_changed(self) -> None:
-        self.activeControllerChanged.emit()
-        active = self._gamepad_service.activeController
-        name = str(active.get("name") or "") if isinstance(active, Mapping) else ""
-        if name and self._interface_mode == "couch":
-            self._emit_toast(f"Active controller: {name}", "info")
-        self._add_gamepad_system_info()
-        self.systemInfoChanged.emit()
-
-    @Slot(object)
-    def _on_controller_connected(self, device: object) -> None:
-        self._couch_navigation.setControllerConnected(True)
-        if isinstance(device, Mapping):
-            name = str(device.get("name") or "Controller")
-        else:
-            name = "Controller"
-        self._emit_toast(f"Controller connected: {name}", "info")
-
-    @Slot(str)
-    def _on_controller_disconnected(self, name: str) -> None:
-        self._couch_navigation.setControllerConnected(
-            self._gamepad_service.controllerCount > 0
-        )
-        self._emit_toast(f"Controller disconnected: {name}", "warning")
-
-    @Slot(str)
-    def _on_gamepad_activity(self, action: str) -> None:
-        self._couch_navigation.setInputModality("controller")
-        if (
-            self._couch_available
-            and self._settings_model.controller_mode is ControllerMode.AUTOMATIC
-            and self._interface_mode == "desktop"
-        ):
-            self._set_interface_mode("couch")
-            self._consume_gamepad_action = str(action)
-
-
-    def _on_gamepad_action(self, action: str) -> None:
-        if self._consume_gamepad_action and action == self._consume_gamepad_action:
-            self._consume_gamepad_action = ""
-            return
-        if action in {"ToggleMode", "ToggleDesktopCouch"}:
-            self.toggleInterfaceMode()
-            return
-        if self._interface_mode == "desktop":
-            return
-        # Only steer GameOpti while its own window is active. When a game holds
-        # focus the window is inactive; gamepad navigation must go to the game,
-        # not to GameOpti.
-        if not self._window_active:
-            return
-        normalized = normalize_gamepad_action(action)
-        if normalized is None:
-            return
-        if self._couch_navigation.dispatch(normalized.value):
-            self.gamepadAction.emit(normalized.value)
-
-    def _sync_scope_interface_mode(self) -> None:
-        # Only installations that opted into Desktop scopes need a runner guard.
-        from ..services import aqueous
-        root = self._optimization_profile_repository.root
-        if (root / "aqueous").is_dir():
-            try:
-                aqueous.set_interface_mode(self._interface_mode, root=root)
-            except OSError as error:
-                logger.warning("Could not update Desktop scope guard: %s", error)
-
-    def _set_interface_mode(self, mode: str) -> None:
-        normalized = "couch" if mode == "couch" and self._couch_available else "desktop"
-        if normalized == self._interface_mode:
-            return
-        self._interface_mode = normalized
-        self._sync_scope_interface_mode()
-        if normalized == "couch":
-            self._ui_sound_service.stop_effects()
-        self._ui_sound_service.set_couch_active(normalized == "couch")
-        self.interfaceModeChanged.emit()
-        logger.info("Interface mode changed to %s", normalized)
 
     def _create_steam_provider(self) -> GameProviderLike:
         return self._library_controller._create_steam_provider()
@@ -3392,7 +3024,6 @@ class AppController(QObject):
             if not future.done():
                 continue
             self._manual_launch_jobs.pop(game_id, None)
-            self._cancel_couch_launch_audio()
             game = self._domain_games.get(game_id)
             name = game.name if game is not None else "Manual game"
             try:

@@ -1,4 +1,4 @@
-"""Nonblocking controller API shared by Desktop and Couch."""
+"""Nonblocking controller API for post-processing."""
 from concurrent.futures import ThreadPoolExecutor
 import time
 from PySide6.QtCore import QUrl

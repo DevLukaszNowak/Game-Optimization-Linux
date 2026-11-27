@@ -164,11 +164,6 @@ class OptimizationController:
         logger.debug("Generated display-only launch preview for %s", game.id)
         return preview
 
-    def playUiSound(self, kind: str) -> bool:
-        if self._app._interface_mode == "couch":
-            return False
-        return self._app._ui_sound_service.play(kind)
-
     def optimizationDefaults(self, profile: str) -> dict[str, Any]:
         """Return provider-owned defaults for an optimization profile."""
 
@@ -299,7 +294,7 @@ class OptimizationController:
         from ..services import aqueous
         game = self._app._resolve_game(game_id, show_error=False)
         key = self._profile_key(game)
-        if self._app._interface_mode == "couch" or not key:
+        if not key:
             return {"success": False, "error": "Scope selection is Desktop-only"}
         try:
             value = aqueous.load_profile(key, root=self._app._optimization_profile_repository.root)
@@ -323,7 +318,6 @@ class OptimizationController:
             return current
         game = self._app._resolve_game(game_id, show_error=False)
         try:
-            aqueous.set_interface_mode(self._app._interface_mode, root=self._app._optimization_profile_repository.root)
             aqueous.save_profile(self._profile_key(game), values, root=self._app._optimization_profile_repository.root)
             self._app._emit_toast("Scope profile saved", "success")
             return self.getScopeProfile(game_id)

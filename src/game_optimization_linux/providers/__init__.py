@@ -41,14 +41,6 @@ from .linux_filesystem import LinuxFilesystemProvider
 from .linux_system import LinuxSystemProvider
 from .heroic import HeroicGameProvider, HeroicRoot
 from .lutris import LutrisGameProvider, LutrisRoot
-from .gamepad import (
-    FakeGamepadProvider,
-    GamepadProvider,
-    SDL3GamepadProvider,
-    SDL3Unavailable,
-    UnavailableGamepadProvider,
-    create_gamepad_provider,
-)
 from .safe_optimization import PreviewOptimizationProvider
 from .steam import (
     ScanReport,
@@ -74,19 +66,13 @@ __all__ = [
     "FilesystemProvider",
     "FakeCompressionProvider",
     "GameProvider",
-    "GamepadProvider",
-    "FakeGamepadProvider",
     "LinuxFilesystemProvider",
     "LinuxSystemProvider",
     "HeroicGameProvider",
     "HeroicRoot",
     "LutrisGameProvider",
     "LutrisRoot",
-    "SDL3GamepadProvider",
-    "SDL3Unavailable",
-    "UnavailableGamepadProvider",
     "UnavailableCompressionProvider",
-    "create_gamepad_provider",
     "MockCompressionProvider",
     "MockFilesystemProvider",
     "MockGameProvider",

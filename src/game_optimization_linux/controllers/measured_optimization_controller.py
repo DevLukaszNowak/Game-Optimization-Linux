@@ -1,4 +1,4 @@
-"""Guided, measured optimization workflow for Desktop and Couch.
+"""Guided, measured optimization workflow.
 
 Status and preview are read-only. Only explicit user actions write: start,
 record (which launches the game the user asked to launch), apply a

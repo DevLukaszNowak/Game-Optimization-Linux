@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import SETTINGS_FILE
-from ..models import AppSettings, ControllerMode
+from ..models import AppSettings
 from .presenters import qml_value, settings_to_qml
 
 if TYPE_CHECKING:
@@ -90,29 +90,6 @@ class SettingsController:
                 toast_level = "warning"
         elif field_name == "show_steam_tools_and_runtimes":
             self._app._reload_games()
-        elif field_name in {
-            "swap_accept_back",
-            "analog_deadzone",
-            "navigation_repeat_delay_ms",
-            "navigation_repeat_rate_ms",
-        }:
-            self._app._configure_gamepad_service()
-        elif field_name == "controller_mode":
-            if converted_value is ControllerMode.DESKTOP_ONLY:
-                self._app._set_interface_mode("desktop")
-            elif converted_value is ControllerMode.COUCH_ONLY:
-                self._app._set_interface_mode("couch")
-        elif field_name == "couch_show_system_usage":
-            self._app._system_usage.set_enabled(bool(converted_value))
-        elif field_name == "interface_sounds":
-            self._app._ui_sound_service.set_enabled(bool(converted_value))
-        elif field_name in {
-            "couch_menu_sounds_enabled",
-            "couch_menu_sounds_volume",
-            "couch_music_enabled",
-            "couch_music_volume",
-        }:
-            self._app._configure_couch_audio()
         elif field_name.startswith("automatic_compression_"):
             if field_name == "automatic_compression_delay_seconds":
                 # The running tracker owns the stability window; apply the
@@ -170,21 +147,7 @@ class SettingsController:
             "experimentalFeatures": "experimental_features",
             "logLevel": "log_level",
             "showSteamToolsAndRuntimes": "show_steam_tools_and_runtimes",
-            "controllerMode": "controller_mode",
-            "swapAcceptBack": "swap_accept_back",
-            "analogDeadzone": "analog_deadzone",
-            "navigationRepeatDelayMs": "navigation_repeat_delay_ms",
-            "navigationRepeatRateMs": "navigation_repeat_rate_ms",
-            "hideCursorInCouchMode": "hide_cursor_in_couch_mode",
-            "startCouchModeFullscreen": "start_couch_mode_fullscreen",
-            "couchShowSystemUsage": "couch_show_system_usage",
             "postLaunchBehavior": "post_launch_behavior",
-            "interfaceSounds": "interface_sounds",
-            "couchMenuSoundsEnabled": "couch_menu_sounds_enabled",
-            "couchMenuSoundsVolume": "couch_menu_sounds_volume",
-            "couchMusicEnabled": "couch_music_enabled",
-            "couchMusicVolume": "couch_music_volume",
-            "couchMotionMode": "couch_motion_mode",
         }
         requested = aliases.get(key, key)
         if not is_dataclass(self._app._settings_model):

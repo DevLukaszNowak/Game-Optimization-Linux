@@ -43,24 +43,23 @@ ROOT_STARTUP_ERROR = (
 )
 
 
-def _extract_runtime_options(
-    arguments: Sequence[str],
-) -> tuple[list[str], bool, bool]:
+# Flags from 2.3.0 and earlier. They are accepted and ignored so existing
+# launchers keep working; none of them reaches Qt.
+RETIRED_FLAGS = frozenset({"--desktop", "--reset-ui-mode", "--couch"})
+
+
+def _extract_runtime_options(arguments: Sequence[str]) -> list[str]:
     """Remove Game Optimization-only flags before Qt parses its own arguments."""
 
     qt_arguments: list[str] = []
-    force_desktop = False
-    reset_ui_mode = False
     for argument in arguments:
-        if argument == "--desktop":
-            force_desktop = True
-        elif argument == "--reset-ui-mode":
-            reset_ui_mode = True
-        else:
+        if argument == "--couch":
+            logger.warning("Couch Mode was removed; starting Desktop Mode")
+        elif argument not in RETIRED_FLAGS:
             qt_arguments.append(str(argument))
     if not qt_arguments:
         qt_arguments.append("game-optimization-linux")
-    return qt_arguments, force_desktop, reset_ui_mode
+    return qt_arguments
 
 
 def is_running_as_root() -> bool:
@@ -174,8 +173,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         if os.environ.get("GAME_OPTIMIZATION_DEMO", "").strip() == "1"
         else "local Steam with guarded Btrfs operations"
     )
-    from .edition import EDITION, EDITION_NAMES
-    logger.info("Starting %s %s (%s) in %s mode", APP_NAME, APP_VERSION, EDITION_NAMES[EDITION], mode)
+    logger.info("Starting %s %s in %s mode", APP_NAME, APP_VERSION, mode)
 
     bootstrap_error = ""
     try:
@@ -195,9 +193,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         return 2
 
     raw_arguments = list(argv) if argv is not None else list(sys.argv)
-    qt_arguments, force_desktop, reset_ui_mode = _extract_runtime_options(
-        raw_arguments
-    )
+    qt_arguments = _extract_runtime_options(raw_arguments)
     _set_application_metadata()
 
     controller: AppController | None = None
@@ -219,11 +215,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         engine.addImportPath(str(QML_DIR.resolve()))
         engine.warnings.connect(_log_qml_warnings)
 
-        controller = AppController(
-            parent=application,
-            initial_interface_mode="desktop" if force_desktop else None,
-            reset_ui_mode=reset_ui_mode,
-        )
+        controller = AppController(parent=application)
         if bootstrap_error:
             QTimer.singleShot(
                 0,

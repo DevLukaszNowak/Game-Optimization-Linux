@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from game_optimization_linux.edition import EDITION, EDITION_NAMES
-
 from collections.abc import Mapping
 from configparser import ConfigParser, Error as ConfigParserError
 import os
@@ -117,7 +115,7 @@ def build_public_system_diagnostics(
     result: dict[str, Any] = {
         "appName": APP_NAME,
         "appVersion": APP_VERSION,
-        "edition": EDITION_NAMES[EDITION],
+        "edition": "Desktop Edition",
         "appId": APP_ID,
         "flatpak": inside_flatpak,
         "architecture": _known_text(architecture or platform.machine()),

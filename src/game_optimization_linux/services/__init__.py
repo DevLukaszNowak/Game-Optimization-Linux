@@ -193,7 +193,6 @@ from .game_optimization import (
     GameRecommendationEngine,
     OptimizationChangeService,
 )
-from .gamepad import GamepadInputMapper, GamepadService
 from .game_updates import (
     UPDATE_STATE_FORMAT_VERSION,
     FileFingerprint,
@@ -247,7 +246,6 @@ from .steam_launch import (
     build_steam_launch_plan,
     uses_flatpak_steam,
 )
-from .ui_sound import NoOpUiSoundService, UiSoundService
 from .update_display_state import UpdateDisplayStateStore
 from .unavailable import (
     FeatureUnavailableError,
@@ -422,8 +420,6 @@ __all__ = [
     "TaskServiceError",
     "demo_backups",
     "FeatureUnavailableError",
-    "GamepadInputMapper",
-    "GamepadService",
     "FileFingerprint",
     "FingerprintLimits",
     "FingerprintSnapshot",
@@ -448,10 +444,8 @@ __all__ = [
     "SteamLaunchError",
     "SteamLaunchPlan",
     "SteamLauncher",
-    "NoOpUiSoundService",
     "UnavailableBackupService",
     "UnavailableTaskService",
-    "UiSoundService",
     "UpdateDisplayStateStore",
     "UPDATE_STATE_FORMAT_VERSION",
     "UpdateScanCancelled",
