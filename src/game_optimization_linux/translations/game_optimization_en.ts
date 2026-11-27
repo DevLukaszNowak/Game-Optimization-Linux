@@ -3609,6 +3609,23 @@
 </context>
 <context>
     <name>GpuMemoryCard</name>
+    <message><source>This system</source><translation>This system</translation></message>
+    <message><source>Ready to protect this game&apos;s GPU memory.</source><translation>Ready to protect this game&apos;s GPU memory.</translation></message>
+    <message><source>Not available: the running kernel (%1) has no dmem cgroup controller. %2 does not support GPU memory protection with this kernel.</source><translation>Not available: the running kernel (%1) has no dmem cgroup controller. %2 does not support GPU memory protection with this kernel.</translation></message>
+    <message><source>Not available: the GPU driver exposes no dmem memory region.</source><translation>Not available: the GPU driver exposes no dmem memory region.</translation></message>
+    <message><source>dmemcg-booster is not installed.</source><translation>dmemcg-booster is not installed.</translation></message>
+    <message><source>Installed dmemcg-booster uses old service names. Update it to 0.1.3-2 or newer.</source><translation>Installed dmemcg-booster uses old service names. Update it to 0.1.3-2 or newer.</translation></message>
+    <message><source>Host not prepared yet. Use Prepare host.</source><translation>Host not prepared yet. Use Prepare host.</translation></message>
+    <message><source>Installs dmemcg-booster from your CachyOS repositories with pacman.</source><translation>Installs dmemcg-booster from your CachyOS repositories with pacman.</translation></message>
+    <message><source>Repository: COPR sachesi/personal-builds (third-party, not Fedora). Package dmemcg-booster 0.1.3-2, built from the unchanged upstream source (gitlab.steamos.cloud/holo/dmemcg-booster, tag 0.1.3). Signing key 326A 76DF 896E F609 19D8 6D6D CCF8 0CB4 41DD 5ED8. Adds /etc/yum.repos.d/gameopti-dmemcg-booster.repo limited to this package and imports the key.</source><translation>Repository: COPR sachesi/personal-builds (third-party, not Fedora). Package dmemcg-booster 0.1.3-2, built from the unchanged upstream source (gitlab.steamos.cloud/holo/dmemcg-booster, tag 0.1.3). Signing key 326A 76DF 896E F609 19D8 6D6D CCF8 0CB4 41DD 5ED8. Adds /etc/yum.repos.d/gameopti-dmemcg-booster.repo limited to this package and imports the key.</translation></message>
+    <message><source>Kernel %1 is older than 7.3: protection only affects eviction of existing allocations.</source><translation>Kernel %1 is older than 7.3: protection only affects eviction of existing allocations.</translation></message>
+    <message><source>Last launch ran without protection: %1</source><translation>Last launch ran without protection: %1</translation></message>
+    <message><source>Install dmemcg-booster…</source><translation>Install dmemcg-booster…</translation></message>
+    <message><source>I understand and want to install it</source><translation>I understand and want to install it</translation></message>
+    <message><source>Install (Polkit)</source><translation>Install (Polkit)</translation></message>
+    <message><source>Cancel</source><translation>Cancel</translation></message>
+    <message><source>Kernel 7.3 TTM protection: found in the running module.</source><translation>Kernel 7.3 TTM protection: found in the running module.</translation></message>
+    <message><source>Kernel 7.3 TTM protection: not found in the running module.</source><translation>Kernel 7.3 TTM protection: not found in the running module.</translation></message>
     <message><source>Actual game protection: not verified. Saved profile and running boosters do not establish protection.</source><translation>Actual game protection: not verified. Saved profile and running boosters do not establish protection.</translation></message>
     <message><source>Actual game protection: verified by current process evidence (%1)</source><translation>Actual game protection: verified by current process evidence (%1)</translation></message>
     <message><source>Back up original and reconcile to Off (Polkit)</source><translation>Back up original and reconcile to Off (Polkit)</translation></message>
@@ -3673,21 +3690,6 @@
         <location line="+3" />
         <source>Running kernel: %1 · memory regions: %2</source>
         <translation>Running kernel: %1 · memory regions: %2</translation>
-    </message>
-    <message>
-        <location line="+4" />
-        <source>TTM eviction protection: running-module evidence found (CachyOS backport / upstream mechanism).</source>
-        <translation>TTM eviction protection: running-module evidence found (CachyOS backport / upstream mechanism).</translation>
-    </message>
-    <message>
-        <location line="+1" />
-        <source>TTM eviction improvements are unverified in this running build. A kernel version alone is insufficient.</source>
-        <translation>TTM eviction improvements are unverified in this running build. A kernel version alone is insufficient.</translation>
-    </message>
-    <message>
-        <location line="+3" />
-        <source>The running driver exposes no dmem region. Protection needs a supported kernel and GPU driver plus dmemcg-booster; GameOpti will not install experimental kernels or drivers.</source>
-        <translation>The running driver exposes no dmem region. Protection needs a supported kernel and GPU driver plus dmemcg-booster; GameOpti will not install experimental kernels or drivers.</translation>
     </message>
     <message>
         <location line="+3" />

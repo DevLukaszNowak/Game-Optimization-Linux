@@ -32,10 +32,32 @@ SurfaceCard {
     property bool sameScene: false
     property var comparison: ({})
     property bool recoveryApproved: false
+    property bool boosterConsentOpen: false
     readonly property var legacyReview: statusData.legacyReview || ({})
     readonly property var system: statusData.system || ({})
     readonly property var regions: Object.keys(system.regions || ({}))
     readonly property var apiValues: ["auto", "d3d12", "d3d11", "vulkan", "opengl"]
+    readonly property string blocker: String(system.blocker || "")
+    readonly property var boosterInstall: system.boosterInstall || ({})
+    readonly property bool needsBooster: blocker === "booster_installed" || blocker === "booster_units"
+    readonly property bool automaticBooster: needsBooster && ["pacman", "copr"].indexOf(String(boosterInstall.method || "")) >= 0
+    function readinessText() {
+        if (!system.readiness) return ""
+        var name = String((system.distribution || {}).name || qsTr("This system"))
+        switch (blocker) {
+        case "": return qsTr("Ready to protect this game's GPU memory.")
+        case "dmem_controller": return qsTr("Not available: the running kernel (%1) has no dmem cgroup controller. %2 does not support GPU memory protection with this kernel.").arg(String(system.kernel || "-")).arg(name)
+        case "driver_region": return qsTr("Not available: the GPU driver exposes no dmem memory region.")
+        case "booster_installed": return qsTr("dmemcg-booster is not installed.")
+        case "booster_units": return qsTr("Installed dmemcg-booster uses old service names. Update it to 0.1.3-2 or newer.")
+        default: return qsTr("Host not prepared yet. Use Prepare host.")
+        }
+    }
+    function boosterConsentText() {
+        if (boosterInstall.method === "pacman")
+            return qsTr("Installs dmemcg-booster from your CachyOS repositories with pacman.")
+        return qsTr("Repository: COPR sachesi/personal-builds (third-party, not Fedora). Package dmemcg-booster 0.1.3-2, built from the unchanged upstream source (gitlab.steamos.cloud/holo/dmemcg-booster, tag 0.1.3). Signing key 326A 76DF 896E F609 19D8 6D6D CCF8 0CB4 41DD 5ED8. Adds /etc/yum.repos.d/gameopti-dmemcg-booster.repo limited to this package and imports the key.")
+    }
     function touch() { dirty = true; revision += 1; error = "" }
     function loadEditor() {
         var p = statusData.profile || ({})
@@ -77,6 +99,38 @@ SurfaceCard {
         Label { Layout.fillWidth: true; text: qsTr("GPU memory"); color: App.Theme.text; font.pixelSize: 20; font.bold: true }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             text: qsTr("Protect the game's GPU allocations under memory pressure. This does not increase physical VRAM or reduce texture quality.") }
+        Label { objectName: "gpuReadinessStatus"; Layout.fillWidth: true; wrapMode: Text.WordWrap
+            visible: text.length > 0
+            color: card.blocker ? App.Theme.warning : App.Theme.text
+            text: card.readinessText() }
+        Label { objectName: "gpuKernelWarning"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
+            visible: card.system.kernelProtection === "partial" && card.blocker !== "dmem_controller"
+            text: qsTr("Kernel %1 is older than 7.3: protection only affects eviction of existing allocations.").arg(String(card.system.kernel || "-")) }
+        Label { objectName: "gpuLastLaunchUnprotected"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
+            visible: Boolean(card.statusData.lastLaunchProtectionError)
+            text: qsTr("Last launch ran without protection: %1").arg(String(card.statusData.lastLaunchProtectionError || "")) }
+        AppButton { objectName: "gpuInstallBooster"; text: qsTr("Install dmemcg-booster…")
+            visible: card.automaticBooster && !card.boosterConsentOpen
+            enabled: !Boolean(card.statusData.busy)
+            onClicked: { boosterConsentCheck.checked = false; card.boosterConsentOpen = true } }
+        ColumnLayout { objectName: "gpuBoosterConsent"; Layout.fillWidth: true; spacing: 8
+            visible: card.automaticBooster && card.boosterConsentOpen
+            Label { objectName: "gpuBoosterConsentText"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+                text: card.boosterConsentText() }
+            CheckBox { id: boosterConsentCheck; objectName: "gpuBoosterConsentCheck"; Layout.fillWidth: true
+                text: qsTr("I understand and want to install it") }
+            RowLayout { spacing: 8
+                AppButton { objectName: "gpuBoosterConsentConfirm"; kind: "primary"; text: qsTr("Install (Polkit)")
+                    enabled: boosterConsentCheck.checked && !Boolean(card.statusData.busy)
+                    onClicked: { card.boosterConsentOpen = false
+                        card.operation(card.controller.installGpuMemoryBooster(card.gameId, {consent: true, method: String(card.boosterInstall.method)}), false) } }
+                AppButton { text: qsTr("Cancel"); onClicked: card.boosterConsentOpen = false }
+            }
+        }
+        TextArea { objectName: "gpuBoosterManual"; Layout.fillWidth: true; readOnly: true; selectByMouse: true
+            wrapMode: Text.WrapAnywhere; color: App.Theme.textSecondary; background: null
+            visible: card.needsBooster && !card.automaticBooster
+            text: String(card.boosterInstall.detail || "") + ((card.boosterInstall.commands || []).length ? "\n\n" + card.boosterInstall.commands.join("\n") : "") }
         AppSwitch {
             objectName: "gpuMemoryGlobalSwitch"
             textPixelSize: card.controlTextSize
@@ -112,6 +166,7 @@ SurfaceCard {
                 + (g.vramTotal ? (g.vramTotal / 1073741824).toFixed(2) + " GiB" : "-")
                 + (String(g.type || "").indexOf("INTEGRATED") >= 0 ? " · " + qsTr("Shared-memory GPU") : "") }).join("\n") }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+            visible: card.expanded
             text: qsTr("Host boosters - system: %1 · user: %2. Running services are not proof of game protection.")
                 .arg(String((card.system.systemBooster || {}).active || "unknown"))
                 .arg(String((card.system.userBooster || {}).active || "unknown")) }
@@ -138,9 +193,10 @@ SurfaceCard {
             onClicked: card.operation(card.controller.gpuMemoryRecovery(card.gameId,
                 {action: "reconcile", approved: card.recoveryApproved, token: card.legacyReview.token}), false) }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+            visible: card.expanded
             text: qsTr("Host helper: %1. Update only after closing all games; original helper is backed up. Old per-game copied wrappers must be regenerated from this application.")
                 .arg(String((card.system.components || {}).rootHelper || "unknown")) }
-        AppButton { text: qsTr("Update host helper (Polkit)"); enabled: !Boolean(card.statusData.busy)
+        AppButton { text: qsTr("Update host helper (Polkit)"); enabled: !Boolean(card.statusData.busy); visible: card.expanded
             onClicked: card.operation(card.controller.gpuMemoryRecovery(card.gameId, {action: "update-helper"}), false) }
         Label { objectName: "gpuSavedProfile"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             visible: card.loaded
@@ -149,14 +205,20 @@ SurfaceCard {
         Label { Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; color: App.Theme.textMuted
             visible: card.expanded
             text: qsTr("Running kernel: %1 · memory regions: %2").arg(String(card.system.kernel || "-")).arg(card.regions.join(", ") || "-") }
+        Repeater {
+            model: card.expanded ? (card.system.readiness || []) : []
+            delegate: Label {
+                required property var modelData
+                Layout.fillWidth: true; wrapMode: Text.WordWrap
+                color: modelData.ok ? App.Theme.textSecondary : App.Theme.warning
+                text: (modelData.ok ? "✓ " : "✗ ") + String(modelData.detail || modelData.id)
+            }
+        }
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             visible: card.expanded
             text: card.system.ttmProtectionEvidence === "cachyos-backport-btf"
-                  ? qsTr("TTM eviction protection: running-module evidence found (CachyOS backport / upstream mechanism).")
-                  : qsTr("TTM eviction improvements are unverified in this running build. A kernel version alone is insufficient.") }
-        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
-            visible: card.loaded && !card.regions.length
-            text: qsTr("The running driver exposes no dmem region. Protection needs a supported kernel and GPU driver plus dmemcg-booster; GameOpti will not install experimental kernels or drivers.") }
+                  ? qsTr("Kernel 7.3 TTM protection: found in the running module.")
+                  : qsTr("Kernel 7.3 TTM protection: not found in the running module.") }
         Flow {
             Layout.fillWidth: true; spacing: 8
             AppButton { textPixelSize: card.controlTextSize; text: qsTr("Prepare host and enable globally (Polkit)"); enabled: !Boolean(card.statusData.busy) && !Boolean(card.system.legacySetup)
