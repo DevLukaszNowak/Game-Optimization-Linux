@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "../../components"
 import "../.." as App
@@ -59,14 +60,18 @@ ScrollView {
         default: return qsTr("Not listed")
         }
     }
+    function mib(bytes) { return (Number(bytes || 0) / 1048576).toFixed(0) }
     function jobText() {
         var action = String(job.action || "")
-        var names = {download: qsTr("Downloading HelixSR"), setup: qsTr("Building HelixSR on this PC"),
+        var names = {download: qsTr("Downloading HelixSR"), "import": qsTr("Importing HelixSR"), setup: qsTr("Building HelixSR on this PC"),
                      install: qsTr("Installing HelixSR"), remove: qsTr("Removing HelixSR"),
                      rollback: qsTr("Going back to the previous version"),
                      "frame-generation": qsTr("Changing frame generation"), settings: qsTr("Saving settings")}
         var name = names[action] || action
+        if (job.state === "running" && job.total)
+            return qsTr("%1: %2% (%3 of %4 MiB)").arg(name).arg((100 * Number(job.progress || 0)).toFixed(0)).arg(mib(job.received)).arg(mib(job.total))
         if (job.state === "running") return name + "…"
+        if (job.state === "cancelled") return qsTr("%1: cancelled").arg(name)
         if (job.state === "failed") return qsTr("%1 failed: %2").arg(name).arg(String(job.error || ""))
         if (job.state === "complete") return qsTr("%1: done").arg(name)
         return ""
@@ -75,6 +80,9 @@ ScrollView {
     Component.onCompleted: refresh(true)
     onGameIdChanged: { statusData = ({}); way = ""; errorMessage = ""; refresh(true) }
     Timer { interval: panel.running ? 700 : 2500; repeat: true; running: panel.visible; onTriggered: panel.refresh(false) }
+
+    FileDialog { id: importDialog; title: qsTr("Select the official HelixSR ZIP"); nameFilters: ["HelixSR (HelixSR-*.zip)"]
+        onAccepted: panel.start("import", {acceptLicense: true, path: selectedFile.toString()}) }
 
     ColumnLayout {
         width: panel.availableWidth
@@ -106,9 +114,16 @@ ScrollView {
                         color: App.Theme.textMuted; text: String(panel.statusData.licenseUrl || "") }
                     CheckBox { id: licenseCheck; objectName: "helixSrLicenseCheck"; Layout.fillWidth: true
                         text: qsTr("I accept the HelixSR Freeware License") }
-                    AppButton { objectName: "helixSrDownloadButton"; kind: "primary"; text: qsTr("Download HelixSR")
-                        enabled: licenseCheck.checked && !panel.running
-                        onClicked: panel.start("download", {acceptLicense: true}) }
+                    Flow { Layout.fillWidth: true; spacing: 8
+                        AppButton { objectName: "helixSrDownloadButton"; kind: "primary"; text: qsTr("Download HelixSR")
+                            enabled: licenseCheck.checked && !panel.running
+                            onClicked: panel.start("download", {acceptLicense: true}) }
+                        AppButton { objectName: "helixSrImportButton"; text: qsTr("Import downloaded ZIP…")
+                            enabled: licenseCheck.checked && !panel.running
+                            onClicked: importDialog.open() }
+                    }
+                    Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
+                        text: qsTr("Import takes the HelixSR-<version>.zip from the HelixSR release page; GameOpti checks it against the release's SHA-256 before using it.") }
                 }
 
                 // Downloaded, network not built yet.
@@ -220,12 +235,12 @@ ScrollView {
                     Label { objectName: "helixSrJobText"; Layout.fillWidth: true; wrapMode: Text.WordWrap
                         color: panel.job.state === "failed" || panel.errorMessage ? App.Theme.danger : App.Theme.text
                         text: panel.errorMessage || panel.jobText() }
-                    AppProgressBar { Layout.fillWidth: true; visible: panel.running
+                    AppProgressBar { objectName: "helixSrProgress"; Layout.fillWidth: true; visible: panel.running
                         indeterminateMode: panel.job.progress === undefined; value: Number(panel.job.progress || 0) }
                     TextArea { Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: Text.WrapAnywhere; background: null
                         color: App.Theme.textMuted; font.pixelSize: App.Theme.fontCaption
                         visible: text.length > 0; text: String(panel.job.logTail || "") }
-                    AppButton { text: qsTr("Cancel"); visible: panel.running && panel.job.action === "setup"
+                    AppButton { objectName: "helixSrCancel"; text: qsTr("Cancel"); visible: panel.running && ["download", "setup"].indexOf(String(panel.job.action)) >= 0
                         onClicked: panel.controller.cancelHelixSrAction() }
                 }
             }

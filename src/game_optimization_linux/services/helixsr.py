@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import deque
 from datetime import UTC, datetime
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import threading
 from typing import Any, Callable
+from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -33,6 +35,8 @@ DOWNLOAD_PREFIX = f"https://github.com/{REPOSITORY}/releases/download/"
 ASSET = re.compile(r"HelixSR-(\d+\.\d+\.\d+)\.zip")
 MAX_ZIP = 1 << 30
 MAX_UNPACKED = 3 << 30
+READ_TIMEOUT = 30  # one stalled read; the transfer then resumes from where it stopped
+RETRY_DELAYS = (2, 5, 10, 20, 40, 60)
 LICENSE_URL = f"https://github.com/{REPOSITORY}/blob/main/LICENSE"
 WAYS = ("scaler", "fsr")
 # The bridge's own settings (helixsr_bridge.SETTINGS / SCALER_SETTINGS).
@@ -90,13 +94,31 @@ def _https(url: str) -> bool:
     return url.startswith("https://")
 
 
+def file_sha256(path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        while block := stream.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 class Release:
     def __init__(self, tag, version, url, sha256, size):
         self.tag, self.version, self.url, self.sha256, self.size = tag, version, url, sha256, size
 
 
 def latest_release(opener=urlopen) -> Release:
-    request = Request(LATEST_API, headers={"Accept": "application/vnd.github+json", "User-Agent": "GameOpti"})
+    return _release(LATEST_API, opener)
+
+
+def release_for_tag(tag: str, opener=urlopen) -> Release:
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+        raise HelixSrError("Unexpected HelixSR release tag")
+    return _release(f"https://api.github.com/repos/{REPOSITORY}/releases/tags/{tag}", opener)
+
+
+def _release(url, opener) -> Release:
+    request = Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "GameOpti"})
     with opener(request, timeout=30) as response:
         data = json.loads(response.read(2 << 20))
     tag = str(data.get("tag_name", ""))
@@ -163,6 +185,7 @@ class HelixSrService:
         self.runner, self.popen, self.opener = runner, popen, opener
         self.lock = threading.Lock()
         self.job: dict[str, Any] = {"state": "idle"}
+        self.cancelled = threading.Event()
         self.log = deque(maxlen=14)
         self.process = None
 
@@ -264,7 +287,7 @@ class HelixSrService:
             return {**self.job, "logTail": "\n".join(self.log)}
 
     def start(self, action: str, game, values: dict[str, Any]) -> bool:
-        functions = {"download": self._download, "setup": self._setup, "install": self._install,
+        functions = {"download": self._download, "import": self._import, "setup": self._setup, "install": self._install,
                      "remove": self._remove, "rollback": self._rollback, "frame-generation": self._frame_generation,
                      "settings": self._settings}
         if action not in functions:
@@ -274,6 +297,7 @@ class HelixSrService:
                 return False
             self.job = {"state": "running", "action": action, "error": "", "startedAt": datetime.now(UTC).isoformat()}
             self.log.clear()
+            self.cancelled.clear()
 
         def run():
             try:
@@ -283,13 +307,14 @@ class HelixSrService:
             except Exception as error:  # shown in the panel
                 logger.warning("HelixSR %s failed: %s", action, error)
                 with self.lock:
-                    self.job.update(state="failed", error=str(error))
+                    self.job.update(state="cancelled" if self.cancelled.is_set() else "failed", error=str(error))
             finally:
                 self.process = None
         threading.Thread(target=run, name=f"helixsr-{action}", daemon=True).start()
         return True
 
     def cancel(self) -> bool:
+        self.cancelled.set()
         process = self.process
         if process is not None and process.poll() is None:
             process.terminate()
@@ -310,29 +335,82 @@ class HelixSrService:
         downloads = self.root / "downloads"
         downloads.mkdir(parents=True, exist_ok=True)
         archive = downloads / f"HelixSR-{release.version}.zip"
-        digest, received = hashlib.sha256(), 0
         self._say(f"Downloading HelixSR {release.version} ({release.size // 1048576} MiB)")
-        with self.opener(Request(release.url, headers={"User-Agent": "GameOpti"}), timeout=60) as response, \
-                open(archive, "wb") as stream:
-            if not _https(response.geturl()):
-                raise HelixSrError("The HelixSR download was redirected away from HTTPS")
-            while block := response.read(1 << 20):
-                received += len(block)
-                if received > release.size:
-                    raise HelixSrError("The HelixSR download is larger than the release says")
-                digest.update(block)
-                stream.write(block)
-                with self.lock:
-                    self.job["progress"] = received / release.size
-        if received != release.size or digest.hexdigest() != release.sha256:
-            archive.unlink(missing_ok=True)
-            raise HelixSrError("The HelixSR download failed SHA-256 verification")
+        self.fetch(release, archive)
+        return self._unpack(release, archive, target)
+
+    def _import(self, _game, values):
+        """A HelixSR-<version>.zip the user downloaded from the release page; same checks as a download."""
+        if values.get("acceptLicense") is not True:
+            raise HelixSrError("Accept the HelixSR Freeware License first")
+        value = str(values.get("path", ""))
+        path = Path(unquote(urlsplit(value).path) if value.startswith("file:") else value)
+        match = ASSET.fullmatch(path.name)
+        if not match or not path.is_file():
+            raise HelixSrError("Choose the official HelixSR-<version>.zip from the HelixSR release page")
+        release = release_for_tag("v" + match[1], self.opener)
+        if path.stat().st_size != release.size or file_sha256(path) != release.sha256:
+            raise HelixSrError("This file is not the official HelixSR release: its SHA-256 does not match")
+        self._say(f"SHA-256 matches the official HelixSR {release.version} release")
+        return self._unpack(release, path, self.root / "releases" / f"HelixSR-{release.version}", keep=True)
+
+    def _unpack(self, release, archive, target, keep=False):
         self._say("SHA-256 verified; extracting")
         safe_extract(archive, target)
-        archive.unlink(missing_ok=True)
+        if not keep:
+            archive.unlink(missing_ok=True)
         _atomic_write(self.root / "license-accepted.json", json.dumps(
             {"version": release.version, "acceptedAt": datetime.now(UTC).isoformat()}, indent=2) + "\n")
         return {"version": release.version}
+
+    def fetch(self, release, archive):
+        """Resumable download: a stalled or dropped connection is reopened and continues where it stopped."""
+        partial = archive.with_name(archive.name + ".part")
+        received = partial.stat().st_size if partial.is_file() else 0
+        if received > release.size:
+            partial.unlink()
+            received = 0
+        failures = 0
+        while received < release.size:
+            if self.cancelled.is_set():
+                raise HelixSrError("Cancelled")
+            headers = {"User-Agent": "GameOpti"}
+            if received:
+                headers["Range"] = f"bytes={received}-"
+            try:
+                with self.opener(Request(release.url, headers=headers), timeout=READ_TIMEOUT) as response:
+                    if not _https(response.geturl()):
+                        raise HelixSrError("The HelixSR download was redirected away from HTTPS")
+                    status = getattr(response, "status", 200)
+                    if received and status != 206:
+                        received = 0  # the server ignored the range: start again
+                    with open(partial, "ab" if received else "wb") as stream:
+                        while block := response.read(1 << 20):
+                            if self.cancelled.is_set():
+                                raise HelixSrError("Cancelled")
+                            received += len(block)
+                            if received > release.size:
+                                raise HelixSrError("The HelixSR download is larger than the release says")
+                            stream.write(block)
+                            failures = 0
+                            with self.lock:
+                                self.job.update(received=received, total=release.size,
+                                                progress=received / release.size)
+                if received < release.size:
+                    raise ConnectionError("the connection closed early")
+            except (OSError, http.client.HTTPException) as error:
+                failures += 1
+                if failures > len(RETRY_DELAYS):
+                    raise HelixSrError(f"The HelixSR download stopped after {len(RETRY_DELAYS)} retries "
+                                       f"({received // 1048576} of {release.size // 1048576} MiB kept for the next try): {error}") from error
+                delay = RETRY_DELAYS[failures - 1]
+                self._say(f"Connection problem ({error}); retrying in {delay} s from {received // 1048576} MiB")
+                if self.cancelled.wait(delay):
+                    raise HelixSrError("Cancelled") from error
+        if file_sha256(partial) != release.sha256:
+            partial.unlink(missing_ok=True)
+            raise HelixSrError("The HelixSR download failed SHA-256 verification")
+        partial.replace(archive)
 
     def _setup(self, _game, values):
         if values.get("consent") is not True:
