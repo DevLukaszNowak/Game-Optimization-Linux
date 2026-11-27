@@ -1,8 +1,6 @@
 # Per-game post-processing
 
-Open **Game details → Upscaling & effects → Post-processing**. Couch Mode exposes
-the same settings with D-pad navigation, A to confirm and B to close. File pickers
-or an unusual executable path may still need a keyboard.
+Open **Game details → Upscaling & effects → Post-processing**.
 
 Choose one backend. Defaults are neutral, with no effects. Optional presets add
 colour adjustments, antialiasing or light sharpening. Post-processing changes

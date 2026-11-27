@@ -8,8 +8,8 @@ for the distinction between published releases and ongoing work.
 
 ## Application layers
 
-- `qml/` contains the Desktop and Couch shells, pages and shared controls. QML
-  calls only the properties, signals and slots exposed by `AppController`.
+- `qml/` contains the Desktop shell, pages and shared controls. QML calls only
+  the properties, signals and slots exposed by `AppController`.
 - `AppController` is the QObject facade. It owns the QML-visible snapshots,
   Qt timers and signal delivery, then delegates domain work to controllers in
   `controllers/`.

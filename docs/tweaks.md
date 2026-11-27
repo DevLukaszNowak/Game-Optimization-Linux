@@ -1,9 +1,9 @@
 # Per-game Proton tweaks
 
-Open **Optimization → Proton Tweaks**. In Couch Mode, choose **Optimization →
-Proton Tweaks**. Choose an option, review **Preview changes**, then **Apply**.
-Changes take effect on a fresh game launch. The editor keeps unsaved changes during
-Refresh. Section and full resets change the draft; Apply saves them.
+Open **Optimization → Proton Tweaks**. Choose an option, review **Preview changes**,
+then **Apply**. Changes take effect on a fresh game launch. The editor keeps
+unsaved changes during Refresh. Section and full resets change the draft; Apply
+saves them.
 
 **Default** removes GameOpti's override and leaves the runner and launcher in
 control. **Enabled** and **Disabled** explicitly override a supported boolean.
@@ -36,9 +36,7 @@ contain personal paths. No log folder is created by a status query.
 
 Steam uses the existing GameOpti runner. Overview shows its setup instructions and
 connection status. Heroic and Lutris use **Overview → Apply to launcher** after
-saving the profile. In Couch Mode, expand **Launch integration** in the tweaks
-editor to apply the saved launcher plan or copy the existing Steam runner command.
-Existing launcher backup, conflict and restore protections
+saving the profile. Existing launcher backup, conflict and restore protections
 also apply to tweaks. No Proton installation, driver or system configuration is
 changed by this editor.
 

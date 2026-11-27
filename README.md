@@ -6,8 +6,7 @@
 
 <p align="center">
   Beta version for Linux.<br>
-  Manage your Linux games, per-game settings, graphics tools and performance measurements.<br>
-  Couch Edition for a controller and TV, Desktop Edition for mouse and keyboard.
+  Manage your Linux games, per-game settings, graphics tools and performance measurements.
 </p>
 
 <p align="center">
@@ -18,7 +17,6 @@
 
 <p align="center">
   <a href="#features">Features</a> ·
-  <a href="#couch-edition-and-desktop-edition">Editions</a> ·
   <a href="#interface">Interface</a> ·
   <a href="#download-and-install">Download</a> ·
   <a href="#documentation">Documentation</a>
@@ -31,10 +29,15 @@
 I started GameOpti to manage my own Linux games, launch settings and tools in
 one place. It keeps settings per game and helps me check what a change does.
 
-GameOpti 2.3.0 Beta fixes AppImage startup on Wayland, simplifies OptiScaler
-management and restores missing Couch controls. It also improves Steam Launch
-Options, Heroic/Lutris integration and game artwork. See the
-[release notes](docs/release-notes-2.3.0-beta.md) for changes and limitations.
+GameOpti 2.3.0 Beta fixes AppImage startup on Wayland and simplifies OptiScaler
+management. It also improves Steam Launch Options, Heroic/Lutris integration and
+game artwork. See the [release notes](docs/release-notes-2.3.0-beta.md) for
+changes and limitations.
+
+Couch Edition is retired. GameOpti is now one desktop app for mouse and keyboard.
+Controller and TV use moves to the separate
+[GameOpti LXB](https://github.com/DevVoidPL/GameOpti-LXB) project. If you use
+Couch Edition now, see [Coming from Couch Edition](#coming-from-couch-edition).
 
 Compatibility depends on the game, launcher, hardware, drivers and installed
 components. This beta has not been tested on every GPU or distribution. The
@@ -65,7 +68,7 @@ tools, each with its own requirements and compatibility limits.
 | Post-processing | Manages vkBasalt and ReShade presets, effects, effect order, parameters, shortcuts and per-game restoration. |
 | MangoHud | Per-game configuration with a custom layout, colours, metric selection, placement, preview, FPS limiting and performance logging. |
 | Proton tweaks | Per-game compatibility options applied through the launcher that starts the game. |
-| Interface | Desktop Mode is available in both editions. Couch Edition also has a full-screen controller interface, controller settings and automatic switching to Couch Mode. Light and dark themes; English, Polish and Spanish translations. |
+| Interface | Desktop interface for mouse and keyboard. Light and dark themes; English, Polish and Spanish translations. |
 
 Check these requirements before using the tools:
 
@@ -74,29 +77,6 @@ Check these requirements before using the tools:
 - Gamescope, Aqueous and the graphics backends need their own host or runtime dependencies. Availability can differ between native and Flatpak launchers.
 - **lsfg-vk and MAKO require a separately purchased copy of Lossless Scaling** and compatible files. **afmf-linux is an independent project**, not AMD's official Linux driver feature.
 - Graphics backends can conflict with each other or with individual games. GameOpti checks for known conflicts before applying settings, but it cannot guarantee compatibility with every title. Anti-cheat is not bypassed.
-
-## Couch Edition and Desktop Edition
-
-Both Flatpak editions use the Qt/QML frontend. Desktop provides the classic
-mouse-and-keyboard interface. Couch includes Desktop and the full-screen
-controller interface. The portable AppImage includes both modes.
-
-The Flatpak editions share App ID `io.github.DevVoidPL.GameOptimizationLinux`
-and user data. They replace each other within one installation; they are not
-independent applications. Choose one edition and keep the same user or system
-installation scope. Beta and stable branches also share data. Back up your
-profiles, or use a separate Linux account to test without touching them.
-
-| | Couch Edition | Desktop Edition |
-| --- | --- | --- |
-| Desktop Mode (mouse and keyboard) | ✓ | ✓ |
-| Couch Mode for controller and TV | ✓ | — |
-| Automatic switch to Couch Mode when a controller is used | ✓ | — |
-| Controller settings | ✓ | — |
-| Library, launchers, graphics, storage, MangoHud and measurements | ✓ | ✓ |
-
-Couch Edition suits a living-room or handheld setup. Desktop Edition is for
-mouse and keyboard use without Couch Mode.
 
 ## Interface
 
@@ -116,19 +96,15 @@ indicators show which components are in use and what you can restore.
     </td>
   </tr>
   <tr>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/beta-2-post-processing.png" alt="Post-processing backend, presets and per-game controls">
+    <td colspan="2" align="center">
+      <img src="docs/screenshots/beta-2-post-processing.png" width="50%" alt="Post-processing backend, presets and per-game controls">
       <br><strong>Post-processing</strong>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/screenshots/couch-home.png" alt="GameOpti Couch Mode with controller-oriented game selection">
-      <br><strong>Couch Mode</strong>
     </td>
   </tr>
 </table>
 
-*Interface previews. Desktop images are cropped from project-owner captures; the
-Couch preview uses demo data. [Screenshot notes](docs/screenshots/README.md).*
+*Interface previews cropped from project-owner captures.
+[Screenshot notes](docs/screenshots/README.md).*
 
 ## Download and install
 
@@ -137,7 +113,7 @@ not Flathub. Flathub provides the runtime used by the Flatpak builds.
 
 Download your chosen package and `SHA256SUMS` into the same directory, then
 verify it before installing. See the [installation guide](docs/install-2.3.0-beta.md)
-for updates, edition switching and checksum commands.
+for updates and checksum commands.
 
 ### Flatpak
 
@@ -147,25 +123,20 @@ Add the Flathub remote if it is not already configured:
 flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 ```
 
-Download one bundle from the release page and install the edition you chose:
+Download the Desktop bundle from the release page and install it:
 
 ```bash
-# Couch Edition
-flatpak install --user --reinstall ./GameOpti-2.3.0-beta-couch-x86_64.flatpak
-
-# Desktop Edition
 flatpak install --user --reinstall ./GameOpti-2.3.0-beta-desktop-x86_64.flatpak
 ```
 
 Start GameOpti with:
 
 ```bash
-flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//beta --desktop
+flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//beta
 ```
 
 For an existing system-wide installation, use `--system` instead of `--user`
-in the install and run commands. Do not create a second installation just to
-switch editions.
+in the install and run commands. Do not create a second installation.
 
 For Steam, open a game's **Steam connection** panel. Apply requires
 confirmation and may ask Steam to close before changing that game's Launch
@@ -178,13 +149,27 @@ configuration. Tools must be available in the environment that runs the game,
 including launcher Flatpaks.
 
 To update, install the newer bundle over the existing one with the reinstall
-option. To switch editions, install the other bundle; your application settings
-are retained. Back them up before changing versions. Do not use `--delete-data`
-when switching or removing only the beta. To remove the user Flatpak, use:
+option. Your application settings are retained. Beta and stable branches share
+the same data, so back it up before changing versions, or use a separate Linux
+account to test without touching it. Do not use `--delete-data` when updating or
+removing only the beta. To remove the user Flatpak, use:
 
 ```bash
 flatpak uninstall --user io.github.DevVoidPL.GameOptimizationLinux
 ```
+
+### Coming from Couch Edition
+
+Couch Edition and the Desktop bundle share App ID
+`io.github.DevVoidPL.GameOptimizationLinux` and the same user data. Install the
+Desktop bundle over Couch Edition with `--reinstall`, in the same `--user` or
+`--system` scope you used before. Your settings and game profiles are kept. Do
+not use `--delete-data`.
+
+`--desktop` is still accepted but no longer needed. `--couch` is ignored and
+GameOpti starts the desktop interface. If you added GameOpti to Steam to use it
+in Big Picture or Game Mode, it now opens the same mouse and keyboard interface
+there.
 
 ### AppImage
 
@@ -209,19 +194,19 @@ the release source archive is available for building it.
 
 ## Future development
 
-[GameOpti LXB](https://github.com/DevVoidPL/GameOpti-LXB) is a separate project
-for controller and TV use, with LineXinBar integration planned. Work on the
-main GameOpti application continues alongside it. See the [roadmap](ROADMAP.md)
-for current work and future plans.
+Controller and TV use moves to the separate
+[GameOpti LXB](https://github.com/DevVoidPL/GameOpti-LXB) project. Work on the
+main GameOpti application continues. See the [roadmap](ROADMAP.md) for current
+work and future plans.
 
 ## Source layout
 
 | Path | Contents |
 | --- | --- |
 | `src/game_optimization_linux/` | Application code, QML interface, translations and artwork. |
-| `src/game_optimization_linux/qml/` | Qt/QML frontend used by both editions. |
+| `src/game_optimization_linux/qml/` | Qt/QML frontend. |
 | `data/` | Desktop entry, AppStream metadata and installation assets. |
-| `flatpak/` | Build manifests and packaging tools for the Couch and Desktop editions. |
+| `flatpak/` | Flatpak build manifest and build notes. |
 | `libexec/` | Helper programs installed with the application. |
 | `scripts/` | Asset build scripts and the runner installer. |
 | `packaging/appimage/` | AppImage builder and baseline instructions. |
@@ -232,7 +217,7 @@ for current work and future plans.
 
 - [Release status and plans](ROADMAP.md)
 - [2.3.0 Beta release notes](docs/release-notes-2.3.0-beta.md)
-- [Install and switch editions](docs/install-2.3.0-beta.md)
+- [Install and update](docs/install-2.3.0-beta.md)
 - [Architecture and launch flow](docs/architecture.md)
 - [Previous release notes: 2.1](docs/release-notes-2.1.md)
 - [Build the Flatpak](flatpak/README.md)
@@ -242,7 +227,7 @@ For source development, use Python 3.12 or newer:
 ```bash
 python -m venv .venv
 .venv/bin/python -m pip install -e '.[dev]'
-.venv/bin/game-optimization-linux --desktop
+.venv/bin/game-optimization-linux
 ```
 
 [Open an issue](https://github.com/DevVoidPL/Game-Optimization-Linux/issues)

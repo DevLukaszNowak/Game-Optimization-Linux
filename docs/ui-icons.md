@@ -20,9 +20,6 @@ MangoHud, OptiScaler wordmark) is never generated; see `assets/ui-icons/brands/`
 - Exactly one body colour and one accent colour per icon:
   - Desktop dark: body `#CFDDE6`, accent `#4FE3B8`; light (`-on-light`):
     body `#24313F`, accent `#128A66`.
-  - Couch tiles/actions (dark surfaces only, tinted monochrome by `CouchIcon`
-    on light surfaces): body `#E3ECF2`, accent `#4FE3B8`.
-  - Couch glyphs: dark as above; light variants use the Desktop light palette.
   - Status icons keep their semantic tone in both themes (success, warning,
     error, info); the manifest `default_color` is always the accent colour.
 - The cut is a 1.5-unit gap at −58° through a per-icon anchor. Symbols whose
@@ -32,7 +29,7 @@ MangoHud, OptiScaler wordmark) is never generated; see `assets/ui-icons/brands/`
 
 ## Semantic mappings
 
-- Games / library / controller: gamepad with D-pad and two face buttons cut
+- Games / library: gamepad with D-pad and two face buttons cut
   out. Library offline: the same gamepad opened by a wide 45° gap.
 - Tasks: clipboard; Updates: badge with an upward arrow; Check updates: the
   badge with a magnifier handle; System: processor die; Settings: gear;
@@ -69,7 +66,7 @@ python3 scripts/build-facet-icons.py            # regenerate assets
 python3 scripts/build-facet-icons.py --check    # fail if packaged files drift
 ```
 
-`UiIcons.qml` picks Desktop light variants and exposes `couchGlyph*OnLight`
-URLs; `UiIcon.qml` keeps MultiEffect tinting for coloured buttons. Historical
+`UiIcons.qml` picks Desktop light variants; `UiIcon.qml` keeps MultiEffect
+tinting for coloured buttons. Historical
 stroke-based sets are archived outside the repository and are not a source for
 this set.

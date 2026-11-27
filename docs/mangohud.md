@@ -1,6 +1,6 @@
 # MangoHud editor
 
-Open a game's **MangoHud** page in Desktop or Couch Mode. Start with GameOpti green,
+Open a game's **MangoHud** page. Start with GameOpti green,
 Minimal HUD or Diagnostic, then adjust Appearance, Metrics and Recording. The
 position grid, offsets, colours and layout controls update an illustrative preview.
 Its sample numbers are not measurements. **Real Vulkan preview** opens the host's
@@ -11,10 +11,6 @@ configuration. Refresh preserves unsaved edits. **Reset this section** and
 **Reset editor** change the draft; Apply commits the reset. Unknown profile fields
 and user-added configuration options are retained. Global MangoHud configuration
 is left alone. FPS limiting remains in **Optimization**.
-
-In Couch Mode, use the D-pad to choose controls, left/right to adjust, and A to
-activate. A on a numeric or text field opens the existing screen keyboard.
-B closes the keyboard or colour picker before closing the editor.
 
 ## Monitoring support
 

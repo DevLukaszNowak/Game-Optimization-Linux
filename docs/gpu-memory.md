@@ -1,8 +1,8 @@
 # GPU-memory management
 
-Open **Game details → Optimization → GPU memory** on Desktop or Couch. The main
-switch protects the next game session where supported. Advanced controls expose
-a separate memory-pressure profile, host setup/restore and recording comparisons.
+Open **Game details → Optimization → GPU memory**. The main switch protects the
+next game session where supported. Advanced controls expose a separate
+memory-pressure profile, host setup/restore and recording comparisons.
 Reset changes the editor; Apply saves it. Graphics settings and installed backends
 are preserved.
 

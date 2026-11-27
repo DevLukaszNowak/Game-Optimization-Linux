@@ -11,13 +11,12 @@ Runtime availability is detected where possible. A feature being visible in the 
 | Area | Technology | Role |
 | --- | --- | --- |
 | Main application language | Python 3.12+ | Application logic, controllers, services, providers, persistence, launch planning and host integration. |
-| Qt interface | PySide6 / Qt 6 / Qt Quick (QML) | Application bootstrap, QML engine, controller facade and the Couch interface. |
+| Qt interface | PySide6 / Qt 6 / Qt Quick (QML) | Application bootstrap, QML engine, controller facade and the Desktop interface. |
 | Data formats | JSON, TOML, YAML, CSV | Per-game profiles and journals, Aqueous rules, launcher configuration, MangoHud recordings and reports. |
 | Archive handling | `py7zr` and a managed 7-Zip decoder where required by the package | Reading supported archives used by managed component installers. GameOpti validates archive members before installing files. |
 | Linux process and resource interfaces | cgroup v2, systemd user manager, PSI, `/proc`, `/sys`, DRM client information | Game scopes, resource-pressure observations, process identity and GPU-memory diagnostics. |
 | Storage | Btrfs, `btrfs-progs`, optional `compsize` | Filesystem compression, extent checks and physical-space measurements. |
 | Packaging | Flatpak / Flatpak Builder | Sandboxed distribution and host-side runner hand-off. |
-| Desktop build path | GTK 4, libadwaita, GNOME runtime and Nuitka | Separate compiled Desktop Edition packaging path documented in `flatpak/README.md`. |
 
 The Python package declares PySide6, PyYAML and py7zr as runtime dependencies. `pytest` and `pytest-cov` are development dependencies. See [`pyproject.toml`](../pyproject.toml) for the package-level requirements.
 
@@ -26,7 +25,7 @@ The Python package declares PySide6, PyYAML and py7zr as runtime dependencies. `
 The application is split into layers so the interface does not directly perform platform operations or edit game files.
 
 ```text
-Desktop / Couch interface
+Desktop interface
           |
           v
      AppController                 QObject facade exposed to the UI
@@ -46,7 +45,7 @@ Desktop / Couch interface
 
 ### Main layers
 
-- `qml/` contains the Qt Quick interface, pages, shared components, themes and Couch-specific controls.
+- `qml/` contains the Qt Quick interface, pages, shared components and themes.
 - `controllers/` contains feature controllers and `AppController`, the QObject facade exposed to QML. It owns UI-facing state and signals, then delegates work to domain services.
 - `services/` contains the implementation of feature workflows: launch planning, profile repositories, compression, game analysis, cleanup, GPU-memory handling, MangoHud, graphics integrations and measured optimization.
 - `providers/` contains platform-facing operations such as Steam discovery, Linux system inspection and guarded Btrfs commands.

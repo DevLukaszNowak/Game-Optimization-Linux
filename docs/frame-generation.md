@@ -1,9 +1,7 @@
 # Per-game frame generation
 
-Open **Game details → Upscaling & effects → Frame generation** on Desktop, or
-**Frame generation** in Couch game details. Use the D-pad to move or adjust,
-A to confirm and B to close. Interpolation increases displayed frames; it does
-not increase the game's simulation rate.
+Open **Game details → Upscaling & effects → Frame generation**. Interpolation
+increases displayed frames; it does not increase the game's simulation rate.
 
 The setup flow is **Choose → Install → Resolve requirements → Configure → Apply**.
 Installation, dependency readiness, saved settings and runtime evidence are
