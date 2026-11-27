@@ -1,5 +1,9 @@
 # Install GameOpti 2.3.0 Beta
 
+This guide describes the 2.3.0-beta release, which still shipped Couch and Desktop
+bundles. Later releases ship only the desktop app; see the README section
+"Coming from Couch Edition".
+
 Download a package and `SHA256SUMS` from the `v2.3.0-beta` GitHub Release.
 Check the chosen file before installing:
 

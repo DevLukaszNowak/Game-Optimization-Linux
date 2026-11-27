@@ -34,7 +34,7 @@ management. It also improves Steam Launch Options, Heroic/Lutris integration and
 game artwork. See the [release notes](docs/release-notes-2.3.0-beta.md) for
 changes and limitations.
 
-Couch Edition is retired. GameOpti is now one desktop app for mouse and keyboard.
+Couch Edition is retired. From the next release, GameOpti is one desktop app for mouse and keyboard.
 Controller and TV use moves to the separate
 [GameOpti LXB](https://github.com/DevVoidPL/GameOpti-LXB) project. If you use
 Couch Edition now, see [Coming from Couch Edition](#coming-from-couch-edition).
@@ -61,7 +61,7 @@ tools, each with its own requirements and compatibility limits.
 | Deep Compression | Analyses a game for files that may not be needed, such as unused language data, language-specific audio, old logs, caches, temporary files and installer leftovers. The analysis checks what can be handled safely; protected or uncertain files are not offered as ordinary cleanup targets. Selected files are moved to quarantine first, so you can test the game and restore them or remove the quarantine afterwards. Deep Compression does not require Btrfs. |
 | Btrfs compression | Uses Btrfs zstd compression for game folders on Btrfs. GameOpti helps compare compression levels, measure storage before and after, track jobs and handle updates. This is separate from Deep Compression: it changes how files are stored, rather than deciding which game files can be removed. A separate deep-recompression operation is available for eligible Btrfs files. |
 | Performance measurements | Lets you record a baseline, test a change and compare the results in the same game and scene. Measurements include FPS, 1% lows, frame times, power and memory where the required data is available. You can keep the change or go back to the previous setup. Results depend on the game and system; GameOpti does not promise an FPS increase for every title. |
-| Gamescope and Aqueous | Supports Gamescope and Aqueous as optional compositor choices for runner launches. Their settings are kept separate from the rest of the per-game profile. |
+| Gamescope and Aqueous | Supports Gamescope and Aqueous as optional compositor choices for runner launches. GameOpti can install Aqueous from the Seafoam Labs repository on Arch-based systems or build it from source on Fedora and recent Ubuntu/Debian releases. Per-game Aqueous settings cover window resolution and refresh rate, scaling, XWayland and GPU selection. |
 | Upscaling and FSR | Manages OptiScaler installation, configuration, repair and restoration. Available FSR modes and variants include FSR 4 INT8 Lite and compatible community variants, subject to their own hardware and version requirements. |
 | DLSS Enabler | Provides a separate per-game backend with configuration and diagnostics. Switching between DLSS Enabler and OptiScaler/Lite is explicit and reversible. |
 | Frame generation | Select Off / lsfg-vk / MAKO Renderer / afmf-linux per game, with separate settings, on-demand component setup and compatibility checks. |

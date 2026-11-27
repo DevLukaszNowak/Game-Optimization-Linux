@@ -28,10 +28,24 @@ GameOpti session remains protected in the background too.
 ## Host setup and launch support
 
 Requirements include cgroup v2, a driver-exposed dmem region, a systemd user
-manager, host Python 3 and dmemcg-booster. On CachyOS, the GUI can prepare the host
-through Polkit using the signed distribution package. It does not replace the
-kernel, refresh package databases or change global pacman configuration. Other
-distributions need their supported dmemcg-booster/kernel setup first.
+manager, host Python 3 and dmemcg-booster 0.1.3 with its two services. The panel
+shows the first missing requirement and what to do about it.
+
+| System | Kernel dmem | dmemcg-booster |
+| --- | --- | --- |
+| CachyOS | yes | GameOpti installs it from the CachyOS repositories |
+| Arch Linux | yes | AUR only; GameOpti shows the build commands |
+| Fedora 44/45 | yes (full protection needs kernel 7.3) | after consent, GameOpti adds COPR `sachesi/personal-builds` limited to this one package, checks its signing key and installs it with dnf |
+| Fedora Atomic | yes | manual `rpm-ostree` layering; GameOpti shows the steps |
+| Ubuntu 24.04 HWE, 26.04 | yes, without the 7.3 protection series | no package; build from source |
+| Debian 13, Ubuntu 24.04 GA | no | not supported |
+
+Kernels older than 7.3 only protect existing allocations from eviction. GameOpti
+does not replace the kernel or install drivers.
+
+If protection cannot be applied when a game starts (missing region, host not
+prepared, systemd scope failure), the game starts without protection and the
+panel shows the reason for that launch.
 
 Host restoration preserves installed packages, independently enabled services
 and values changed later by the user. Disabling one game's profile does not
