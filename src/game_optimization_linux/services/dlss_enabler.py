@@ -512,6 +512,17 @@ class DlssEnablerService:
             raise OptiScalerError("A Steam update is currently active")
         if service._process_detector(root):
             raise OptiScalerError("The game is currently running")
+        from .helixsr import helixsr_present
+        directories = {root}
+        try:
+            candidate, _ = service._selected_candidate(
+                game, service.executable_resolver,
+                service.profile_repository.load(service.game_key(game)).executable)
+            directories.add(service._target(root, candidate.relative_path).parent)
+        except OptiScalerError:
+            pass
+        if any(helixsr_present(directory) for directory in directories):
+            raise OptiScalerError("HelixSR is installed in this game. Remove it on the HelixSR tab first")
         if self._host_process_modules is not None:
             profile = service.profile_repository.load(service.game_key(game))
             executable = Path(profile.executable).name

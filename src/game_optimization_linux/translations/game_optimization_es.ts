@@ -16853,4 +16853,64 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
     <message><source>Full log: %1</source><translation>Registro completo: %1</translation></message>
     <message><source>Cancel installation</source><translation>Cancelar instalación</translation></message>
 </context>
+<context>
+    <name>HelixSrPanel</name>
+    <message><source>%1: done</source><translation>%1: hecho</translation></message>
+    <message><source>%1 failed: %2</source><translation>%1 falló: %2</translation></message>
+    <message><source>2x up to 6x, for games with DLSS Frame Generation. AMD FSR and Intel XeSS frame generation stay in HelixSR Scaler&apos;s menu.</source><translation>De 2x a 6x, para juegos con DLSS Frame Generation. La generación de fotogramas de AMD FSR e Intel XeSS sigue en el menú de HelixSR Scaler.</translation></message>
+    <message><source>a portable Python with numpy, only if the system has none</source><translation>un Python portátil con numpy, solo si el sistema no lo tiene</translation></message>
+    <message><source>Also build HLX DLSS&apos;s Vulkan kernels (for Vulkan games; slow)</source><translation>Compilar también los kernels Vulkan de HLX DLSS (para juegos Vulkan; lento)</translation></message>
+    <message><source>Also build Preset K (sharper, about 2.5x the cost; takes many minutes)</source><translation>Compilar también el Preset K (más nítido, unas 2,5x de coste; tarda muchos minutos)</translation></message>
+    <message><source>AMD&apos;s driver package, to build HLX FSR 4 from AMD&apos;s FSR 4 file</source><translation>el paquete de controladores de AMD, para compilar HLX FSR 4 a partir del archivo FSR 4 de AMD</translation></message>
+    <message><source>Another HelixSR task is still running</source><translation>Otra tarea de HelixSR sigue en curso</translation></message>
+    <message><source>Before the first install GameOpti keeps its own copy of every game file HelixSR may replace, and puts back any that is missing after removal.</source><translation>Antes de la primera instalación, GameOpti guarda su propia copia de cada archivo del juego que HelixSR puede reemplazar y restaura los que falten tras la eliminación.</translation></message>
+    <message><source>Best</source><translation>Mejor</translation></message>
+    <message><source>Best keeps NVIDIA&apos;s full frame generation; fast and fastest trade quality for speed.</source><translation>Mejor mantiene la generación de fotogramas completa de NVIDIA; rápida y más rápida cambian calidad por velocidad.</translation></message>
+    <message><source>Build HelixSR</source><translation>Compilar HelixSR</translation></message>
+    <message><source>Building HelixSR on this PC</source><translation>Compilando HelixSR en este PC</translation></message>
+    <message><source>Cancel</source><translation>Cancelar</translation></message>
+    <message><source>Changing frame generation</source><translation>Cambiando la generación de fotogramas</translation></message>
+    <message><source>Download HelixSR</source><translation>Descargar HelixSR</translation></message>
+    <message><source>Downloading HelixSR</source><translation>Descargando HelixSR</translation></message>
+    <message><source>Expected to work</source><translation>Debería funcionar</translation></message>
+    <message><source>Experimental</source><translation>Experimental</translation></message>
+    <message><source>Fast</source><translation>Rápida</translation></message>
+    <message><source>Fastest</source><translation>Más rápida</translation></message>
+    <message><source>Frame generation quality</source><translation>Calidad de la generación de fotogramas</translation></message>
+    <message><source>FSR drop-in</source><translation>Sustitución de FSR</translation></message>
+    <message><source>Go back to the previous version</source><translation>Volver a la versión anterior</translation></message>
+    <message><source>Going back to the previous version</source><translation>Volviendo a la versión anterior</translation></message>
+    <message><source>HelixSR %1 is downloaded. Its setup builds the networks on this PC once:</source><translation>HelixSR %1 está descargado. Su instalador compila las redes una vez en este PC:</translation></message>
+    <message><source>HelixSR frame generation</source><translation>Generación de fotogramas de HelixSR</translation></message>
+    <message><source>HelixSR is freeware under the HelixSR Freeware License, without source code. GameOpti downloads the official release from GitHub, checks its SHA-256 digest and keeps it unmodified. HelixSR Scaler, its OptiScaler-based part, is GPL-3.0.</source><translation>HelixSR es freeware bajo la HelixSR Freeware License, sin código fuente. GameOpti descarga la versión oficial desde GitHub, comprueba su SHA-256 y no la modifica. HelixSR Scaler, su parte basada en OptiScaler, es GPL-3.0.</translation></message>
+    <message><source>HelixSR Scaler takes over the game&apos;s DLSS, FSR or XeSS option. Pick DLSS in the game.</source><translation>HelixSR Scaler toma la opción DLSS, FSR o XeSS del juego. Elige DLSS en el juego.</translation></message>
+    <message><source>I accept the HelixSR Freeware License</source><translation>Acepto la HelixSR Freeware License</translation></message>
+    <message><source>I agree to these downloads and to NVIDIA&apos;s and AMD&apos;s licenses</source><translation>Acepto estas descargas y las licencias de NVIDIA y AMD</translation></message>
+    <message><source>Install HelixSR</source><translation>Instalar HelixSR</translation></message>
+    <message><source>Installed in this game: %1 (HelixSR %2)</source><translation>Instalado en este juego: %1 (HelixSR %2)</translation></message>
+    <message><source>Installing HelixSR</source><translation>Instalando HelixSR</translation></message>
+    <message><source>Leave on auto unless the picture is broken.</source><translation>Déjalo en auto salvo que la imagen salga mal.</translation></message>
+    <message><source>May work</source><translation>Puede funcionar</translation></message>
+    <message><source>Microsoft&apos;s DirectX Shader Compiler, run through Proton or Wine</source><translation>el DirectX Shader Compiler de Microsoft, ejecutado con Proton o Wine</translation></message>
+    <message><source>Not installed in this game. HelixSR %1 is ready.</source><translation>No instalado en este juego. HelixSR %1 está listo.</translation></message>
+    <message><source>Not listed</source><translation>No figura</translation></message>
+    <message><source>Not needed</source><translation>No necesario</translation></message>
+    <message><source>NVIDIA&apos;s DLSS DLL from NVIDIA&apos;s GitHub, under NVIDIA&apos;s license; what is built from it stays on this PC and must not be shared</source><translation>la DLL de DLSS desde el GitHub de NVIDIA, bajo la licencia de NVIDIA; lo que se compila a partir de ella se queda en este PC y no se puede compartir</translation></message>
+    <message><source>Off</source><translation>Desactivado</translation></message>
+    <message><source>Remove HelixSR</source><translation>Eliminar HelixSR</translation></message>
+    <message><source>Removing HelixSR</source><translation>Eliminando HelixSR</translation></message>
+    <message><source>Replaces only the game&apos;s FSR 3.1 file with HLX FSR 4. Pick AMD FSR in the game.</source><translation>Reemplaza solo el archivo FSR 3.1 del juego por HLX FSR 4. Elige AMD FSR en el juego.</translation></message>
+    <message><source>Runs NVIDIA&apos;s DLSS and AMD&apos;s FSR 4 networks as ordinary compute shaders on cards without official support. Pick DLSS in the game; Insert opens HelixSR Scaler&apos;s menu with HLX DLSS, Preset K, HLX FSR 4 and HLX FSR 4 Full.</source><translation>Ejecuta las redes DLSS de NVIDIA y FSR 4 de AMD como shaders de cómputo normales en tarjetas sin soporte oficial. Elige DLSS en el juego; Insert abre el menú de HelixSR Scaler con HLX DLSS, Preset K, HLX FSR 4 y HLX FSR 4 Full.</translation></message>
+    <message><source>Saving settings</source><translation>Guardando ajustes</translation></message>
+    <message><source>Settings</source><translation>Ajustes</translation></message>
+    <message><source>Settings file: %1</source><translation>Archivo de ajustes: %1</translation></message>
+    <message><source>Sharpening</source><translation>Nitidez</translation></message>
+    <message><source>Sharpness</source><translation>Intensidad de nitidez</translation></message>
+    <message><source>Tested by HelixSR</source><translation>Probado por HelixSR</translation></message>
+    <message><source>Turn on HelixSR frame generation when installing</source><translation>Activar la generación de fotogramas de HelixSR al instalar</translation></message>
+    <message><source>Update / reinstall</source><translation>Actualizar / reinstalar</translation></message>
+    <message><source>Use the game&apos;s sharpening slider</source><translation>Usar el control de nitidez del juego</translation></message>
+    <message><source>Wave size</source><translation>Tamaño de onda (wave size)</translation></message>
+    <message><source>Way</source><translation>Modo</translation></message>
+</context>
 </TS>

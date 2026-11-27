@@ -23,7 +23,7 @@ Item {
         TabBar {
             id: methods
             objectName: "scalingMethodsBar"
-            readonly property var titles: ["OptiScaler / FSR", "DLSS Enabler", qsTr("Frame generation"), qsTr("Post-processing")]
+            readonly property var titles: ["OptiScaler / FSR", "HelixSR", "DLSS Enabler", qsTr("Frame generation"), qsTr("Post-processing")]
             Layout.fillWidth: true
             Layout.preferredHeight: 42
             implicitWidth: 0
@@ -34,11 +34,11 @@ Item {
                 border.color: App.Theme.border
             }
             Repeater {
-                model: 4
+                model: methods.titles.length
                 TabButton {
                     id: methodButton
                     required property int index
-                    width: (methods.width - methods.spacing * 3) / 4
+                    width: (methods.width - methods.spacing * (methods.titles.length - 1)) / methods.titles.length
                     height: methods.height
                     implicitWidth: 96
                     implicitHeight: height
@@ -72,9 +72,15 @@ Item {
             id: content
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: methods.currentIndex === 0 ? optiScaler
-                             : methods.currentIndex === 1 ? dlssEnabler
-                             : methods.currentIndex === 3 ? postProcessing : frameGeneration
+            sourceComponent: [optiScaler, helixSr, dlssEnabler, frameGeneration, postProcessing][methods.currentIndex] || optiScaler
+        }
+    }
+
+    Component {
+        id: helixSr
+        HelixSrPanel {
+            controller: tab.controller
+            gameData: tab.gameData
         }
     }
 

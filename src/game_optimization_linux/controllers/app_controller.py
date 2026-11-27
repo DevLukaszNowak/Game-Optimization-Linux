@@ -663,6 +663,13 @@ class AppController(QObject):
         self._gpu_memory_service = GpuMemoryService(self._post_processing_service)
         self._gpu_memory_service.apply_launcher = self._launcher_integration.apply
         self._gpu_memory_controller = GpuMemoryController(self, self._gpu_memory_service)
+        from ..services.helixsr import HelixSrService
+        from .helixsr_controller import HelixSrController
+        self._helixsr_service = HelixSrService(
+            self._optiscaler_service, dlss_enabler=self._dlss_enabler_service,
+            gpu_name=lambda: str(self._system_info.get("gpu") or self._system_info.get("gpuModel")
+                                 or self._system_info.get("vulkanDevice") or ""))
+        self._helixsr_controller = HelixSrController(self, self._helixsr_service)
         self._proton_tweaks_repository = (
             proton_tweaks_repository or ProtonTweaksRepository()
         )
@@ -1585,6 +1592,22 @@ class AppController(QObject):
     def cancelFrameGeneration(self) -> None:
         self._frame_generation_controller.cancel_operation()
 
+    @Slot(str, bool, result="QVariantMap")
+    def helixSrStatus(self, game_id: str, force: bool) -> dict[str, Any]:
+        return self._helixsr_controller.status(game_id, force)
+
+    @Slot(str, str, "QVariantMap", result=bool)
+    def startHelixSrAction(self, game_id: str, action: str, values: Mapping[str, Any]) -> bool:
+        try:
+            return self._helixsr_controller.start(game_id, action, values)
+        except ValueError as error:
+            self._emit_toast(str(error), "error")
+            return False
+
+    @Slot(result=bool)
+    def cancelHelixSrAction(self) -> bool:
+        return self._helixsr_service.cancel()
+
     @Slot(str, result="QVariantMap")
     def gpuMemoryStatus(self, game_id: str) -> dict[str, Any]:
         return self._gpu_memory_controller.status(game_id)
@@ -2260,6 +2283,9 @@ class AppController(QObject):
         gpu_memory = getattr(self, "_gpu_memory_controller", None)
         if gpu_memory is not None:
             gpu_memory.shutdown()
+        helix = getattr(self, "_helixsr_controller", None)
+        if helix is not None:
+            helix.shutdown()
         frame_generation = getattr(self, "_frame_generation_controller", None)
         if frame_generation is not None:
             frame_generation.shutdown()

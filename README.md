@@ -64,6 +64,7 @@ tools, each with its own requirements and compatibility limits.
 | Gamescope and Aqueous | Supports Gamescope and Aqueous as optional compositor choices for runner launches. GameOpti can install Aqueous from the Seafoam Labs repository on Arch-based systems or build it from source on Fedora and recent Ubuntu/Debian releases. Per-game Aqueous settings cover window resolution and refresh rate, scaling, XWayland and GPU selection. |
 | Upscaling and FSR | Manages OptiScaler installation, configuration, repair and restoration. Available FSR modes and variants include FSR 4 INT8 Lite and compatible community variants, subject to their own hardware and version requirements. |
 | DLSS Enabler | Provides a separate per-game backend with configuration and diagnostics. Switching between DLSS Enabler and OptiScaler/Lite is explicit and reversible. |
+| HelixSR | Downloads the official [HelixSR](https://github.com/lonewolf0622/HelixSR) release (freeware, checked against its SHA-256 digest), runs its setup once to build the networks on your PC, then installs, updates and removes HelixSR Scaler or the FSR drop-in per game. It is made for cards without official DLSS or FSR 4, such as older Radeon and GTX cards. GameOpti keeps its own copy of the game files HelixSR may replace and does not mix it with OptiScaler or DLSS Enabler in one game. |
 | Frame generation | Select Off / lsfg-vk / MAKO Renderer / afmf-linux per game, with separate settings, on-demand component setup and compatibility checks. |
 | Post-processing | Manages vkBasalt and ReShade presets, effects, effect order, parameters, shortcuts and per-game restoration. |
 | MangoHud | Per-game configuration with a custom layout, colours, metric selection, placement, preview, FPS limiting and performance logging. |
@@ -244,7 +245,7 @@ Thanks to the developers and contributors behind [GameMode](https://github.com/F
 [Gamescope](https://github.com/ValveSoftware/gamescope), [Aqueous](https://github.com/Seafoam-Labs/Aqueous),
 [MangoHud](https://github.com/flightlessmango/MangoHud),
 [OptiScaler](https://github.com/optiscaler/OptiScaler),
-[DLSS Enabler](https://github.com/artur-graniszewski/DLSS-Enabler),
+[DLSS Enabler](https://github.com/artur-graniszewski/DLSS-Enabler), [HelixSR](https://github.com/lonewolf0622/HelixSR),
 [vkBasalt](https://github.com/DadSchoorse/vkBasalt), [ReShade](https://reshade.me/),
 [lsfg-vk](https://lsfg-vk.dev/), [MAKO](https://github.com/eugeniosegala/MAKO),
 [afmf-linux](https://github.com/serialexperimentslainnnn/afmf-linux),

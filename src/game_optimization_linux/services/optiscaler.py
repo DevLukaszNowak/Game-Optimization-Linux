@@ -870,6 +870,9 @@ class OptiScalerService:
             if not candidate.wine:
                 blockers.append("OptiScaler requires a Windows game executable running through Wine or Proton")
             target = self._target(root, candidate.relative_path).parent
+            from .helixsr import helixsr_present
+            if helixsr_present(target):
+                blockers.append("HelixSR is installed in this game. Remove it on the HelixSR tab first")
             if game.is_writable is False or not os.access(target, os.W_OK | os.X_OK):
                 blockers.append("The game directory is not writable. In Flatpak, grant access to this game library, then try again")
             if not game.library_available:
@@ -908,6 +911,9 @@ class OptiScalerService:
         if not exe_path.is_file():
             raise OptiScalerError("selected executable is unavailable")
         install_directory = exe_path.parent
+        from .helixsr import helixsr_present
+        if helixsr_present(install_directory):
+            raise OptiScalerError("HelixSR is installed in this game. Remove it on the HelixSR tab first")
         proxy = "dxgi.dll" if injection_dll == "auto" else injection_dll.casefold()
         if proxy not in OPTISCALER_PROXY_DLLS:
             raise OptiScalerError("unsupported OptiScaler proxy DLL")
