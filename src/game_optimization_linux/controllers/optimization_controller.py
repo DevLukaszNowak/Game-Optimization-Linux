@@ -295,7 +295,7 @@ class OptimizationController:
         game = self._app._resolve_game(game_id, show_error=False)
         key = self._profile_key(game)
         if not key:
-            return {"success": False, "error": "Scope selection is Desktop-only"}
+            return {"success": False, "error": "Scope selection requires a supported game"}
         try:
             value = aqueous.load_profile(key, root=self._app._optimization_profile_repository.root)
             available = aqueous.is_available()

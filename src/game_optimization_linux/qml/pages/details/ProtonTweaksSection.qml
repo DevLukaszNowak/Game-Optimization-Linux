@@ -21,7 +21,6 @@ SurfaceCard {
     property var previewData: ({})
     property int categoryIndex: 0
     property bool advanced: false
-    readonly property bool launcherGame: ["Heroic", "Lutris"].indexOf(String(gameData.launcher || "")) >= 0
     property bool dirty: false
     property bool previewed: false
     property string errorMessage: ""

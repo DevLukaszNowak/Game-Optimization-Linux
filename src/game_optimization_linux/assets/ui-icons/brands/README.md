@@ -14,9 +14,10 @@ The untouched source, including its metadata, is retained in
 `mangohud.svg` is the Qt-compatible copy: off-canvas variants and problematic
 nested clipping were removed. Visible path coordinates, their group transforms,
 original orange/green colours and cream background are preserved.
-The icon generator fits this artwork into a 19 × 19 area of a 24 × 24 canvas;
-it does not redraw, recolour, round or stretch the logo.
-`mangohud-24.svg` is that fitted 24 × 24 icon, shown in the MangoHud tab.
+`mangohud-24.svg` is the icon shown in the MangoHud tab. It uses the same paths
+and colours as `mangohud.svg` on a 24 × 24 canvas, with one transform that fits
+the artwork into a 19 × 19 area. The logo is not redrawn, recoloured, rounded or
+stretched. The file is kept by hand; no script generates it.
 
 The same brand colours are used in both themes. This artwork is an explicit
 exception to GameOpti's functional stroke/duotone icon system, and is not
