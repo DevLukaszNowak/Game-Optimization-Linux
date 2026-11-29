@@ -195,6 +195,9 @@ def assemble(args: argparse.Namespace) -> None:
     (appdir / "AppRun").chmod(0o755)
     app_id = manifest["app-id"]
     shutil.copy2(ROOT / f"data/{app_id}.desktop", appdir)
+    metainfo = appdir / "usr/share/metainfo"
+    metainfo.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / f"data/{app_id}.metainfo.xml", metainfo)
     desktop = appdir / f"{app_id}.desktop"
     desktop.write_text(desktop.read_text().replace("Exec=game-optimization-linux", "Exec=AppRun"))
     shutil.copy2(ROOT / f"data/icons/hicolor/256x256/apps/{app_id}.png", appdir / f"{app_id}.png")

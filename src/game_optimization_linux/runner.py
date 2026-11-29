@@ -660,22 +660,6 @@ def main(
         )
         profiles = repository or GameOptimizationProfileRepository()
         profile = profiles.load(app_id)
-        # Optional Desktop sidecar; legacy profiles retain their existing behavior.
-        # The host bridge uses a different interpreter/runtime: never inject a
-        # sandbox Python path or assume the host has our new module installed.
-        scope = {"active": False, "scope": "legacy"}
-        scope_warning = ""
-        try:
-            if not os.environ.get("FLATPAK_ID") or host_launch_directory is not None:
-                profile, scope, scope_warning = aqueous.select_scope(profile, root=profiles.root)
-            else:
-                saved_scope = aqueous.load_profile(app_id, root=profiles.root)
-                if saved_scope["scope"] == "aqueous":
-                    scope_warning = "Aqueous nested launch is not yet supported by the Flatpak host bridge; using saved Gamescope settings or direct launch"
-        except (OSError, ValueError) as error:
-            scope_warning = f"Optional scope profile ignored: {error}"
-        if scope_warning:
-            print(f"game-optimization-run: warning: {scope_warning}", file=sys.stderr)
         mango_profiles = mangohud_repository or MangoHudProfileRepository(profiles.root)
         mangohud_profile = mango_profiles.load(app_id)
         mangohud_activation_owner = (
@@ -722,6 +706,15 @@ def main(
         host_service = HostServiceClient() if in_flatpak and detector is None else None
         active_detector = detector or RuntimeToolDetector(host_service=host_service)
         gamemode, gamescope = active_detector.detect()
+        profile, scope, scope_warning = aqueous.select_scope(
+            profile, root=profiles.root, gamescope_available=gamescope.available,
+            allow_aqueous=(not in_flatpak or host_launch_directory is not None)
+            and steam_environment.get("FLATPAK_ID") != "com.valvesoftware.Steam",
+            environment=steam_environment,
+        )
+        use_gamescope = scope["effective"] == "gamescope"
+        if scope_warning:
+            print(f"game-optimization-run: warning: {scope_warning}", file=sys.stderr)
         sessions = baseline_sessions or BaselineSessionRepository()
         baseline_session, baseline_claim_reason = sessions.claim_with_reason(
             app_id, runner_pid=os.getpid()
@@ -736,15 +729,14 @@ def main(
         if baseline_session is not None:
             measurement_environment = sessions.environment(baseline_session)
         fg_resolved = frame_generation_resolve(app_id, profiles.root,
-            inherited={**steam_environment, **proton_environment}, gamescope=profile.gamescope_enabled and profile.gamescope_mode != "disabled" and gamescope.available)
+            inherited={**steam_environment, **proton_environment}, gamescope=use_gamescope)
         fg_environment, fg_prefix = fg_resolved.environment, fg_resolved.prefix
         plan = OptimizationLaunchPlanner().build(
             profile, game_argv, gamemode=gamemode, gamescope=gamescope,
             mangohud_fps_limit=(
                 None
                 if baseline_session is not None
-                or (profile.gamescope_enabled and profile.gamescope_mode != "disabled"
-                    and profile.target_fps_mode != "unlimited")
+                or (use_gamescope and profile.target_fps_mode != "unlimited")
                 else mangohud_profile.fps_limit
             ),
             optiscaler_override=optiscaler_override,
@@ -771,7 +763,7 @@ def main(
             # Steam games run inside the Steam Linux Runtime container.
             gamemode_preload_client=True,
         )
-        plan = aqueous.wrap_plan(plan, scope, app_id, root=profiles.root)
+        plan = aqueous.wrap_plan(plan, scope, app_id, root=profiles.root, prepare_host=not plan_only)
         print(
             f"game-optimization-run: LaunchPlan AppID={app_id} Steam command: "
             f"{shlex.join(plan.steam_command)}",
@@ -812,6 +804,8 @@ def main(
             "executable": plan.executable,
             "arguments": plan.diagnostic_command[1:],
             "wrappers": list(plan.wrappers), "environmentKeys": sorted(plan.environment),
+            "compositor": scope["selected"],
+            "effectiveCompositor": scope["effective"],
             "environmentSources": dict(plan.environment_sources),
             "environmentConflicts": list(plan.environment_conflicts),
             "reasons": list(plan.reasons),

@@ -39,6 +39,7 @@ READ_TIMEOUT = 30  # one stalled read; the transfer then resumes from where it s
 RETRY_DELAYS = (2, 5, 10, 20, 40, 60)
 LICENSE_URL = f"https://github.com/{REPOSITORY}/blob/main/LICENSE"
 WAYS = ("scaler", "fsr")
+DX12_DIRECTORY = re.compile(r"(?:^|[_-])(?:dx12|d3d12|directx12)(?:$|[_-])", re.IGNORECASE)
 # The bridge's own settings (helixsr_bridge.SETTINGS / SCALER_SETTINGS).
 SCALER_SETTINGS = {"HelixSR.WaveSize": ("auto", "64", "32"), "HelixSR.QuickFlow": ("off", "fast", "fastest")}
 FSR_SETTINGS = {"Sharpening.Sharpener": ("off", "nvidia", "rcas"), "Sharpening.UseGameSlider": ("true", "false"),
@@ -199,12 +200,17 @@ class HelixSrService:
                           key=lambda path: tuple(int(part) for part in path.name.split("-")[1].split(".")))
         return versions[-1] if versions else None
 
-    def bridge(self, command, *args, timeout=120) -> dict[str, Any]:
+    def bridge(self, command, *args, target=None, timeout=120) -> dict[str, Any]:
         release = self.release_dir()
         if release is None:
             raise HelixSrError("HelixSR is not downloaded yet")
-        argv = self._host(["/usr/bin/python3", "-B", str(release / "setup/helixsr_bridge.py"), str(release), command,
-                           *map(str, args)])
+        python = ["/usr/bin/python3", "-I", "-B"]
+        if target is None:
+            argv = [*python, str(release / "setup/helixsr_bridge.py"), str(release), command, *map(str, args)]
+        else:
+            script = Path(__file__).with_name("helixsr_game_bridge.py")
+            root, executable = target
+            argv = [*python, str(script), str(release), str(root), executable, command, *map(str, args)]
         result = self.runner(argv, capture_output=True, text=True, timeout=timeout, check=False)
         try:
             value = json.loads(result.stdout.strip().splitlines()[-1])
@@ -215,12 +221,62 @@ class HelixSrService:
         return value
 
     # --- game context ----------------------------------------------------------------------------
-    def executable_dir(self, game) -> Path:
-        service = self.optiscaler
-        root = service._canonical_game_root(game)
-        profile = service.profile_repository.load(service.game_key(game))
-        candidate, _ = service._selected_candidate(game, service.executable_resolver, profile.executable)
-        return service._target(root, candidate.relative_path).parent
+    def _selection_path(self, game) -> Path:
+        return self.root / "executables" / (self.optiscaler.game_key(game) + ".txt")
+
+    @staticmethod
+    def _executable_score(candidate) -> tuple[int, str]:
+        path = Path(candidate.relative_path)
+        score = candidate.score
+        if any(DX12_DIRECTORY.search(part) for part in path.parts[:-1]):
+            score += 24
+        if re.search(r"launcher|bootstrap|dedicatedserver", path.stem, re.IGNORECASE):
+            score -= 65
+        return -score, path.as_posix().casefold()
+
+    def _executable_context(self, game, root: Path):
+        resolver = self.optiscaler.executable_resolver
+        selection = self._selection_path(game)
+        saved = selection.read_text(encoding="utf-8").strip() if selection.is_file() else ""
+        hint = saved or getattr(game, "executable_path", "")
+        resolution = resolver.resolve(game, hint)
+        candidates = sorted((item for item in resolution.candidates if item.wine),
+                            key=self._executable_score)
+        stored = resolver.validate_selected(game, hint) if hint else None
+        if stored and not stored.wine:
+            stored = None
+        if saved and stored is None:
+            return None, candidates, "The saved EXE is unavailable. Choose the game executable again."
+        backup_directory = self._state(game).get("directory")
+        if not saved and backup_directory:
+            previous = next((item for item in candidates
+                             if (root / item.relative_path).parent == Path(backup_directory)), None)
+            if previous:
+                stored = previous
+        for candidate in ([stored] if stored else candidates):
+            if resolver.validate_selected(game, candidate.relative_path):
+                return candidate, candidates, ""
+        return None, candidates, "No Windows game executable was found. Browse for the game's EXE."
+
+    def _select_executable(self, game, values):
+        path = urlsplit(str(values.get("path") or ""))
+        if path.scheme and (path.scheme != "file" or path.netloc not in ("", "localhost")):
+            raise HelixSrError("Select a local EXE inside the game directory")
+        text = unquote(path.path) if path.scheme else str(values.get("path") or "")
+        resolver = self.optiscaler.executable_resolver
+        candidate = resolver.validate_selected(game, text)
+        if candidate is None or not candidate.wine:
+            raise HelixSrError("Select a regular EXE inside the game directory")
+        root = self.optiscaler._canonical_game_root(game)
+        current, _, _ = self._executable_context(game, root)
+        current_dir = (root / current.relative_path).parent if current else None
+        backup = self._state(game)
+        directory = (root / candidate.relative_path).parent
+        if ((backup and Path(backup["directory"]) != directory)
+                or (current_dir and current_dir != directory and helixsr_present(current_dir))):
+            raise HelixSrError("Remove HelixSR from the current executable folder before changing folders")
+        _atomic_write(self._selection_path(game), candidate.relative_path + "\n")
+        return {"executable": candidate.relative_path}
 
     def state_path(self, game) -> Path:
         return self.backups / self.optiscaler.game_key(game) / "state.json"
@@ -247,9 +303,9 @@ class HelixSrService:
                 logger.debug("DLSS Enabler status for HelixSR failed: %s", error)
         return found
 
-    def blockers(self, game, info) -> list[str]:
-        found = [item for item in self.optiscaler.installation_blockers(game, allow_anticheat_risk=True)
-                 if "Anti-cheat" not in item]
+    def blockers(self, game, executable, info) -> list[str]:
+        found = [item for item in self.optiscaler.installation_blockers(game, executable)
+                 if not item.startswith("HelixSR is installed")]
         if info.get("anticheat"):
             found.append("Anti-cheat files were found (" + ", ".join(map(str, info["anticheat"])) +
                          "). GameOpti does not install HelixSR into games with anti-cheat.")
@@ -264,19 +320,46 @@ class HelixSrService:
                                   "downloaded": release is not None, "licenseUrl": LICENSE_URL}
         if release is None:
             return result
-        result["release"] = self.bridge("status")
+        result["release"] = self._release_status(release)
+        result["backup"] = self._state(game)
         try:
-            directory = self.executable_dir(game)
-        except Exception as error:
+            root = self.optiscaler._canonical_game_root(game)
+            candidate, candidates, error = self._executable_context(game, root)
+            result.update(gameRootUrl=root.as_uri(), executableCandidates=[item.relative_path for item in candidates])
+        except (ValueError, OSError) as error:
             return {**result, "gameError": str(error)}
-        games = self.bridge("games", "--folder", directory).get("games", [])
-        info = next((item for item in games if Path(str(item.get("folder", ""))) == directory
-                     or Path(str(item.get("exe_folder", ""))) == directory), {})
-        result.update(game=info, executableDir=str(directory), blockers=self.blockers(game, info),
-                      backup=self._state(game))
+        if candidate is None:
+            return {**result, "gameError": error}
+        executable = candidate.relative_path
+        directory = (root / executable).parent
+        result.update(executable=executable, executableDir=str(directory))
+        try:
+            games = self.bridge("games", "--folder", root, target=(root, executable)).get("games", [])
+        except (HelixSrError, OSError, subprocess.SubprocessError) as error:
+            return {**result, "gameError": str(error)}
+        info = next((item for item in games if item.get("exe_folder") == str(directory)), None)
+        if info is None:
+            return {**result, "gameError": "HelixSR could not inspect the selected executable folder"}
+        reported = info.get("ways", [])
+        ways = []
+        network_ready = result["release"].get("network_ready") is True
+        hlx_ready = result["release"].get("hlx_ready")
+        if "scaler" in reported and network_ready and (release / "helixsr-scaler/OptiScaler.dll").is_file():
+            ways.append("scaler")
+        fsr_writable = all(os.access((root / relative).parent, os.W_OK | os.X_OK)
+                           for relative in info.get("fsr_targets", []))
+        if "fsr" in reported and fsr_writable and (hlx_ready is True or hlx_ready is None and network_ready):
+            ways.append("fsr")
+        if "fsr" in reported and not fsr_writable:
+            result["methodWarning"] = "An FSR file is in a folder GameOpti cannot write to"
+        info = {**info, "ways": ways,
+                "recommended": info.get("recommended") if info.get("recommended") in ways else next(iter(ways), None)}
+        if not ways and not info.get("installed"):
+            result["gameError"] = "The selected game has no installation method with this HelixSR setup"
+        result.update(game=info, blockers=self.blockers(game, executable, info))
         if info.get("installed"):
             try:
-                result["settings"] = self.bridge("settings-get", "--game", directory)
+                result["settings"] = self.bridge("settings-get", "--game", root, target=(root, executable))
             except HelixSrError as error:
                 result["settingsError"] = str(error)
         return result
@@ -288,6 +371,7 @@ class HelixSrService:
 
     def start(self, action: str, game, values: dict[str, Any]) -> bool:
         functions = {"download": self._download, "import": self._import, "setup": self._setup, "install": self._install,
+                     "select-executable": self._select_executable,
                      "remove": self._remove, "rollback": self._rollback, "frame-generation": self._frame_generation,
                      "settings": self._settings}
         if action not in functions:
@@ -412,15 +496,42 @@ class HelixSrService:
             raise HelixSrError("The HelixSR download failed SHA-256 verification")
         partial.replace(archive)
 
+    def _release_status(self, release):
+        status = self.bridge("status")
+        try:
+            vulkan_available = "--vulkan" in (release / "setup/helixsr_setup.py").read_text(encoding="utf-8")
+        except OSError:
+            vulkan_available = False
+        try:
+            metadata = json.loads((release / "helixsr_setup.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            metadata = {}
+        status.update(vulkan_available=vulkan_available,
+                      vulkan_ready=bool(status.get("network_ready") and isinstance(metadata, dict)
+                                        and metadata.get("vulkan") is True))
+        return status
+
     def _setup(self, _game, values):
         if values.get("consent") is not True:
             raise HelixSrError("Confirm the downloads the HelixSR setup makes first")
         release = self.release_dir()
         if release is None:
             raise HelixSrError("HelixSR is not downloaded yet")
+        status = self._release_status(release)
+        optional = (("presetK", "k", "--preset-k"), ("vulkan", "vulkan", "--vulkan"),
+                    ("buildFg", "fg", None))
+        pending = [(flag, cli) for choice, flag, cli in optional
+                   if values.get(choice) is True and not status.get(f"{flag}_ready")]
+        if any(not status.get(f"{flag}_available") for flag, _ in pending):
+            raise HelixSrError("The downloaded release does not support one of the selected build options")
+        if status.get("network_ready") and status.get("hlx_ready") is not False and not pending:
+            return status
         argv = ["bash", str(release / "helixsr-setup.sh"), "--yes"]
-        argv += ["--preset-k"] if values.get("presetK") is True else []
-        argv += ["--vulkan"] if values.get("vulkan") is True else []
+        argv.extend(cli for _, cli in pending if cli)
+        if any(flag == "vulkan" for flag, _ in pending) and status.get("network_ready"):
+            argv.append("--rebuild")
+        if values.get("buildFg") is False and status.get("fg_available"):
+            argv.append("--no-fg")
         # stdin is closed: the setup's game list ends at once, so it only builds.
         self.process = self.popen(self._host(argv), cwd=release, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True, bufsize=1)
@@ -430,57 +541,91 @@ class HelixSrService:
                 stream.write(line)
                 self._say(line.rstrip("\n"))
         code = self.process.wait()
-        status = self.bridge("status")
+        status = self._release_status(release)
         if not status.get("network_ready"):
             raise HelixSrError(f"The HelixSR setup did not build the network (exit status {code}); see {log}")
+        if any(not status.get(f"{flag}_ready") for flag, _ in pending):
+            raise HelixSrError(f"The HelixSR setup did not build every selected component (exit status {code}); see {log}")
         return status
 
-    def _game_info(self, game):
-        current = self.status(game)
+    def _game_info(self, game, values):
+        return self._checked_game_info(self.status(game), values)
+
+    @staticmethod
+    def _checked_game_info(current, values):
         if not current.get("game"):
             raise HelixSrError(current.get("gameError") or "HelixSR does not see this game's executable folder")
+        if values.get("executable", current["executable"]) != current["executable"]:
+            raise HelixSrError("The game executable changed. Check the selection and try again")
         return current
 
+    def _game_bridge(self, game, current, command, *args, **kwargs):
+        root = self.optiscaler._canonical_game_root(game)
+        return self.bridge(command, "--game", root, *args, target=(root, current["executable"]), **kwargs)
+
     def _install(self, game, values):
-        current = self._game_info(game)
+        current = self._game_info(game, values)
         info, directory = current["game"], Path(current["executableDir"])
         way = values.get("way") or info.get("recommended") or "scaler"
         if way not in WAYS or way not in info.get("ways", []):
             raise HelixSrError(f"This game cannot use the {way} way")
         if current["blockers"]:
             raise HelixSrError(current["blockers"][0])
-        if not info.get("installed") and not helixsr_present(directory):
-            self.protect(game, directory)
+        if current["backup"] and current["backup"].get("directory") != str(directory):
+            raise HelixSrError("The saved backup belongs to a different executable folder")
+        if not current["backup"] and not info.get("installed") and not helixsr_present(directory):
+            self.protect(game, directory, info.get("fsr_targets", []))
+        elif current["backup"] and info.get("installed") == "scaler" and way == "fsr":
+            self.protect(game, directory, info.get("fsr_targets", []), include_scaler=False)
         release = self.release_dir()
-        args = ["--game", directory, "--way", way]
+        args = ["--way", way]
         if way == "scaler":
             args += ["--scaler", release / "helixsr-scaler"]
-            if values.get("frameGeneration") in {"on", "off"} and info.get("fg_possible") is not False:
-                args += ["--fg", values["frameGeneration"]]
-        result = self.bridge("install", *args, timeout=600)
+            fg = values.get("frameGeneration")
+            if fg in {"on", "off"}:
+                args += ["--fg", fg]
+        result = self._game_bridge(game, current, "install", *args, timeout=600)
         for message in result.get("messages", []):
             self._say(message)
-        return result.get("game", {})
+        installed = result.get("game", {})
+        if installed.get("installed") != way or installed.get("exe_folder") != str(directory):
+            raise HelixSrError("HelixSR did not confirm installation for the selected executable")
+        return installed
 
-    def _remove(self, game, _values):
-        current = self._game_info(game)
+    def _remove(self, game, values):
+        root = self.optiscaler._canonical_game_root(game)
+        if self.optiscaler._process_detector(root):
+            raise HelixSrError("The game is currently running")
+        current = self.status(game)
+        if not current.get("executable") and current.get("backup"):
+            directory = Path(current["backup"]["directory"])
+            if not directory.is_relative_to(root) or directory.resolve() != directory:
+                raise HelixSrError("The saved backup is outside this game directory")
+            if helixsr_present(directory) or any(
+                helixsr_present((root / item["path"]).parent)
+                for item in current["backup"].get("files", []) if item.get("gameRelative")
+            ):
+                raise HelixSrError("Choose an EXE in the original executable folder before removing HelixSR")
+            return self.restore(game, directory)
+        current = self._checked_game_info(current, values)
+        directory = Path(current["executableDir"])
+        if current["backup"] and current["backup"].get("directory") != str(directory):
+            raise HelixSrError("The saved backup belongs to a different executable folder")
         if current["game"].get("installed"):
-            if self.optiscaler._process_detector(self.optiscaler._canonical_game_root(game)):
-                raise HelixSrError("The game is currently running")
-            self.bridge("remove", "--game", current["executableDir"], timeout=600)
-        return self.restore(game, Path(current["executableDir"]))
+            self._game_bridge(game, current, "remove", timeout=600)
+        return self.restore(game, directory)
 
-    def _rollback(self, game, _values):
-        current = self._game_info(game)
-        return self.bridge("rollback", "--game", current["executableDir"], timeout=600).get("game", {})
+    def _rollback(self, game, values):
+        current = self._game_info(game, values)
+        return self._game_bridge(game, current, "rollback", timeout=600).get("game", {})
 
     def _frame_generation(self, game, values):
-        current = self._game_info(game)
+        current = self._game_info(game, values)
         on = "true" if values.get("enabled") is True else "false"
-        return self.bridge("scaler-fg", "--game", current["executableDir"], "--on", on).get("game", {})
+        return self._game_bridge(game, current, "scaler-fg", "--on", on).get("game", {})
 
     def _settings(self, game, values):
-        current = self._game_info(game)
+        current = self._game_info(game, values)
         allowed = SCALER_SETTINGS if current["game"].get("installed") == "scaler" else FSR_SETTINGS
         checked = {}
         for key, value in dict(values.get("values") or {}).items():
@@ -493,7 +638,7 @@ class HelixSrService:
                 checked[key] = value
             else:
                 raise HelixSrError(f"Unsupported HelixSR setting {key}={value}")
-        return self.bridge("settings-set", "--game", current["executableDir"], "--values", json.dumps(checked))
+        return self._game_bridge(game, current, "settings-set", "--values", json.dumps(checked))
 
     # --- GameOpti's own copy of the game's files -------------------------------------------------
     def _candidates(self, directory: Path) -> list[Path]:
@@ -505,26 +650,40 @@ class HelixSrService:
         found = {directory / name for name in names}
         for pattern in BACKUP_PATTERNS:
             found |= set(directory.glob(pattern))
-        return sorted(path for path in found if path.is_file() and not path.is_symlink())
+        return sorted(found)
 
-    def protect(self, game, directory: Path) -> dict[str, Any]:
-        """Copy every existing game file HelixSR may replace, once, before the first install."""
+    def protect(self, game, directory: Path, fsr_targets=(), *, include_scaler=True) -> dict[str, Any]:
+        """Keep the originals across installs, including FSR DLLs outside the EXE folder."""
+        root = self.optiscaler._canonical_game_root(game)
         state_path = self.state_path(game)
-        if state_path.exists():
-            return self._state(game)
-        files_root = state_path.parent / "files"
-        shutil.rmtree(files_root, ignore_errors=True)
-        entries = []
-        for path in self._candidates(directory):
-            relative = path.relative_to(directory)
-            copy = files_root / relative
+        state = self._state(game)
+        if state and (state["directory"] != str(directory) or state.get("gameRoot", str(root)) != str(root)):
+            raise HelixSrError("The saved backup belongs to a different executable folder")
+        entries = list(state.get("files", []))
+        saved = {(entry["path"], entry.get("gameRelative", False)) for entry in entries}
+        paths = set(self._candidates(directory) if include_scaler else ())
+        paths.update(root / relative for relative in fsr_targets)
+        for path in sorted(paths):
+            if not path.is_relative_to(root) or path.resolve() != path:
+                raise HelixSrError(f"HelixSR cannot safely replace {path}")
+            if not path.is_file():
+                continue
+            game_relative = not path.is_relative_to(directory)
+            relative = path.relative_to(root if game_relative else directory).as_posix()
+            if (relative, game_relative) in saved:
+                continue
+            copy = state_path.parent / ("game-files" if game_relative else "files") / relative
             copy.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, copy)
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            if hashlib.sha256(copy.read_bytes()).hexdigest() != digest:
+            digest = file_sha256(path)
+            if file_sha256(copy) != digest:
                 raise HelixSrError(f"Could not keep a verified copy of {relative}")
-            entries.append({"path": str(relative), "sha256": digest})
-        state = {"directory": str(directory), "createdAt": datetime.now(UTC).isoformat(), "files": entries}
+            entry = {"path": relative, "sha256": digest}
+            if game_relative:
+                entry["gameRelative"] = True
+            entries.append(entry)
+        state = {"directory": str(directory), "gameRoot": str(root),
+                 "createdAt": state.get("createdAt") or datetime.now(UTC).isoformat(), "files": entries}
         _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         self._say(f"GameOpti kept copies of {len(entries)} game files")
         return state
@@ -534,19 +693,31 @@ class HelixSrService:
         state = self._state(game)
         if not state:
             return {"restored": [], "differs": []}
-        files_root = self.state_path(game).parent / "files"
+        root = self.optiscaler._canonical_game_root(game)
+        if (not directory.is_relative_to(root) or directory.resolve() != directory
+                or state["directory"] != str(directory) or state.get("gameRoot", str(root)) != str(root)):
+            raise HelixSrError("The saved backup belongs to a different executable folder")
+        backup = self.state_path(game).parent
         restored, differs = [], []
         for entry in state.get("files", []):
-            target = directory / entry["path"]
+            game_relative = entry.get("gameRelative", False)
+            base = root if game_relative else directory
+            target = base / entry["path"]
+            copy = backup / ("game-files" if game_relative else "files") / entry["path"]
+            if (not target.is_relative_to(base) or target.resolve() != target
+                    or not copy.is_relative_to(backup) or copy.resolve() != copy):
+                raise HelixSrError(f"HelixSR cannot safely restore {target}")
             if not target.exists():
+                if file_sha256(copy) != entry["sha256"]:
+                    raise HelixSrError(f"The saved copy of {entry['path']} failed its SHA-256 check")
                 target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(files_root / entry["path"], target)
+                shutil.copy2(copy, target)
                 restored.append(entry["path"])
-            elif hashlib.sha256(target.read_bytes()).hexdigest() != entry["sha256"]:
+            elif file_sha256(target) != entry["sha256"]:
                 differs.append(entry["path"])
         if differs:
             self._say("These files differ from GameOpti's copy (a game update?): " + ", ".join(differs) +
-                      ". The copy is kept in " + str(files_root))
+                      ". The copy is kept in " + str(backup))
         else:
             shutil.rmtree(self.state_path(game).parent, ignore_errors=True)
         return {"restored": restored, "differs": differs}

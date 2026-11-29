@@ -27,12 +27,10 @@ The minimum glibc depends on ALL shipped ELF files, not just Python. Inspect
 Wayland and X11 on the minimum baseline and newer distributions. AppImage is
 not a promise of compatibility with every Linux distribution.
 
-The latest local candidate uses Ubuntu 22.04 userspace (glibc 2.35): payload
-imports top out at GLIBC 2.34, GLIBCXX 3.4.29 and CXXABI 1.3.13. The tested
-minimum is **2.35**, not an untested 2.34 distribution. `--max-glibc 2.35` is the
-builder default; assembly fails before packaging on a newer requirement or an
-unresolved bundled library. Both payload and runtime are audited. Keep the ABI
-JSON with the candidate.
+The release build uses Ubuntu 22.04 userspace (glibc 2.35). The builder
+rejects any newer glibc import in the AppDir or executable runtime by default.
+Keep the ABI reports with the build records. After a successful build, name
+the release image `GameOpti-2.4.0-x86_64.AppImage`.
 
 Qt/PySide retain upstream LGPL/GPL/commercial terms and license/notice files.
 Python retains its upstream licenses. GameOpti is MIT. The image contains

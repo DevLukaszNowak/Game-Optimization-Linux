@@ -1,0 +1,43 @@
+pkgname=gameopti
+pkgver=2.4.0
+pkgrel=1
+pkgdesc='Per-game Linux launch profiles and storage tools'
+arch=('x86_64')
+url='https://github.com/DevLukaszNowak/Game-Optimization-Linux'
+license=('MIT')
+depends=('python' 'pyside6' 'python-py7zr' 'python-yaml' 'qt6-declarative' 'qt6-svg' 'hicolor-icon-theme' '7zip' 'btrfs-progs')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+options=('!debug')
+optdepends=(
+  'steam: Steam library and game launching'
+  'heroic-games-launcher: Epic/GOG library and game launching'
+  'lutris: Lutris library and game launching'
+  'flatpak: discover and launch sandboxed launchers'
+  'mangohud: performance overlay'
+  'gamescope: optional game compositor'
+  'gamemode: optional performance integration'
+  'compsize: Btrfs physical size measurement'
+)
+source=("gameopti-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/gameopti-${pkgver}.tar.gz")
+sha256sums=('e83569e225c05b0da3b8eb97ecec11950f964f6d0e005c552117da2b97037581')
+
+build() {
+  cd "gameopti-${pkgver}"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "gameopti-${pkgver}"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  local appid=io.github.DevVoidPL.GameOptimizationLinux
+  install -Dm644 "data/${appid}.desktop" "$pkgdir/usr/share/applications/${appid}.desktop"
+  install -Dm644 "data/${appid}.metainfo.xml" "$pkgdir/usr/share/metainfo/${appid}.metainfo.xml"
+  install -Dm644 src/game_optimization_linux/assets/branding/game-optimization-linux-app-icon.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/${appid}.svg"
+  local size
+  for size in 16 32 48 64 128 256 512; do
+    install -Dm644 "data/icons/hicolor/${size}x${size}/apps/${appid}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/${appid}.png"
+  done
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

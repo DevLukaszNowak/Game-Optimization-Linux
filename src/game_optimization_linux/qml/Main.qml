@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "components"
 import "dialogs"
+import "pages" as Pages
 import "." as App
 
 ApplicationWindow {
@@ -92,6 +93,8 @@ ApplicationWindow {
             return Qt.resolvedUrl("pages/SystemPage.qml")
         if (pageName === "settings")
             return Qt.resolvedUrl("pages/SettingsPage.qml")
+        if (pageName === "help")
+            return Qt.resolvedUrl("pages/HelpPage.qml")
         if (pageName === "gameDetails" || pageName === "game" || pageName === "details")
             return Qt.resolvedUrl("pages/GameDetailsPage.qml")
         return Qt.resolvedUrl("pages/GamesPage.qml")
@@ -108,6 +111,8 @@ ApplicationWindow {
             return 4
         if (pageName === "gameDetails" || pageName === "game" || pageName === "details")
             return 5
+        if (pageName === "help")
+            return 6
         return 0
     }
 
@@ -118,7 +123,8 @@ ApplicationWindow {
             tasksLoader,
             systemLoader,
             settingsLoader,
-            detailsLoader
+            detailsLoader,
+            helpLoader
         ]
         return loaders[desktopPageStack.currentIndex] || gamesLoader
     }
@@ -213,6 +219,13 @@ ApplicationWindow {
                     asynchronous: false
                     source: Qt.resolvedUrl("pages/GameDetailsPage.qml")
                     onLoaded: if (item && item.hasOwnProperty("controller")) item.controller = window.controller
+                }
+
+                Loader {
+                    id: helpLoader
+                    objectName: "helpPageLoader"
+                    active: !window.shuttingDown && window.activePage === "help"
+                    sourceComponent: Pages.HelpPage { controller: window.controller }
                 }
             }
 

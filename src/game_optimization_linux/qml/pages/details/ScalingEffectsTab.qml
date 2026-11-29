@@ -1,9 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import "../.." as App
+import "../../components"
 
 Item {
     id: tab
@@ -20,52 +19,11 @@ Item {
         anchors.fill: parent
         spacing: 12
 
-        TabBar {
+        AppTabBar {
             id: methods
             objectName: "scalingMethodsBar"
-            readonly property var titles: ["OptiScaler / FSR", "HelixSR", "DLSS Enabler", qsTr("Frame generation"), qsTr("Post-processing")]
             Layout.fillWidth: true
-            Layout.preferredHeight: 42
-            implicitWidth: 0
-            spacing: 3
-            background: Rectangle {
-                radius: App.Theme.radiusSmall
-                color: App.Theme.surface
-                border.color: App.Theme.border
-            }
-            Repeater {
-                model: methods.titles.length
-                TabButton {
-                    id: methodButton
-                    required property int index
-                    width: (methods.width - methods.spacing * (methods.titles.length - 1)) / methods.titles.length
-                    height: methods.height
-                    implicitWidth: 96
-                    implicitHeight: height
-                    text: methods.titles[index]
-                    contentItem: Label {
-                        text: methodButton.text
-                        color: methodButton.checked ? App.Theme.text : App.Theme.textSecondary
-                        font.pixelSize: App.Theme.fontBody
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        // Long translations (ES) shrink slightly before eliding.
-                        fontSizeMode: Text.HorizontalFit
-                        minimumPixelSize: Math.max(10, App.Theme.fontBody - 3)
-                        elide: Text.ElideRight
-                        ToolTip.visible: hovered.hovered && truncated
-                        ToolTip.text: text
-                        HoverHandler { id: hovered }
-                    }
-                    background: Rectangle {
-                        radius: App.Theme.radiusSmall
-                        color: methodButton.checked ? App.Theme.accentSoft
-                              : methodButton.hovered ? App.Theme.surfaceHover : "transparent"
-                        border.width: methodButton.visualFocus ? 2 : 0
-                        border.color: App.Theme.accent
-                    }
-                }
-            }
+            titles: ["OptiScaler / FSR", "HelixSR", "DLSS Enabler", qsTr("Frame generation"), qsTr("Post-processing")]
         }
 
         Loader {

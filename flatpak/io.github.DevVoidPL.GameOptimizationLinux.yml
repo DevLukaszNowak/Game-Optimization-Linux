@@ -1,5 +1,6 @@
 app-id: io.github.DevVoidPL.GameOptimizationLinux
 runtime: org.freedesktop.Platform
+branch: stable
 runtime-version: '25.08'
 sdk: org.freedesktop.Sdk
 command: game-optimization-linux
@@ -40,6 +41,8 @@ modules:
     build-commands:
       - cd CPP/7zip/Bundles/Alone2 && make -f ../../cmpl_gcc.mak -j${FLATPAK_BUILDER_N_JOBS}
       - install -Dm755 CPP/7zip/Bundles/Alone2/b/g/7zz ${FLATPAK_DEST}/libexec/game-optimization-7zz
+      - install -Dm644 DOC/License.txt ${FLATPAK_DEST}/share/licenses/gameopti/7zip/License.txt
+      - install -Dm644 DOC/unRarLicense.txt ${FLATPAK_DEST}/share/licenses/gameopti/7zip/unRarLicense.txt
     sources:
       - type: archive
         url: https://www.7-zip.org/a/7z2602-src.tar.xz
@@ -50,6 +53,8 @@ modules:
   # filesystem paths.  compsize remains on the narrow host measurement bridge.
   - name: btrfs-progs
     buildsystem: autotools
+    post-install:
+      - install -Dm644 COPYING ${FLATPAK_DEST}/share/licenses/gameopti/btrfs-progs/COPYING
     config-opts:
       - --disable-documentation
       - --disable-python
@@ -77,11 +82,15 @@ modules:
       - cd krb5-1.22.2/src && ./configure --prefix=${FLATPAK_DEST} --disable-static --disable-rpath --without-system-verto
       - make -C krb5-1.22.2/src -j${FLATPAK_BUILDER_N_JOBS}
       - make -C krb5-1.22.2/src install
+      - install -Dm644 krb5-1.22.2/NOTICE ${FLATPAK_DEST}/share/licenses/gameopti/krb5/NOTICE
     cleanup:
       - /bin
       - /include
       - /lib/pkgconfig
-      - /share
+      - /share/doc
+      - /share/examples
+      - /share/et
+      - /share/man
     sources:
       - type: file
         url: https://web.mit.edu/kerberos/dist/krb5/1.22/krb5-1.22.2.tar.gz
@@ -162,6 +171,7 @@ modules:
     buildsystem: simple
     build-commands:
       - python3 -m pip install --no-index --no-deps --no-build-isolation --prefix=${FLATPAK_DEST} .
+      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/gameopti/LICENSE
       - install -Dm644 data/io.github.DevVoidPL.GameOptimizationLinux.desktop ${FLATPAK_DEST}/share/applications/io.github.DevVoidPL.GameOptimizationLinux.desktop
       - install -Dm644 data/io.github.DevVoidPL.GameOptimizationLinux.metainfo.xml ${FLATPAK_DEST}/share/metainfo/io.github.DevVoidPL.GameOptimizationLinux.metainfo.xml
       - install -Dm644 docs/frame-generation.md ${FLATPAK_DEST}/share/doc/game-optimization-linux/frame-generation.md

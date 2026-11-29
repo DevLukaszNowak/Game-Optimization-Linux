@@ -39,7 +39,7 @@ STEAM_RUNTIMES = {
 CONFIG_FILES = (
     "optimization.json", "mangohud.json", "MangoHud.conf", "proton-tweaks.json",
     "gpu-memory.json", "optiscaler.json", "custom-launch.json",
-    "post-processing.json", "frame-generation.json",
+    "post-processing.json", "frame-generation.json", "scope.json",
 )
 _PARTIAL_BYTES = 1024 * 1024
 _MAX_PE_BYTES = 512 * 1024 * 1024

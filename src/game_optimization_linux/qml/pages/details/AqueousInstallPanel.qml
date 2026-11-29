@@ -11,6 +11,7 @@ ColumnLayout {
     spacing: 8
     property var controller
     property bool open: false
+    property bool installed: false
     property var status: ({})
     readonly property var plan: status.plan || ({})
     readonly property string method: String(plan.method || "")
@@ -49,7 +50,7 @@ ColumnLayout {
     Timer { interval: 500; repeat: true; running: panel.open && (panel.running || Boolean(panel.status.planning))
         onTriggered: panel.poll() }
 
-    AppButton { objectName: "aqueousInstallButton"; text: qsTr("Install Aqueous…")
+    AppButton { objectName: "aqueousInstallButton"; text: panel.installed ? qsTr("Manage Aqueous…") : qsTr("Install Aqueous…")
         visible: !panel.open && !panel.running
         onClicked: panel.begin() }
     Label { Layout.fillWidth: true; color: App.Theme.textSecondary; wrapMode: Text.WordWrap

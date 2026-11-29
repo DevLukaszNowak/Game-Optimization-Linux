@@ -175,6 +175,7 @@ _VALID_PAGES = {
     "system",
     "settings",
     "gameDetails",
+    "help",
 }
 
 
@@ -285,6 +286,7 @@ class AppController(QObject):
     backupsChanged = Signal()
     selectedGameChanged = Signal()
     currentPageChanged = Signal()
+    helpTopicChanged = Signal()
     themeModeChanged = Signal()
     settingsChanged = Signal()
     updateStatusChanged = Signal()
@@ -690,6 +692,7 @@ class AppController(QObject):
         self._selected_game: dict[str, Any] = {}
         self._selected_game_id = ""
         self._current_page = "games"
+        self._help_topic = ""
         self._update_status = (
             "Demo mode · update checks disabled"
             if self._demo_mode
@@ -965,6 +968,10 @@ class AppController(QObject):
     def currentPage(self) -> str:
         return self._current_page
 
+    @Property(str, notify=helpTopicChanged)
+    def helpTopic(self) -> str:
+        return self._help_topic
+
     @Property(str, notify=themeModeChanged)
     def themeMode(self) -> str:
         return self._theme_mode
@@ -1138,8 +1145,17 @@ class AppController(QObject):
         if normalized == "gameDetails" and not self._selected_game_id:
             self._emit_toast("Select a game before opening its details", "warning")
             return False
+        if normalized == "help":
+            return self.openHelp("")
 
         self._set_current_page(normalized)
+        return True
+
+    @Slot(str, result=bool)
+    def openHelp(self, topic: str) -> bool:
+        self._help_topic = topic.strip()
+        self.helpTopicChanged.emit()
+        self._set_current_page("help")
         return True
 
     @Slot()
@@ -3039,11 +3055,19 @@ class AppController(QObject):
 
     def _manual_runtime_plan(self, game: Game, configuration: Any, plan: Any,
                              measurement_environment: Mapping[str, str] | None) -> Any:
+        from ..services import aqueous
         from ..services.measured_optimization.manual import optimization_key, runner_info
         key = optimization_key(game)
         if not key:
             return plan
         has_profile = self._optimization_profile_repository.path(key).is_file()
+        root = self._optimization_profile_repository.root
+        scope_warning = ""
+        try:
+            selection = aqueous.load_profile(key, root=root)
+        except (OSError, ValueError) as error:
+            selection = {"scope": "legacy"}
+            scope_warning = f"Optional scope profile ignored: {error}"
         runner = runner_info(configuration)
         tweaks: dict[str, str] = {}
         if runner["kind"] == "manual_proton":
@@ -3051,10 +3075,13 @@ class AppController(QObject):
                 tweaks = dict(self._proton_tweaks_repository.environment(key))
             except Exception as error:  # noqa: BLE001 - a broken tweak profile is reported, not applied
                 logger.warning("Proton Tweaks ignored for manual game %s: %s", game.id, error)
-        if not has_profile and not measurement_environment and not tweaks:
+        if not has_profile and selection["scope"] == "legacy" and not scope_warning and not measurement_environment and not tweaks:
             return plan  # unchanged behaviour for entries without GameOpti settings
         profile = self._optimization_profile_repository.load(key)
         gamemode, gamescope = self._runtime_tool_detector.detect()
+        profile, scope, availability_warning = aqueous.select_scope(
+            profile, root=root, selection=selection, allow_aqueous=False, gamescope_available=gamescope.available,
+        )
         user = dict(plan.environment)
         runtime = self._optimization_launch_planner.build(
             profile, list(plan.game_command), gamemode=gamemode, gamescope=gamescope,
@@ -3063,6 +3090,8 @@ class AppController(QObject):
             measurement_environment=measurement_environment or {})
         game_environment: dict[str, str] = {}
         warnings = list(plan.warnings)
+        if warning := scope_warning or availability_warning:
+            warnings.append(warning)
         for name, value in runtime.environment.items():
             if name in user and user[name] != value and runtime.environment_sources.get(name) != "baseline_measurement":
                 warnings.append(f"{name} is set by the manual game configuration; the optimization value is not applied")
@@ -3072,6 +3101,7 @@ class AppController(QObject):
         report = {"formatVersion": 1, "appId": key, "transport": "manual", "profile": profile.preset,
                   "wrappers": list(runtime.wrappers), "environmentSources": dict(runtime.environment_sources),
                   "fpsLimitOwner": runtime.fps_limit_owner, "fpsLimit": runtime.fps_limit or 0,
+                  "compositor": scope["selected"], "effectiveCompositor": scope["effective"],
                   "gamescopeWrapper": list(runtime.gamescope_wrapper), "gameModeWrapper": list(runtime.gamemode_wrapper),
                   "warnings": [*runtime.warnings, *warnings]}
         self._manual_runtime_reports[game.id] = report
@@ -3232,6 +3262,7 @@ class AppController(QObject):
             "tasks": "tasks",
             "system": "system",
             "settings": "settings",
+            "help": "help",
             "gamedetails": "gameDetails",
             "details": "gameDetails",
         }

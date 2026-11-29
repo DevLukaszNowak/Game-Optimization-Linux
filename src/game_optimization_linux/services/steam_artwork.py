@@ -11,6 +11,7 @@ import tempfile
 import time
 from urllib.request import Request, urlopen
 
+from ..config import APP_VERSION
 from ..providers.artwork import best_local_image, image_dimensions
 from ..providers.steam import SteamArtworkPaths
 
@@ -67,7 +68,7 @@ class SteamArtworkCache:
                     temporary = None
                     try:
                         request = Request(f"https://cdn.akamai.steamstatic.com/steam/apps/{app_id}/{name}",
-                                          headers={"User-Agent": "GameOpti/2.3.0 artwork"})
+                                          headers={"User-Agent": f"GameOpti/{APP_VERSION} artwork"})
                         with self.opener(request, timeout=4) as response:
                             data = response.read(_MAX_BYTES + 1)
                         if len(data) > _MAX_BYTES:

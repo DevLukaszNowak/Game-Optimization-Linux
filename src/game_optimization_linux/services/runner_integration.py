@@ -60,12 +60,12 @@ def _known_appimage(filename: str, *identity: int) -> bool:
         helper = next((p for p in candidates if p.is_file() and os.access(p, os.X_OK)), None)
         if helper is None:
             return False
-        # Hashes of the reviewed 2.3.0-beta AppRun and runner, including the
-        # already distributed candidate. Do not infer identity from a filename.
         members = {
-            "AppRun": "131264b5f5db17fa51a1568b1374498b5b0c3722f983d573063f6a3660117d83",
-            "usr/lib/python3.13/site-packages/game_optimization_linux/runner.py":
-                "dc3eafe1a3a9cff8bd50b1fe3df9bf25038b950a491b37b3bf5912fbbb08691a",
+            "AppRun": {"131264b5f5db17fa51a1568b1374498b5b0c3722f983d573063f6a3660117d83"},
+            "usr/lib/python3.13/site-packages/game_optimization_linux/runner.py": {
+                "dc3eafe1a3a9cff8bd50b1fe3df9bf25038b950a491b37b3bf5912fbbb08691a",  # 2.3.0 Beta
+                "0a4010ace7783e9067609014bd81a696d72624b39c925d8ba4e245a06dbece53",  # 2.4.0
+            },
         }
         for member, expected in members.items():
             listing = subprocess.run([str(helper), "l", "-slt", filename, member],
@@ -79,7 +79,7 @@ def _known_appimage(filename: str, *identity: int) -> bool:
                 return False
             result = subprocess.run([str(helper), "x", "-so", filename, member],
                                     capture_output=True, timeout=5, check=False)
-            if result.returncode or hashlib.sha256(result.stdout).hexdigest() != expected:
+            if result.returncode or hashlib.sha256(result.stdout).hexdigest() not in expected:
                 return False
         return True
     except (OSError, subprocess.SubprocessError):

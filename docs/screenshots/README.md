@@ -1,6 +1,11 @@
 # Public screenshots
 
-Selected interface previews for the GameOpti Beta 2.0 README.
+## 2.4.0
+
+The library, Optimization and Help screenshots were captured with the 2.4.0
+desktop interface and sample games. The install paths shown are examples.
+
+## Beta 2.0
 
 | File | View |
 | --- | --- |

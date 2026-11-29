@@ -6435,6 +6435,98 @@ Errores: %7</translation></message></context>
         <source>Installing files</source>
         <translation>Instalando archivos</translation>
     </message>
+    <message>
+        <source>Aqueous layout must be game or floating</source>
+        <translation>Elige el diseño de juego o la ventana flotante en Aqueous.</translation>
+    </message>
+    <message>
+        <source>Aqueous options must be a mapping</source>
+        <translation>Las opciones de Aqueous tienen un formato no válido.</translation>
+    </message>
+    <message>
+        <source>Could not save optimization profile. %1</source>
+        <translation>No se pudo guardar el perfil de optimización. %1</translation>
+    </message>
+    <message>
+        <source>HDR and VRR need Aqueous on the display itself; the nested window is SDR</source>
+        <translation>HDR y VRR requieren ejecutar Aqueous directamente en la pantalla. La ventana anidada funciona en SDR.</translation>
+    </message>
+    <message>
+        <source>Incomplete GameOpti rule markers; file left untouched</source>
+        <translation>Faltan marcadores de reglas de GameOpti. El archivo se conserva intacto.</translation>
+    </message>
+    <message>
+        <source>Invalid Aqueous application matcher</source>
+        <translation>Identificador de aplicación no válido para Aqueous.</translation>
+    </message>
+    <message>
+        <source>Invalid output connector</source>
+        <translation>Nombre de conector de pantalla no válido.</translation>
+    </message>
+    <message>
+        <source>Invalid scope profile</source>
+        <translation>El perfil del compositor tiene un formato no válido.</translation>
+    </message>
+    <message>
+        <source>Invalid scope selection</source>
+        <translation>Se ha elegido un compositor no válido.</translation>
+    </message>
+    <message>
+        <source>Invalid value for Aqueous setting %1</source>
+        <translation>Valor no válido para el ajuste de Aqueous «%1».</translation>
+    </message>
+    <message>
+        <source>Optimization profiles require a supported game</source>
+        <translation>Elige un juego compatible con los perfiles de optimización.</translation>
+    </message>
+    <message>
+        <source>Output scale must be 0.5-3.0</source>
+        <translation>La escala de salida debe estar entre 0,5 y 3,0.</translation>
+    </message>
+    <message>
+        <source>Refresh rate needs a resolution and must be 1-1000 Hz</source>
+        <translation>Indica una resolución y una frecuencia de actualización de entre 1 y 1000 Hz.</translation>
+    </message>
+    <message>
+        <source>Resolution must be empty or WxH</source>
+        <translation>Deja la resolución en blanco o escríbela en formato ancho×alto, p. ej., 1920x1080.</translation>
+    </message>
+    <message>
+        <source>Size must be native or WxH</source>
+        <translation>Elige el tamaño nativo o escríbelo en formato ancho×alto, p. ej., 1920x1080.</translation>
+    </message>
+    <message>
+        <source>Workspace must be a positive integer</source>
+        <translation>El número del espacio de trabajo debe ser un entero positivo.</translation>
+    </message>
+    <message>
+        <source>Frame generation needs a DirectX 12 game with DLSS Frame Generation; in this game AMD FSR or XeSS frame generation can be picked in HelixSR Scaler's menu (Insert)</source>
+        <translation>HelixSR-FG requiere un juego DirectX 12 con generación de fotogramas DLSS. Puedes elegir generación de fotogramas AMD FSR o XeSS en el menú de HelixSR Scaler (Insert) si el juego lo admite.</translation>
+    </message>
+    <message>
+        <source>HelixSR did not confirm the requested frame generation setup</source>
+        <translation>HelixSR no confirmó la configuración de generación de fotogramas solicitada.</translation>
+    </message>
+    <message>
+        <source>HelixSR-FG files are incomplete. Reinstall HelixSR Scaler with HelixSR-FG.</source>
+        <translation>Los archivos de HelixSR-FG están incompletos. Reinstala HelixSR Scaler con HelixSR-FG.</translation>
+    </message>
+    <message>
+        <source>HelixSR-FG files are installed. Select the provider in OptiScaler to use them.</source>
+        <translation>Los archivos de HelixSR-FG están instalados. Selecciona HelixSR-FG en OptiScaler para usarlos.</translation>
+    </message>
+    <message>
+        <source>HelixSR-FG files are missing or incomplete in this release</source>
+        <translation>Faltan archivos de HelixSR-FG en esta versión.</translation>
+    </message>
+    <message>
+        <source>HelixSR-FG is installed and selected in OptiScaler. Enable DLSS Frame Generation in the game.</source>
+        <translation>HelixSR-FG está instalado y seleccionado en OptiScaler. Activa la generación de fotogramas DLSS en el juego.</translation>
+    </message>
+    <message>
+        <source>frame generation is not set up: HelixSR Scaler installed for upscaling only</source>
+        <translation>HelixSR Scaler está listo para el reescalado. Se omitió la generación de fotogramas.</translation>
+    </message>
 </context>
 <context>
     <name>LabeledValue</name>
@@ -13294,7 +13386,34 @@ Current: %2</source>
     </message>
 <message><source>Anchor</source><translation>Anclaje</translation></message><message><source>Apply</source><translation>Aplicar</translation></message><message><source>Client buffer scaling</source><translation>Escalado del búfer del cliente</translation></message><message><source>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</source><translation>El runner compilado no es compatible. Se usará la configuración guardada de Gamescope o el inicio directo.</translation></message><message><source>Could not save scope</source><translation>No se pudo guardar el ámbito</translation></message><message><source>Desktop scope</source><translation>Ámbito del escritorio</translation></message><message><source>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</source><translation>Integración experimental nativa / mediante el puente del host Flatpak. La coincidencia usa app_id de Wayland o WM_CLASS de XWayland. Las reglas de posición no protegen la memoria GPU.</translation></message><message><source>Floating</source><translation>Flotante</translation></message><message><source>Game</source><translation>Juego</translation></message><message><source>Game-mode size (native or WxH)</source><translation>Tamaño en modo juego (nativo o AxH)</translation></message><message><source>Integer-ceil may use larger buffers and more GPU memory.</source><translation>Integer-ceil puede usar búferes más grandes y más memoria GPU.</translation></message><message><source>Last scope measurement (before start / after exit):
 %1</source><translation>Última medición del ámbito (antes de iniciar / después de salir):
-%1</translation></message><message><source>Layout</source><translation>Disposición</translation></message><message><source>Not installed</source><translation>No instalado</translation></message><message><source>Optional compositor for runner launches. Gamescope settings below remain independent.</source><translation>Compositor opcional para inicios con el runner. La configuración de Gamescope de abajo sigue siendo independiente.</translation></message><message><source>Optional, for example DP-1. Missing outputs use normal placement.</source><translation>Opcional, por ejemplo DP-1. Si falta la salida, se usa la posición normal.</translation></message><message><source>Output connector</source><translation>Conector de salida</translation></message><message><source>Remove</source><translation>Eliminar</translation></message><message><source>Rules file: %1</source><translation>Archivo de reglas: %1</translation></message><message><source>Scope</source><translation>Ámbito</translation></message><message><source>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</source><translation>Usa el identificador real de aqueousctl windows --json; se distingue entre mayúsculas y minúsculas.</translation></message><message><source>Window app_id / WM_CLASS</source><translation>app_id / WM_CLASS de la ventana</translation></message><message><source>Workspace (0 = default)</source><translation>Espacio de trabajo (0 = predeterminado)</translation></message></context>
+%1</translation></message><message><source>Layout</source><translation>Disposición</translation></message><message><source>Not installed</source><translation>No instalado</translation></message><message><source>Optional compositor for runner launches. Gamescope settings below remain independent.</source><translation>Compositor opcional para inicios con el runner. La configuración de Gamescope de abajo sigue siendo independiente.</translation></message><message><source>Optional, for example DP-1. Missing outputs use normal placement.</source><translation>Opcional, por ejemplo DP-1. Si falta la salida, se usa la posición normal.</translation></message><message><source>Output connector</source><translation>Conector de salida</translation></message><message><source>Remove</source><translation>Eliminar</translation></message><message><source>Rules file: %1</source><translation>Archivo de reglas: %1</translation></message><message><source>Scope</source><translation>Ámbito</translation></message><message><source>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</source><translation>Usa el identificador real de aqueousctl windows --json; se distingue entre mayúsculas y minúsculas.</translation></message><message><source>Window app_id / WM_CLASS</source><translation>app_id / WM_CLASS de la ventana</translation></message><message><source>Workspace (0 = default)</source><translation>Espacio de trabajo (0 = predeterminado)</translation></message>
+    <message><source>General</source><translation>General</translation></message>
+    <message><source>GPU &amp; Memory</source><translation>GPU y memoria</translation></message>
+    <message><source>Compositor</source><translation>Compositor</translation></message>
+    <message><source>Proton</source><translation>Proton</translation></message>
+    <message><source>Auto optimization</source><translation>Optimización automática</translation></message>
+    <message><source>Unsaved changes</source><translation>Cambios sin guardar</translation></message>
+    <message><source>Saved profile</source><translation>Perfil guardado</translation></message>
+    <message><source>Close</source><translation>Cerrar</translation></message>
+    <message><source>Compositor: %1</source><translation>Compositor: %1</translation></message>
+    <message><source>GPU Memory Protection help</source><translation>Ayuda sobre la protección de memoria de GPU</translation></message>
+    <message><source>Smart GPU Scope help</source><translation>Ayuda sobre Smart GPU Scope</translation></message>
+    <message><source>Suggested settings</source><translation>Ajustes sugeridos</translation></message>
+    <message><source>This recommendation describes the profile under review. Apply the profile to use it for the next launch. Compare measurements to confirm the effect.</source><translation>Esta recomendación corresponde al perfil que estás revisando. Aplica el perfil para usarlo en el próximo inicio. Compara las mediciones para confirmar el efecto.</translation></message>
+    <message><source>Based on measurements</source><translation>Basado en mediciones</translation></message>
+    <message><source>Needs measurement</source><translation>Requiere medición</translation></message>
+    <message><source>Auto optimization help</source><translation>Ayuda sobre la optimización automática</translation></message>
+    <message><source>Proton Tweaks help</source><translation>Ayuda sobre los ajustes de Proton</translation></message>
+    <message><source>Help</source><translation>Ayuda</translation></message>
+    <message><source>Choose how GameOpti displays this game.</source><translation>Elige cómo muestra GameOpti este juego.</translation></message>
+    <message><source>Gamescope help</source><translation>Ayuda sobre Gamescope</translation></message>
+    <message><source>Aqueous help</source><translation>Ayuda sobre Aqueous</translation></message>
+    <message><source>Measurements use the saved profile. Apply your draft before applying another recommendation.</source><translation>Las mediciones usan el perfil guardado. Aplica los cambios pendientes antes de aplicar otra recomendación.</translation></message>
+    <message><source>Apply for comparison</source><translation>Aplicar para comparar</translation></message>
+    <message><source>Hide proposal</source><translation>Ocultar propuesta</translation></message>
+    <message><source>Preview proposed optimization</source><translation>Vista previa de la optimización propuesta</translation></message>
+    <message><source>Advanced diagnostics</source><translation>Diagnóstico avanzado</translation></message>
+</context>
 <context>
     <name>OverviewTab</name>
     <message>
@@ -14818,6 +14937,7 @@ Current: %2</source>
         <source>Collapse sidebar</source>
         <translation>Contraer barra lateral</translation>
     </message>
+    <message><source>Help</source><translation>Ayuda</translation></message>
 </context>
 <context>
     <name>StatusBadge</name>
@@ -16824,6 +16944,7 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
     <message><source>Installation failed: %1</source><translation>La instalación falló: %1</translation></message>
     <message><source>Full log: %1</source><translation>Registro completo: %1</translation></message>
     <message><source>Cancel installation</source><translation>Cancelar instalación</translation></message>
+    <message><source>Manage Aqueous…</source><translation>Gestionar Aqueous…</translation></message>
 </context>
 <context>
     <name>HelixSrPanel</name>
@@ -16890,5 +17011,202 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
     <message><source>Use the game&apos;s sharpening slider</source><translation>Usar el control de nitidez del juego</translation></message>
     <message><source>Wave size</source><translation>Tamaño de onda (wave size)</translation></message>
     <message><source>Way</source><translation>Modo</translation></message>
+    <message><source>Selecting the game executable</source><translation>Selección del ejecutable del juego</translation></message>
+    <message><source>Choose the game executable</source><translation>Elige el ejecutable del juego</translation></message>
+    <message><source>Windows executables (*.exe *.EXE)</source><translation>Ejecutables de Windows (*.exe *.EXE)</translation></message>
+    <message><source>HelixSR %1 is downloaded. Its setup builds HLX DLSS on this PC.</source><translation>Se ha descargado HelixSR %1. El instalador compilará HLX DLSS en este equipo.</translation></message>
+    <message><source>Optional build components</source><translation>Componentes opcionales para compilar</translation></message>
+    <message><source>Build Preset K</source><translation>Compilar Preset K</translation></message>
+    <message><source>Build native Vulkan shaders for HLX DLSS</source><translation>Compilar sombreadores nativos de Vulkan para HLX DLSS</translation></message>
+    <message><source>Build the release's optional frame generation files</source><translation>Compilar los archivos opcionales de generación de fotogramas de esta versión</translation></message>
+    <message><source>Build selected components</source><translation>Compilar los componentes seleccionados</translation></message>
+    <message><source>Hide model descriptions</source><translation>Ocultar descripciones de los modelos</translation></message>
+    <message><source>Models and frame generation</source><translation>Modelos y generación de fotogramas</translation></message>
+    <message><source>HelixSR help</source><translation>Ayuda sobre HelixSR</translation></message>
+    <message><source>HLX DLSS (Model E) scales the rendered image with NVIDIA's Model E on GPU compute shaders. Build it locally before using Scaler.</source><translation>HLX DLSS (Model E) escala la imagen mediante el modelo E de NVIDIA, que se ejecuta en los sombreadores de cómputo de la GPU. Compílalo en este equipo antes de usar Scaler.</translation></message>
+    <message><source>Preset K is a sharper optional HLX DLSS model. It requires a separate build and can take more GPU time per frame.</source><translation>Preset K es un modelo opcional de HLX DLSS que ofrece una imagen más nítida. Requiere una compilación aparte y puede consumir más tiempo de GPU por fotograma.</translation></message>
+    <message><source>HLX FSR 4 uses a smaller AMD model. HLX FSR 4 Full uses the full model and needs a supported GPU. The official package supplies both. Pick the model in Scaler's menu.</source><translation>HLX FSR 4 utiliza un modelo de AMD más pequeño. HLX FSR 4 Full emplea el modelo completo y requiere una GPU compatible. El paquete oficial incluye ambos. Elige el modelo en el menú de Scaler.</translation></message>
+    <message><source>HelixSR-FG adds interpolated frames in compatible DX12 games with DLSS Frame Generation. The package includes its provider. Enable it for the game separately.</source><translation>HelixSR-FG añade fotogramas interpolados en juegos compatibles con DX12 y DLSS Frame Generation. El paquete incluye el módulo. Actívalo por separado para cada juego.</translation></message>
+    <message><source>FSR drop-in is ready for compatible games.</source><translation>El sustituto de FSR está listo para los juegos compatibles.</translation></message>
+    <message><source>Game executable</source><translation>Ejecutable del juego</translation></message>
+    <message><source>Choose the EXE that starts the game.</source><translation>Elige el archivo EXE que inicia el juego.</translation></message>
+    <message><source>Browse…</source><translation>Examinar…</translation></message>
+    <message><source>Steam launch options for HelixSR</source><translation>Opciones de inicio de Steam para HelixSR</translation></message>
+    <message><source>Include HelixSR-FG when installing</source><translation>Incluir HelixSR-FG en la instalación</translation></message>
+    <message><source>Restore game files</source><translation>Restaurar archivos del juego</translation></message>
+    <message><source>HelixSR Scaler uses the game's DLSS, FSR or XeSS setting as input. In The Witcher 3 DX12, XeSS worked as input for HLX DLSS.</source><translation>HelixSR Scaler utiliza como entrada el ajuste de DLSS, FSR o XeSS del juego. En The Witcher 3 con DX12, XeSS funcionó como entrada para HLX DLSS.</translation></message>
+    <message>
+        <source>Check Current DLSSG state in the game. It must show ON to confirm frame generation is active.</source>
+        <translation>Comprueba Current DLSSG state en el juego. ON confirma que la generación de fotogramas está activa.</translation>
+    </message>
+    <message>
+        <source>HelixSR-FG configuration</source>
+        <translation>Configuración de HelixSR-FG</translation>
+    </message>
+    <message>
+        <source>HelixSR-FG files</source>
+        <translation>Archivos de HelixSR-FG</translation>
+    </message>
+    <message>
+        <source>Incomplete. Reinstall HelixSR Scaler with HelixSR-FG.</source>
+        <translation>Incompletos. Reinstala HelixSR Scaler con HelixSR-FG.</translation>
+    </message>
+    <message>
+        <source>Installed</source>
+        <translation>Instalado</translation>
+    </message>
+    <message>
+        <source>Not installed</source>
+        <translation>No instalado</translation>
+    </message>
+    <message>
+        <source>Not selected in OptiScaler</source>
+        <translation>Sin seleccionar en OptiScaler</translation>
+    </message>
+    <message>
+        <source>Selected in OptiScaler</source>
+        <translation>Seleccionado en OptiScaler</translation>
+    </message>
+    <message>
+        <source>This HelixSR release has incomplete frame generation files.</source>
+        <translation>Los archivos de generación de fotogramas de esta versión de HelixSR están incompletos.</translation>
+    </message>
+</context>
+<context>
+    <name>HelpPage</name>
+    <message><source>GPU Memory Protection</source><translation>Protección de memoria de GPU</translation></message>
+    <message><source>Gives the game priority for GPU memory allocations using Linux dmem.low.</source><translation>Da prioridad al juego al asignar memoria de GPU mediante el mecanismo dmem.low de Linux.</translation></message>
+    <message><source>Try it where other GPU workloads compete with a game for memory.</source><translation>Pruébala cuando el juego comparta memoria de GPU con otros programas.</translation></message>
+    <message><source>Requires a supported kernel, graphics driver and memory controller. Protection is best effort and physical VRAM stays the same.</source><translation>Requiere un kernel, un controlador gráfico y un controlador de memoria compatibles. El sistema aplica la protección cuando es posible y la capacidad física de VRAM se mantiene.</translation></message>
+    <message><source>Smart GPU Scope</source><translation>Smart GPU Scope</translation></message>
+    <message><source>Watches resource pressure and can adjust CPU weights for the game and background processes you allow.</source><translation>Supervisa la presión sobre los recursos y puede ajustar los pesos de CPU del juego y de los procesos en segundo plano que autorices.</translation></message>
+    <message><source>Use it when sustained CPU contention from background tasks interrupts play.</source><translation>Úsalo cuando los procesos en segundo plano compitan por la CPU de forma sostenida e interrumpan la partida.</translation></message>
+    <message><source>Requires a supported Linux cgroup setup and a runner-launched game. It adjusts CPU weights and leaves GPU scheduling to the system.</source><translation>Requiere una configuración de cgroups compatible en Linux y un juego iniciado mediante un ejecutor. Ajusta los pesos de CPU y deja la planificación de la GPU en manos del sistema.</translation></message>
+    <message><source>HelixSR</source><translation>HelixSR</translation></message>
+    <message><source>Installs HelixSR Scaler or a compatible FSR drop-in per game. Scaler can run HLX DLSS, Preset K, HLX FSR 4 or HLX FSR 4 Full when available.</source><translation>Instala HelixSR Scaler o un sustituto compatible de FSR para cada juego. Scaler puede ejecutar HLX DLSS, Preset K, HLX FSR 4 o HLX FSR 4 Full según su disponibilidad.</translation></message>
+    <message><source>Use it to try a different upscaling model on supported hardware. HelixSR-FG generates intermediate frames and needs a compatible DLSS Frame Generation path.</source><translation>Úsalo para probar otro modelo de escalado en equipos compatibles. HelixSR-FG genera fotogramas intermedios y requiere una ruta compatible con DLSS Frame Generation.</translation></message>
+    <message><source>HLX DLSS and Preset K require local setup. Support depends on the game, graphics API, GPU and driver. Remove conflicting OptiScaler or DLSS Enabler installs first.</source><translation>HLX DLSS y Preset K requieren una configuración local. La compatibilidad depende del juego, la API gráfica, la GPU y el controlador. Elimina antes las instalaciones de OptiScaler o DLSS Enabler que puedan interferir.</translation></message>
+    <message><source>OptiScaler</source><translation>OptiScaler</translation></message>
+    <message><source>Lets a compatible game feed its existing upscaler input to another upscaling backend.</source><translation>Permite que un juego compatible envíe los datos de entrada de su escalador a otro motor de escalado.</translation></message>
+    <message><source>Use it to test another backend in a game that already exposes an upscaler. GameOpti tracks installed files for removal and restoration.</source><translation>Úsalo para probar otro motor en un juego que ya ofrezca escalado. GameOpti registra los archivos instalados para poder eliminarlos y restaurarlos.</translation></message>
+    <message><source>Needs a compatible game executable and a writable library. Backend support varies by game, driver and GPU. A separate HelixSR or DLSS Enabler install may conflict.</source><translation>Requiere un ejecutable compatible y una biblioteca con permiso de escritura. La compatibilidad de los motores varía según el juego, el controlador y la GPU. Una instalación separada de HelixSR o DLSS Enabler puede interferir.</translation></message>
+    <message><source>Gamescope</source><translation>Gamescope</translation></message>
+    <message><source>Runs the game in a nested compositor with configurable game and output resolution, scaling and display options.</source><translation>Ejecuta el juego en un compositor anidado con ajustes de resolución del juego y de salida, escalado y pantalla.</translation></message>
+    <message><source>Use it when you need a fixed game resolution, scaling, a compositor FPS limit or supported HDR settings.</source><translation>Elígelo si necesitas una resolución fija para el juego, escalado, un límite de FPS del compositor o ajustes de HDR compatibles.</translation></message>
+    <message><source>Requires a compatible Gamescope build and launch path. HDR and other advanced options depend on the build, session and display.</source><translation>Requiere una versión compatible de Gamescope y un método de inicio admitido. El HDR y otras opciones avanzadas dependen de la versión, la sesión y la pantalla.</translation></message>
+    <message><source>Aqueous</source><translation>Aqueous</translation></message>
+    <message><source>Runs supported games in a separate compositor with its own window, scaling and XWayland settings.</source><translation>Ejecuta juegos compatibles en un compositor separado con sus propios ajustes de ventana, escalado y XWayland.</translation></message>
+    <message><source>Choose it when you want an Aqueous session with per-game display options.</source><translation>Elígelo si quieres una sesión de Aqueous con ajustes de pantalla específicos para cada juego.</translation></message>
+    <message><source>Requires Aqueous, a parent display and a supported runner. Available options depend on the installed build.</source><translation>Requiere Aqueous, una sesión gráfica anfitriona y un ejecutor compatible. Las opciones disponibles dependen de la versión instalada.</translation></message>
+    <message><source>GameMode</source><translation>GameMode</translation></message>
+    <message><source>Asks the host GameMode service to apply its configured performance policies during play.</source><translation>Solicita al servicio GameMode del sistema que aplique las políticas de rendimiento configuradas durante la partida.</translation></message>
+    <message><source>Use it to apply your system's GameMode policies for one game. It can be selected independently of a compositor.</source><translation>Úsalo para aplicar las políticas de GameMode del sistema a un juego. Puedes activarlo con independencia del compositor.</translation></message>
+    <message><source>Requires GameMode on the host and a compatible launch path. The host configuration determines which policies take effect.</source><translation>Requiere GameMode en el sistema y un método de inicio compatible. La configuración del sistema determina qué políticas se aplican.</translation></message>
+    <message><source>Proton Tweaks</source><translation>Ajustes de Proton</translation></message>
+    <message><source>Saves per-game Proton compatibility options, including logging and selected runtime flags.</source><translation>Guarda opciones de compatibilidad de Proton por juego, incluidos el registro y determinados parámetros de ejecución.</translation></message>
+    <message><source>Change one option at a time when troubleshooting a specific game. Check the launch plan before starting.</source><translation>Cambia una opción cada vez al diagnosticar problemas de un juego. Consulta el plan de inicio antes de jugar.</translation></message>
+    <message><source>Requires a compatible Proton or Wine launch path. Support varies by runtime and version. Some settings can override launch environment variables.</source><translation>Requiere un método de inicio compatible con Proton o Wine. La compatibilidad depende del entorno de ejecución y su versión. Algunos ajustes pueden sobrescribir variables de entorno.</translation></message>
+    <message><source>Custom launch</source><translation>Inicio personalizado</translation></message>
+    <message><source>Adds per-game arguments, environment variables, wrappers or commands around the game session.</source><translation>Añade argumentos, variables de entorno, programas envoltorio o comandos asociados al inicio de cada juego.</translation></message>
+    <message><source>Use it when the built-in options do not cover a known requirement for one game.</source><translation>Úsalo cuando un juego concreto requiera un ajuste que no ofrecen las opciones integradas.</translation></message>
+    <message><source>The launch path and installed tools determine which options can run. Custom settings can interact with other launch tools.</source><translation>Las opciones disponibles dependen del método de inicio y las herramientas instaladas. Los ajustes personalizados pueden interactuar con otras herramientas de inicio.</translation></message>
+    <message><source>MangoHud</source><translation>MangoHud</translation></message>
+    <message><source>Shows performance metrics in the game and can log them for later comparison.</source><translation>Muestra métricas de rendimiento dentro del juego y puede registrarlas para compararlas después.</translation></message>
+    <message><source>Record FPS and frame times in the same scene before and after a change. Customize the overlay separately for each game.</source><translation>Registra los FPS y los tiempos de fotograma en la misma escena antes y después de un cambio. Personaliza la superposición por separado para cada juego.</translation></message>
+    <message><source>Requires a compatible MangoHud installation or Flatpak extension and graphics API. The driver and system determine which metrics are available.</source><translation>Requiere una instalación compatible de MangoHud o su extensión de Flatpak y una API gráfica compatible. El controlador y el sistema determinan las métricas disponibles.</translation></message>
+    <message><source>Compression and cleanup</source><translation>Compresión y limpieza</translation></message>
+    <message><source>Btrfs compression changes how eligible files are stored. Deep Compression identifies cleanup candidates and moves selected files to quarantine for restoration.</source><translation>La compresión de Btrfs cambia cómo se almacenan los archivos compatibles. La compresión profunda identifica archivos para eliminar y mueve los seleccionados a cuarentena para poder restaurarlos.</translation></message>
+    <message><source>Use Btrfs compression to save disk space or review cleanup candidates before quarantining them.</source><translation>Usa la compresión de Btrfs para ahorrar espacio en disco o revisa los archivos antes de ponerlos en cuarentena.</translation></message>
+    <message><source>Btrfs compression requires a writable Btrfs library. Quarantine works on other supported filesystems. Verify the game before emptying quarantine.</source><translation>La compresión de Btrfs requiere una biblioteca en Btrfs con permiso de escritura. La cuarentena también funciona en otros sistemas de archivos compatibles. Comprueba el juego antes de vaciarla.</translation></message>
+    <message><source>Automatic optimization</source><translation>Optimización automática</translation></message>
+    <message><source>Uses the game's goals and available measurements to suggest changes or compare a test run with a baseline.</source><translation>Usa los objetivos del juego y las mediciones disponibles para sugerir cambios o comparar una prueba con una medición de referencia.</translation></message>
+    <message><source>Record comparable sessions before applying a recommendation permanently. Review any proposed change in the launch plan.</source><translation>Registra sesiones comparables antes de aplicar una recomendación de forma permanente. Revisa los cambios propuestos en el plan de inicio.</translation></message>
+    <message><source>Measurements depend on the game, test conditions and available metrics. A proposed change only affects a normal launch after it has been applied.</source><translation>Las mediciones dependen del juego, las condiciones de prueba y las métricas disponibles. Un cambio propuesto afecta a los inicios normales una vez aplicado.</translation></message>
+    <message><source>Help</source><translation>Ayuda</translation></message>
+    <message><source>Search features</source><translation>Buscar funciones</translation></message>
+    <message><source>No matching features</source><translation>No hay funciones que coincidan</translation></message>
+    <message><source>Try a feature name or a term such as FPS or Proton.</source><translation>Prueba con el nombre de una función o con un término como FPS o Proton.</translation></message>
+    <message><source>When to use it</source><translation>Cuándo usarlo</translation></message>
+    <message><source>Requirements and limits</source><translation>Requisitos y límites</translation></message>
+    <message>
+        <source>Available settings depend on the game, launcher and installed tools. A saved setting can still be unavailable for the selected launch path.</source>
+        <translation>Los ajustes disponibles dependen del juego, del lanzador y de las herramientas instaladas. Un ajuste guardado puede estar no disponible con el método de inicio elegido.</translation>
+    </message>
+    <message>
+        <source>Check average FPS, 1% low and frametime in milliseconds. The 1% low describes the slow end of the FPS samples. Frametime p95 and p99 are the times within which 95% and 99% of the selected samples fall.</source>
+        <translation>Consulta los FPS medios, el 1% low y los tiempos de fotograma en milisegundos. El 1% low describe el extremo inferior de las muestras de FPS. Los tiempos p95 y p99 son los umbrales dentro de los que quedan el 95% y el 99% de las muestras seleccionadas.</translation>
+    </message>
+    <message>
+        <source>During play, press the logging shortcut to start. Press it again to stop early or let the configured duration finish. In Performance analysis, use Import MangoHud log to open the saved CSV.</source>
+        <translation>Durante la partida, pulsa el atajo de grabación para empezar. Púlsalo otra vez para detener la grabación antes o espera a que se cumpla la duración configurada. En Análisis de rendimiento, usa Importar registro de MangoHud para abrir el CSV guardado.</translation>
+    </message>
+    <message>
+        <source>In Optimization, open Auto optimization and choose a goal. The workflow uses a representative baseline, proposes a change and lets you measure that change separately.</source>
+        <translation>En Optimización, abre Optimización automática y elige un objetivo. La función usa una medición de referencia representativa, propone un cambio y permite medirlo por separado.</translation>
+    </message>
+    <message>
+        <source>In the game's MangoHud tab, open Recording, enable the recording controls, check the shortcut and output folder, then apply the settings before launching.</source>
+        <translation>En la pestaña MangoHud del juego, abre Grabación, activa los controles de grabación y comprueba el atajo y la carpeta de salida. Aplica los ajustes antes de iniciar el juego.</translation>
+    </message>
+    <message>
+        <source>Measured optimization</source>
+        <translation>Optimización medida</translation>
+    </message>
+    <message>
+        <source>Open Performance analysis in the game's details. Analyze Game detects the game and system settings. Record baseline collects performance data during play.</source>
+        <translation>Abre Análisis de rendimiento en los detalles del juego. La acción Analizar juego detecta los ajustes del juego y del sistema. La medición de referencia recoge datos de rendimiento durante la partida.</translation>
+    </message>
+    <message>
+        <source>Optimization shows a draft while you edit it. Apply profile saves it. The launch plan shows the settings and tools GameOpti expects to use for the chosen launch path.</source>
+        <translation>Durante la edición, Optimización muestra un borrador. Aplicar perfil lo guarda. El plan de inicio muestra los ajustes y las herramientas previstos para el método de inicio elegido.</translation>
+    </message>
+    <message>
+        <source>Performance analysis</source>
+        <translation>Análisis de rendimiento</translation>
+    </message>
+    <message>
+        <source>Performance results</source>
+        <translation>Resultados de rendimiento</translation>
+    </message>
+    <message>
+        <source>Record a baseline, apply one proposal for comparison and record the same scene again. Exit the game normally to finish each run. Review the comparison before keeping or reverting the change.</source>
+        <translation>Registra una medición de referencia, aplica una propuesta para comparar y vuelve a jugar la misma escena. Sal del juego normalmente para terminar cada prueba. Revisa la comparación antes de conservar o revertir el cambio.</translation>
+    </message>
+    <message>
+        <source>Recording with MangoHud</source>
+        <translation>Grabación con MangoHud</translation>
+    </message>
+    <message>
+        <source>Review the proposed changes and check whether a recommendation is based on settings or measurements. Record a baseline and a comparison to see the effect in your game.</source>
+        <translation>Revisa los cambios propuestos y comprueba si la recomendación se basa en ajustes o en mediciones. Registra una medición de referencia y otra de comparación para evaluar el efecto en tu juego.</translation>
+    </message>
+    <message>
+        <source>Settings and recommendations</source>
+        <translation>Ajustes y recomendaciones</translation>
+    </message>
+    <message>
+        <source>Start with the game closed. Choose Record baseline, play a representative scene and exit the game normally to save the result. Use Cancel recording to discard an active measurement.</source>
+        <translation>Cierra el juego antes de empezar. Elige Grabar referencia, juega una escena representativa y sal del juego normalmente para guardar el resultado. Usa Cancelar grabación para descartar una medición activa.</translation>
+    </message>
+    <message>
+        <source>The 1% low needs at least 100 usable FPS samples. Missing metrics are unavailable. For a fair comparison, use the same scene, resolution and game settings apart from the change under test.</source>
+        <translation>El 1% low requiere al menos 100 muestras de FPS utilizables. Las métricas ausentes no están disponibles. Para comparar en condiciones equivalentes, mantén la misma escena, resolución y ajustes del juego salvo el cambio que estás probando.</translation>
+    </message>
+    <message>
+        <source>The game must run with MangoHud active and be able to write to the output folder. A launcher sandbox can restrict which folders it can use.</source>
+        <translation>El juego debe ejecutarse con MangoHud activo y tener permiso de escritura en la carpeta de salida. El entorno aislado del lanzador puede limitar las carpetas disponibles.</translation>
+    </message>
+    <message>
+        <source>The workflow is available only on supported launch paths. Short, unstable or different runs can leave too little comparable data to judge a change.</source>
+        <translation>La función está disponible con métodos de inicio compatibles. Las pruebas breves, inestables o distintas pueden ofrecer muy pocos datos comparables para evaluar un cambio.</translation>
+    </message>
+    <message>
+        <source>Performance analysis shows the saved baseline, including CPU and GPU usage, RAM, VRAM and GPU temperature when the log contains them. After a comparison run, open the optimization comparison to see the before and after values together.</source>
+        <translation>Análisis de rendimiento muestra la medición de referencia guardada. Si el registro contiene estos datos, incluye el uso de CPU, GPU, RAM y VRAM, además de la temperatura de la GPU. Tras una prueba de comparación, abre la comparación de optimización para ver los valores anteriores y posteriores.</translation>
+    </message>
+    <message>
+        <source>Steam needs the configured GameOpti runner. Close Heroic before recording so GameOpti can start it for the test. Supported manual games use their own launch command. For Lutris, use Import MangoHud log. MangoHud must be available where the game runs.</source>
+        <translation>Steam requiere que el ejecutor de GameOpti esté configurado. Cierra Heroic antes de grabar para que GameOpti pueda abrirlo durante la prueba. Los juegos añadidos manualmente que sean compatibles usan su propio comando de inicio. En Lutris, usa Importar registro de MangoHud. MangoHud debe estar disponible en el entorno que ejecuta el juego.</translation>
+    </message>
 </context>
 </TS>

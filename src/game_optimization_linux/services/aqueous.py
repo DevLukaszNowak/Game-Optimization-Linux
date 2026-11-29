@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import replace
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,7 @@ LAUNCH_CHOICES = {"xwaylandScaling": ("legacy", "native"), "gpuPolicy": ("follow
 LAUNCH_ENVIRONMENT = {"gpuPolicy": "AQUEOUS_GPU_POLICY", "renderGpu": "AQUEOUS_RENDER_GPU_PREFERENCE",
                       "presentation": "AQUEOUS_VULKAN_PRESENTATION"}
 INSTALL_URL = "https://github.com/Seafoam-Labs/Aqueous#installation"
+SCOPES = {"none", "gamescope", "aqueous"}
 _lock = threading.RLock()
 _process = None
 _temporary = None
@@ -104,9 +106,21 @@ def runner_supported() -> bool:
     return not (getattr(sys, "frozen", False) or "__compiled__" in globals())
 
 
-def ensure_host_bridge():
+def supports_game(game) -> bool:
+    from ..models import Launcher
+    from .steam_launch import uses_flatpak_steam
+
+    return (game is not None and game.launcher is Launcher.STEAM
+            and game.launcher_variant != "flatpak" and not uses_flatpak_steam(game))
+
+
+def host_bridge_path():
     from .host_bootstrap import host_home_directory
-    target = host_home_directory(os.environ) / ".local/share/game-optimization-linux/bin/aqueous-host.py"
+    return host_home_directory(os.environ) / ".local/share/game-optimization-linux/bin/aqueous-host.py"
+
+
+def ensure_host_bridge():
+    target = host_bridge_path()
     if target.is_symlink():
         raise ValueError("Aqueous host bridge must not be a symlink")
     source = Path(__file__).read_text()
@@ -313,26 +327,64 @@ def remove_rules(app_id: str, *, path: Path | None = None) -> None:
     _update_rules(app_id, None, path or rules_path())
 
 
+def _default_matcher(key: str) -> str:
+    if key.isdigit():
+        return "steam_app_" + key
+    try:
+        return _identifier(key)
+    except ValueError:
+        return "gameopti-" + sha256(key.encode()).hexdigest()[:24]
+
+
+def _without_default_workspace(settings):
+    workspace = settings.get("workspace")
+    if "workspace" in settings and (workspace is None or (type(workspace) is int and workspace == 0)):
+        return {key: value for key, value in settings.items() if key != "workspace"}
+    return settings
+
+
+def _scope_settings(key, value, root):
+    matcher = _identifier(value.get("appId", _default_matcher(key)))
+    return {**_settings(_without_default_workspace(value)), "scope": value["scope"],
+            "rulesPath": str(rules_path(root)), "appId": matcher}
+
+
 def load_profile(app_id, *, root: Path = GAMES_CONFIG_DIR) -> dict:
     key = validate_game_key(app_id)
     path = Path(root) / key / "scope.json"
     value = json.loads(path.read_text()) if path.exists() else {"scope": "legacy"}
-    if not isinstance(value, dict) or value.get("scope") not in {"none", "gamescope", "aqueous", "legacy"}:
+    if (not isinstance(value, dict) or not isinstance(value.get("scope"), str)
+            or value["scope"] not in SCOPES | {"legacy"}):
         raise ValueError("Invalid scope profile")
-    matcher = _identifier(value.get("appId", "steam_app_" + key if key.isdigit() else key))
-    return {**_settings(value), "scope": value["scope"], "rulesPath": str(rules_path(root)), "appId": matcher}
+    return _scope_settings(key, value, root)
 
 
-def save_profile(app_id, settings, *, root: Path = GAMES_CONFIG_DIR) -> dict:
-    key = validate_game_key(app_id)
-    scope = settings.get("scope", "none")
-    if scope not in {"none", "gamescope", "aqueous"}:
+def update_selection(selection, scope, options=None):
+    if not isinstance(scope, str) or scope not in SCOPES:
         raise ValueError("Invalid scope selection")
-    matcher = _identifier(settings.get("appId") or ("steam_app_" + key if key.isdigit() else key))
+    if options is not None and not isinstance(options, dict):
+        raise ValueError("Aqueous options must be a mapping")
+    options = options or {}
+    matcher = _identifier(options.get("appId") or selection["appId"])
+    return {**_settings(_without_default_workspace({**selection, **options})), "scope": scope,
+            "appId": matcher, "rulesPath": selection["rulesPath"]}
+
+
+@contextmanager
+def profile_update(app_id, settings, *, root: Path = GAMES_CONFIG_DIR):
+    key = validate_game_key(app_id)
+    if settings is None:
+        yield
+        return
+    scope = settings.get("scope", "none")
+    if not isinstance(scope, str) or scope not in SCOPES:
+        raise ValueError("Invalid scope selection")
+    matcher = _identifier(settings.get("appId") or _default_matcher(key))
     value = {**_settings(settings), "scope": scope, "appId": matcher}
+    scope_path = Path(root) / key / "scope.json"
     with _lock:
         path = rules_path(root)
-        original = path.read_text() if path.exists() else None
+        originals = {entry: entry.read_text() if entry.exists() else None for entry in (scope_path, path)}
         old_matcher = load_profile(key, root=root)["appId"]
         try:
             if old_matcher != matcher:
@@ -341,26 +393,53 @@ def save_profile(app_id, settings, *, root: Path = GAMES_CONFIG_DIR) -> dict:
                 write_rules(matcher, value, path=path)
             else:
                 remove_rules(matcher, path=path)
-            _atomic_write(Path(root) / key / "scope.json", json.dumps(value, indent=2) + "\n")
-        except (OSError, ValueError):
-            if original is None:
-                path.unlink(missing_ok=True)
-            else:
-                _atomic_write(path, original)
+            _atomic_write(scope_path, json.dumps(value, indent=2) + "\n")
+            yield
+        except BaseException:
+            for entry, original in originals.items():
+                if original is None:
+                    entry.unlink(missing_ok=True)
+                else:
+                    _atomic_write(entry, original)
             raise
-    return load_profile(key, root=root)
 
 
-def select_scope(profile, *, root=GAMES_CONFIG_DIR):
-    selection = load_profile(profile.app_id, root=root)
-    scope = selection["scope"]
-    active = scope == "aqueous" and runner_supported() and is_available() and bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY"))
-    selection["active"] = active
-    selection["host"] = bool(os.environ.get("FLATPAK_ID"))
+def save_profile(app_id, settings, *, root: Path = GAMES_CONFIG_DIR) -> dict:
+    with profile_update(app_id, settings, root=root):
+        return load_profile(app_id, root=root)
+
+
+def select_scope(profile, *, root=GAMES_CONFIG_DIR, selection=None, allow_aqueous=True,
+                 environment=None, gamescope_available=True, probe_aqueous=False):
     warning = ""
+    if selection is None:
+        try:
+            selection = load_profile(profile.app_id, root=root)
+        except (OSError, ValueError) as error:
+            selection = _scope_settings(profile.app_id, {"scope": "legacy"}, root)
+            warning = f"Optional scope profile ignored: {error}"
+    selection = dict(selection)
+    environment = os.environ if environment is None else environment
+    scope = selection["scope"]
+    if scope == "legacy":
+        selected = "gamescope" if profile.gamescope_enabled and profile.gamescope_mode != "disabled" else "none"
+    else:
+        selected = scope
+    display = bool(environment.get("WAYLAND_DISPLAY") or environment.get("DISPLAY"))
+    can_activate = scope == "aqueous" and allow_aqueous and display and runner_supported()
+    available = scope == "aqueous" and (can_activate or probe_aqueous) and is_available()
+    active = can_activate and available
+    effective = ("aqueous" if active else "gamescope" if selected == "gamescope" and gamescope_available
+                 else "none")
+    selection.update(selected=selected, effective=effective, explicit=scope != "legacy", active=active,
+                     available=available,
+                     host=bool(os.environ.get("FLATPAK_ID")))
     if scope == "aqueous" and not active:
-        warning = "Aqueous not installed, no parent display, or unsupported runner; using saved Gamescope settings or direct launch"
-    if scope == "none" or active:
+        warning = ("Aqueous needs an available installation, a parent display and the native Steam runner. "
+                   "GameOpti launches without a compositor wrapper.")
+    if selected == "gamescope" and not gamescope_available:
+        warning = "Gamescope is unavailable. GameOpti launches without a compositor wrapper."
+    if scope in {"none", "aqueous"} or (selected == "gamescope" and not gamescope_available):
         profile = replace(profile, gamescope_enabled=False)
     elif scope == "gamescope":
         profile = replace(profile, gamescope_enabled=True, gamescope_mode="native" if profile.gamescope_mode == "disabled" else profile.gamescope_mode)
@@ -467,12 +546,15 @@ def stop_nested() -> None:
             _process = _temporary = None
 
 
-def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR):
+def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, prepare_host=True):
     """Native-only wrapper retaining the original command suffix and hooks."""
     if not scope.get("active"):
         return plan
-    prefix = (["/usr/bin/python3", str(ensure_host_bridge())] if scope.get("host") else
-              [sys.executable, "-m", "game_optimization_linux.services.aqueous"])
+    if scope.get("host"):
+        bridge = ensure_host_bridge() if prepare_host else host_bridge_path()
+        prefix = ["/usr/bin/python3", str(bridge)]
+    else:
+        prefix = [sys.executable, "-m", "game_optimization_linux.services.aqueous"]
     prefix += [str(app_id), str(root), "--"]
     command = [*prefix, *plan.command]
     return replace(plan, executable=command[0], arguments=tuple(command[1:]), wrappers=("Aqueous", *plan.wrappers))

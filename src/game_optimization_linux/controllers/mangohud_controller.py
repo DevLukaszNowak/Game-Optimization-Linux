@@ -15,6 +15,7 @@ from ..services import (
     METRIC_CONFIG_KEYS,
     MangoHudConfigWriter,
     SteamLaunchError,
+    aqueous,
     uses_flatpak_steam,
 )
 from ..services.mangohud import display_config_text, hud_layout, preset_metric_sets, MANGOAPP_PROCESS_METRICS
@@ -41,6 +42,18 @@ class MangoHudController:
         _gamemode, gamescope = self._app._runtime_tool_detector.detect()
         return gamescope.available and "--mangoapp" in gamescope.effective_options
 
+    def _runtime_optimization_profile(self, app_id: str):
+        repository = self._app._optimization_profile_repository
+        profile = repository.load(app_id)
+        try:
+            _gamemode, gamescope = self._app._runtime_tool_detector.detect()
+            profile, _, _ = aqueous.select_scope(
+                profile, root=repository.root, allow_aqueous=False, gamescope_available=gamescope.available,
+            )
+        except (OSError, ValueError):
+            pass
+        return profile
+
     def _availability(self, game: Game, profile: MangoHudProfile | None = None):
         query = getattr(self._app._mangohud_detector, "for_game", None)
         if callable(query):
@@ -53,7 +66,7 @@ class MangoHudController:
             path = game.install_path / resolution.selected.relative_path if resolution.reliable and resolution.selected else None
             architecture = GameAnalyzer._architecture(path).value
             runtime = {**runtime, "architecture": architecture}
-            optimization = self._app._optimization_profile_repository.load(profile.app_id)
+            optimization = self._runtime_optimization_profile(profile.app_id)
             mangoapp = self._uses_mangoapp(optimization)
             if architecture == "32-bit" and runtime.get("layer32") is False and not mangoapp:
                 availability = replace(availability, available=False, message="The game is 32-bit, but its launcher runtime has no 32-bit MangoHud layer. Install the matching MangoHud package or extension, then refresh.")
@@ -102,7 +115,7 @@ class MangoHudController:
         try:
             previous_profile = self._app._mangohud_repository.load(app_id)
             profile = self._app._mangohud_profile_from_payload(app_id, values)
-            optimization_profile = self._app._optimization_profile_repository.load(app_id)
+            optimization_profile = self._runtime_optimization_profile(app_id)
             if (
                 self._app._gamescope_owns_fps_limit(optimization_profile)
                 and profile.fps_limit is None
@@ -348,7 +361,7 @@ class MangoHudController:
     def _mangohud_profile_to_qml(
         self, game: Game, profile: MangoHudProfile
     ) -> dict[str, Any]:
-        optimization_profile = self._app._optimization_profile_repository.load(profile.app_id)
+        optimization_profile = self._runtime_optimization_profile(profile.app_id)
         gamescope_owns_limit = self._app._gamescope_owns_fps_limit(optimization_profile)
         effective_profile = self._effective_mangohud_profile(profile)
         steam_type = "flatpak" if uses_flatpak_steam(game) else "native"
@@ -432,7 +445,7 @@ class MangoHudController:
         again as soon as Gamescope stops emitting its own limit.
         """
         try:
-            optimization_profile = self._app._optimization_profile_repository.load(profile.app_id)
+            optimization_profile = self._runtime_optimization_profile(profile.app_id)
         except (OSError, ValueError):
             return profile
         if self._app._gamescope_owns_fps_limit(optimization_profile):

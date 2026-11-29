@@ -12,6 +12,31 @@ Item {
     signal toastRequested(string message, string tone)
     signal optiScalerRequested()
     signal integrationRequested()
+    signal diagnosticsRequested()
+    readonly property var panelIds: ["general", "gpu", "compositor", "proton", "auto"]
+    readonly property var panelTitles: [qsTr("General"), qsTr("GPU & Memory"), qsTr("Compositor"), qsTr("Proton"), qsTr("Auto optimization")]
+    property bool showLaunchPreview: false
+    property bool showScopeDiagnostics: false
+    function showPanel(panel) {
+        return shows("performance") && panelIds[optimizationTabs.currentIndex] === panel
+    }
+    function scrollToTop() {
+        const flickable = optimizationScrollView.contentItem as Flickable
+        if (flickable)
+            flickable.contentY = flickable.originY
+    }
+    function openLaunchPreview() {
+        if (dirty) {
+            previewTimer.stop()
+            preview()
+        }
+        showLaunchPreview = true
+        scrollToTop()
+    }
+    function showHelp(topic) {
+        if (controller && controller.openHelp)
+            controller.openHelp(topic)
+    }
     // Which part of the former single page this instance shows:
     // "performance" | "diagnostics" | "integrations", or "all" (the previous
     // single long page; default when embedded without a section). Cards of
@@ -34,6 +59,31 @@ Item {
     property var controller
     property var scopeProfile: ({})
     property string selectedScope: "none"
+    property string effectiveCompositor: "none"
+    property string compositorWarning: ""
+    property bool scopeDraftChanged: false
+    property bool scopeExplicit: false
+    readonly property var scopeValues: ["none", "gamescope", "aqueous"]
+    function scopeLabel(scope) {
+        if (scope === "gamescope") return "Gamescope"
+        if (scope === "aqueous") return "Aqueous"
+        return qsTr("None")
+    }
+    function chooseScope(scope) {
+        if (scope === selectedScope && (scopeExplicit || scopeDraftChanged)) return
+        selectedScope = scope
+        scopeDraftChanged = true
+        if (scope === "gamescope" && (!gamescopeEnabled || gamescopeMode === "disabled")) {
+            gamescopeEnabled = true
+            if (gamescopeMode === "disabled")
+                gamescopeMode = "native"
+            changed("gamescope")
+        } else changed()
+    }
+    function changeScopeOptions() {
+        scopeDraftChanged = true
+        changed()
+    }
     property bool aqueousFullscreen: true
     property string aqueousLayout: "game"
     property string aqueousAppId: ""
@@ -49,11 +99,15 @@ Item {
         var next = Object.assign({}, aqueousOptions)
         next[key] = value
         aqueousOptions = next
+        changeScopeOptions()
     }
-    function refreshScope() {
-        if (!controller || !controller.getScopeProfile || !gameId) return
-        scopeProfile = controller.getScopeProfile(gameId) || ({})
-        selectedScope = scopeProfile.scope === "legacy" ? (gamescopeEnabled ? "gamescope" : "none") : String(scopeProfile.scope || "none")
+    function applyScopeResult(result) {
+        if (!result) return
+        scopeProfile = result.scopeProfile || ({})
+        scopeExplicit = Boolean(result.compositorExplicit)
+        selectedScope = String(result.compositor || (gamescopeEnabled ? "gamescope" : "none"))
+        effectiveCompositor = String(result.effectiveCompositor || selectedScope)
+        compositorWarning = String(result.compositorWarning || "")
         aqueousFullscreen = scopeProfile.fullscreen !== false
         aqueousLayout = String(scopeProfile.layout || "game")
         aqueousAppId = String(scopeProfile.appId || "")
@@ -67,20 +121,15 @@ Item {
             options[key] = scopeProfile[key] !== undefined ? scopeProfile[key] : aqueousDefaults[key]
         aqueousOptions = options
     }
-    function saveScope(remove) {
-        if (!controller || !controller.saveScopeProfile) return
-        var values = {scope: remove ? "none" : selectedScope, fullscreen: aqueousFullscreen, layout: aqueousLayout,
-            appId: aqueousAppId, output: aqueousOutput, anchor: aqueousAnchor, size: aqueousSize,
-            buffer_scale_policy: aqueousBufferPolicy}
-        for (var key in aqueousDefaults)
-            values[key] = aqueousOptions[key] !== undefined ? aqueousOptions[key] : aqueousDefaults[key]
-        if (aqueousWorkspace > 0) values.workspace = aqueousWorkspace
-        var result = controller.saveScopeProfile(gameId, values)
-        if (!result || !result.success) {
-            toastRequested(String(result && result.error || qsTr("Could not save scope")), "error")
-            return
-        }
-        refreshScope()
+    function aqueousProfileDraft() {
+        return Object.assign({}, aqueousDefaults, aqueousOptions, {
+            fullscreen: aqueousFullscreen, layout: aqueousLayout, appId: aqueousAppId, output: aqueousOutput,
+            workspace: aqueousWorkspace > 0 ? aqueousWorkspace : null, anchor: aqueousAnchor, size: aqueousSize, buffer_scale_policy: aqueousBufferPolicy
+        })
+    }
+    function refreshScope() {
+        if (dirty) preview()
+        else loadProfile()
     }
     property var gameData: ({})
     readonly property string gameId: String(gameData && gameData.id || "")
@@ -253,33 +302,40 @@ Item {
     readonly property var gamescopeModeLabels: [qsTr("Disabled"), qsTr("Automatic"), qsTr("Native"), qsTr("Performance"), qsTr("Quality"), qsTr("Custom")]
     readonly property var displayValues: displays.map(function(item) { return String(item.id || "") })
     readonly property var displayLabels: displays.map(function(item) { return String(item.label || item.name || "") })
-    readonly property var draft: ({
-        "preset": preset, "gameCategory": gameCategory, "userGoal": userGoal,
-        "targetDisplayId": targetDisplayId, "targetFpsMode": targetFpsMode,
-        "targetFps": targetFps, "gamemodeEnabled": gamemodeEnabled,
-        "gamescopeEnabled": gamescopeEnabled, "gamescopeMode": gamescopeMode,
-        "gamescopeInputWidth": inputWidth, "gamescopeInputHeight": inputHeight,
-        "gamescopeOutputWidth": outputWidth, "gamescopeOutputHeight": outputHeight,
-        "gamescopeRefreshRate": refreshRate, "gamescopeFullscreen": gamescopeFullscreen,
-        "gamescopeScaler": gamescopeScaler, "gamescopeFilter": gamescopeFilter,
-        "gamescopeWindowMode": gamescopeWindowMode,
-        "gamescopeSharpnessPercent": gamescopeSharpnessPercent,
-        "gamescopeAdaptiveSync": gamescopeAdaptiveSync,
-        "gamescopeGrabKeyboard": gamescopeGrabKeyboard, "gamescopeHdr": gamescopeHdr,
-        "gamescopeInputAuto": inputAuto, "gamescopeOutputAuto": outputAuto,
-        "gamescopeDisplayIndex": displayIndex,
-        "gamescopeForceWindowsFullscreen": forceWindowsFullscreen,
-        "gamescopeBackend": gamescopeBackend, "gamescopeMaxScale": maxScale,
-        "gamescopeNestedRefresh": nestedRefresh, "gamescopeFramerateLimit": framerateLimit,
-        "gamescopeUnfocusedRefresh": unfocusedRefresh,
-        "gamescopeHdrSdrContentNits": hdrSdrContentNits,
-        "gamescopeSdrGamutWideness": sdrGamutWideness, "gamescopeHdrItm": hdrItm,
-        "gamescopeHdrItmSdrNits": hdrItmSdrNits, "gamescopeHdrItmTargetNits": hdrItmTargetNits,
-        "gamescopeForceGrabCursor": forceGrabCursor, "gamescopeHideCursorDelay": hideCursorDelay,
-        "gamescopeMouseSensitivity": mouseSensitivity, "gamescopeExposeWayland": exposeWayland,
-        "gamescopeSteamIntegration": steamIntegration,
-        "manualOverrides": manualOverrides
-    })
+    readonly property var draft: {
+        var values = {
+            "preset": preset, "gameCategory": gameCategory, "userGoal": userGoal,
+            "targetDisplayId": targetDisplayId, "targetFpsMode": targetFpsMode,
+            "targetFps": targetFps, "gamemodeEnabled": gamemodeEnabled,
+            "gamescopeEnabled": gamescopeEnabled, "gamescopeMode": gamescopeMode,
+            "gamescopeInputWidth": inputWidth, "gamescopeInputHeight": inputHeight,
+            "gamescopeOutputWidth": outputWidth, "gamescopeOutputHeight": outputHeight,
+            "gamescopeRefreshRate": refreshRate, "gamescopeFullscreen": gamescopeFullscreen,
+            "gamescopeScaler": gamescopeScaler, "gamescopeFilter": gamescopeFilter,
+            "gamescopeWindowMode": gamescopeWindowMode,
+            "gamescopeSharpnessPercent": gamescopeSharpnessPercent,
+            "gamescopeAdaptiveSync": gamescopeAdaptiveSync,
+            "gamescopeGrabKeyboard": gamescopeGrabKeyboard, "gamescopeHdr": gamescopeHdr,
+            "gamescopeInputAuto": inputAuto, "gamescopeOutputAuto": outputAuto,
+            "gamescopeDisplayIndex": displayIndex,
+            "gamescopeForceWindowsFullscreen": forceWindowsFullscreen,
+            "gamescopeBackend": gamescopeBackend, "gamescopeMaxScale": maxScale,
+            "gamescopeNestedRefresh": nestedRefresh, "gamescopeFramerateLimit": framerateLimit,
+            "gamescopeUnfocusedRefresh": unfocusedRefresh,
+            "gamescopeHdrSdrContentNits": hdrSdrContentNits,
+            "gamescopeSdrGamutWideness": sdrGamutWideness, "gamescopeHdrItm": hdrItm,
+            "gamescopeHdrItmSdrNits": hdrItmSdrNits, "gamescopeHdrItmTargetNits": hdrItmTargetNits,
+            "gamescopeForceGrabCursor": forceGrabCursor, "gamescopeHideCursorDelay": hideCursorDelay,
+            "gamescopeMouseSensitivity": mouseSensitivity, "gamescopeExposeWayland": exposeWayland,
+            "gamescopeSteamIntegration": steamIntegration,
+            "manualOverrides": manualOverrides
+        }
+        if (scopeDraftChanged) {
+            values.compositor = selectedScope
+            values.aqueousOptions = aqueousProfileDraft()
+        }
+        return values
+    }
     readonly property var resolutionValues: ["auto", "1280x720", "1600x900", "1920x1080", "2560x1440", "3440x1440", "3840x2160", "custom"]
     readonly property var framerateValues: [0, 30, 40, 45, 60, 90, 120, 144, 165, 240, -1]
     readonly property var unfocusedValues: [0, 15, 30, 60, -1]
@@ -304,6 +360,7 @@ Item {
     function changed(key) {
         if (loading) return
         dirty = true
+        recommendationAnalyzed = false
         if (key) {
             var overrides = Object.assign({}, manualOverrides)
             overrides[key] = true
@@ -544,6 +601,8 @@ Item {
         gamescopeFullscreen = Boolean(result.gamescopeFullscreen)
         gamescopeScaler = String(result.gamescopeScaler || "auto"); gamescopeFilter = String(result.gamescopeFilter || "linear")
         applyGamescopeResult(result)
+        scopeDraftChanged = false
+        applyScopeResult(result)
         manualOverrides = result.manualOverrides || ({})
         displays = result.displays ? Array.from(result.displays) : []
         if (!targetDisplayId && displays.length) {
@@ -571,7 +630,6 @@ Item {
     function loadProfile() {
         if (controller && controller.getOptimizationProfile && gameId)
             applyResult(controller.getOptimizationProfile(gameId))
-        refreshScope()
         refreshLauncher()
         refreshComponents()
     }
@@ -597,13 +655,21 @@ Item {
             fpsLimitOwner = String(result.fpsLimitOwner || "none")
             protonOverrides = result.protonOverrides ? Array.from(result.protonOverrides) : []
             applyGamescopePreview(result)
+            if (result.scopeProfile) scopeProfile = result.scopeProfile
+            selectedScope = String(result.compositor || (gamescopeEnabled ? "gamescope" : "none"))
+            effectiveCompositor = String(result.effectiveCompositor || selectedScope)
+            compositorWarning = String(result.compositorWarning || "")
             errorMessage = ""
             recommendationAnalyzed = true
             loading = false
-        } else errorMessage = String(result && result.error || qsTr("Invalid optimization profile"))
+        } else {
+            recommendationAnalyzed = false
+            errorMessage = String(result && result.error || qsTr("Invalid optimization profile"))
+        }
     }
     function saveProfile() {
-        if (!controller || !controller.saveOptimizationProfile) return
+        if (!controller || !controller.saveOptimizationProfile || !dirty) return
+        previewTimer.stop()
         var result = controller.saveOptimizationProfile(gameId, draft)
         if (result && result.success) { applyResult(result); profileRevision += 1; refreshLauncher(); refreshComponents() }
         else errorMessage = String(result && result.error || qsTr("Could not save optimization profile"))
@@ -817,10 +883,62 @@ Item {
 
     Timer { id: previewTimer; interval: 150; repeat: false; onTriggered: tab.preview() }
 
+    ColumnLayout {
+        id: optimizationHeader
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: visible ? implicitHeight : 0
+        visible: !tab.embedded && tab.shows("performance")
+        spacing: 8
+
+        AppTabBar {
+            id: optimizationTabs
+            objectName: "optimizationSubtabs"
+            Layout.fillWidth: true
+            titles: tab.panelTitles
+            onCurrentIndexChanged: tab.scrollToTop()
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            StatusBadge {
+                text: tab.dirty ? qsTr("Unsaved changes") : qsTr("Saved profile")
+                status: tab.dirty ? "warning" : "neutral"
+            }
+            Item { Layout.fillWidth: true }
+            AppButton {
+                objectName: "launchPreviewToggle"
+                compact: true
+                kind: "secondary"
+                text: qsTr("Launch plan preview")
+                onClicked: tab.openLaunchPreview()
+            }
+            AppButton {
+                objectName: "saveOptimizationProfileButton"
+                text: qsTr("Apply profile")
+                compact: true
+                iconSource: App.UiIcons.actionApply
+                enabled: tab.dirty && tab.recommendationAnalyzed
+                onClicked: tab.saveProfile()
+            }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: tab.errorMessage.length > 0
+            text: App.I18n.message(tab.errorMessage)
+            color: App.Theme.danger
+            wrapMode: Text.WordWrap
+        }
+    }
+
     ScrollView {
         id: optimizationScrollView
         objectName: "optimizationScroll"
-        anchors.fill: parent
+        anchors.top: optimizationHeader.bottom
+        anchors.topMargin: optimizationHeader.visible ? 10 : 0
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         contentWidth: availableWidth
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ScrollBar.vertical.policy: tab.embedded ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
@@ -830,10 +948,58 @@ Item {
             spacing: 14
 
             Loader {
+                objectName: "launchPlanLoader"
+                Layout.fillWidth: true
+                active: tab.shows("performance") && tab.showLaunchPreview
+                visible: active
+                sourceComponent: Component {
+                ColumnLayout {
+                spacing: 14
+                SurfaceCard {
+                    Layout.fillWidth: true; padding: 18; selected: true
+                    contentItem: ColumnLayout {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { Layout.fillWidth: true; text: qsTr("Launch plan preview"); color: App.Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
+                            AppButton { compact: true; kind: "ghost"; text: qsTr("Close"); onClicked: tab.showLaunchPreview = false }
+                        }
+                        Label { Layout.fillWidth: true; text: qsTr("Compositor: %1").arg(tab.scopeLabel(tab.effectiveCompositor)); color: App.Theme.textSecondary }
+                        Label { Layout.fillWidth: true; text: tab.renderingSummary; visible: tab.effectiveCompositor === "gamescope"; color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
+                        Label { objectName: "fpsLimitOwnerLabel"; Layout.fillWidth: true; text: qsTr("FPS limit owner: %1").arg(tab.fpsOwnerLabel()); color: App.Theme.textSecondary; font.weight: Font.DemiBold }
+                        Label { Layout.fillWidth: true; visible: (tab.launchPlan.warnings || []).length > 0; text: qsTr("Warnings: %1").arg((tab.launchPlan.warnings || []).join("; ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
+                        LaunchEnvironmentDetails {
+                            id: launchDetails
+                            Layout.fillWidth: true
+                            plan: tab.launchPlan
+                            planSource: tab.planSource
+                            draftActive: tab.dirty
+                            commandText: tab.launchPlanText
+                            launcherKind: tab.launcherGame ? String(tab.gameData.launcher) : tab.localGame ? "local" : "steam"
+                            launcherPreview: tab.launcherPreview
+                        }
+                        Label { Layout.fillWidth: true; visible: launchDetails.expanded; text: qsTr("Wrapper order: %1").arg((tab.launchPlan.wrappers || []).join(" → ") || qsTr("none")); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
+                        Label { Layout.fillWidth: true; visible: launchDetails.expanded && (tab.launchPlan.environmentConflicts || []).length > 0; text: qsTr("Environment conflicts: %1").arg((tab.launchPlan.environmentConflicts || []).join(", ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
+                        Label { Layout.fillWidth: true; visible: launchDetails.expanded && (tab.presetPlan.sources || []).length > 0; text: qsTr("Decision sources: %1").arg((tab.presetPlan.sources || []).join(", ")); color: App.Theme.textMuted; wrapMode: Text.WordWrap }
+                        Label { Layout.fillWidth: true; visible: launchDetails.expanded && (tab.presetPlan.conflicts || []).length > 0; text: qsTr("Preset constraints: %1").arg((tab.presetPlan.conflicts || []).join("; ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
+                    }
+                }
+
+                }
+                }
+            }
+
+            Loader {
                 Layout.fillWidth: true
                 active: tab.shows("performance")
-                visible: active
-                sourceComponent: GpuMemoryCard { controller: tab.controller; gameData: tab.gameData }
+                visible: active && tab.showPanel("gpu")
+                sourceComponent: ColumnLayout {
+                    RowLayout {
+                        Layout.fillWidth: true
+                        AppButton { kind: "ghost"; compact: true; text: qsTr("GPU Memory Protection help"); onClicked: tab.showHelp("gpu-memory") }
+                        AppButton { kind: "ghost"; compact: true; text: qsTr("Smart GPU Scope help"); onClicked: tab.showHelp("smart-gpu-scope") }
+                    }
+                    GpuMemoryCard { Layout.fillWidth: true; controller: tab.controller; gameData: tab.gameData }
+                }
             }
 
             Loader {
@@ -844,10 +1010,9 @@ Item {
                 sourceComponent: Component {
                 ColumnLayout {
                 spacing: 14
-                // The saved launch configuration (preset) is shown as a compact
-                // status inside Measured optimization; the goal is chosen only there.
                 GridLayout {
                     objectName: "optimizationGoalAndFps"
+                    visible: tab.showPanel("general")
                     Layout.fillWidth: true; columns: tab.width > 900 ? 2 : 1; columnSpacing: 12; rowSpacing: 12
                     SurfaceCard {
                         Layout.fillWidth: true; padding: 18
@@ -866,21 +1031,21 @@ Item {
                             SettingRow { Layout.fillWidth: true; title: qsTr("Gaming monitor"); description: tab.displays.length ? qsTr("Detected from active Qt screens") : qsTr("No active screen detected")
                                 AppComboBox { Layout.preferredWidth: 300; enabled: tab.displays.length > 0; model: tab.displayLabels; currentIndex: tab.indexOf(tab.displayValues, tab.targetDisplayId, 0); onActivated: function(index) { tab.targetDisplayId = tab.displayValues[index]; tab.applyDisplayDefaults(); tab.changed("display") } }
                             }
-                            SettingRow { Layout.fillWidth: true; title: tab.gamescopeEnabled ? qsTr("FPS limit") : qsTr("Target FPS"); description: tab.gamescopeEnabled ? qsTr("Enforced by Gamescope") : qsTr("Recommendation target only; the actual limiter is configured below")
+                            SettingRow { Layout.fillWidth: true; title: tab.effectiveCompositor === "gamescope" ? qsTr("FPS limit") : qsTr("Target FPS"); description: tab.effectiveCompositor === "gamescope" ? qsTr("Enforced by Gamescope") : qsTr("Recommendation target only; the actual limiter is configured below")
                                 RowLayout { AppComboBox { property var values: ["automatic", "manual", "unlimited"]; model: [qsTr("Automatic"), qsTr("Manual"), qsTr("Unlimited")]; currentIndex: tab.indexOf(values, tab.targetFpsMode, 0); onActivated: function(index) { tab.targetFpsMode = values[index]; tab.changed("fps") } }
                                     AppTextField { Layout.preferredWidth: 82; enabled: tab.targetFpsMode !== "unlimited"; text: String(tab.targetFps); validator: IntValidator { bottom: 15; top: 1000 } onTextEdited: { tab.targetFps = Number(text || 60); tab.targetFpsMode = "manual"; tab.changed("fps") } }
                                 }
                             }
                             Label {
                                 Layout.fillWidth: true
-                                visible: tab.gamescopeEnabled && (tab.nestedRefresh > 0 || tab.framerateLimit > 0)
+                                visible: tab.effectiveCompositor === "gamescope" && (tab.nestedRefresh > 0 || tab.framerateLimit > 0)
                                 text: qsTr("Advanced Gamescope settings override this target (%1 requested FPS).").arg(tab.framerateLimit || tab.nestedRefresh)
                                 color: App.Theme.warning
                                 wrapMode: Text.WordWrap
                             }
                             MangoHudFpsLimitEditor {
                                 Layout.fillWidth: true
-                                visible: !tab.gamescopeEnabled
+                                visible: tab.effectiveCompositor !== "gamescope"
                                 controller: tab.controller
                                 gameId: tab.gameId
                                 refreshRevision: tab.profileRevision
@@ -891,18 +1056,23 @@ Item {
                 }
 
                 SurfaceCard {
-                    Layout.fillWidth: true; padding: 18; selected: gameAnalysis.baselineAvailable === true
+                    visible: tab.showPanel("auto")
+                    Layout.fillWidth: true; padding: 18
                     contentItem: ColumnLayout {
                         spacing: 9
                         Label {
-                            text: gameAnalysis.baselineAvailable
-                                  ? qsTr("Measured optimization recommendations")
-                                  : qsTr("Preliminary settings")
+                            text: tab.gameAnalysis.baselineAvailable ? qsTr("Suggested settings") : qsTr("Preliminary settings")
                             color: App.Theme.text
                             font.pixelSize: 19
                             font.weight: Font.Bold
                         }
-                        StatusBadge { text: App.I18n.message(String(tab.recommendation.status || qsTr("Preliminary recommendation - game measurement required"))); status: tab.recommendation.preliminary === false ? "available" : "warning" }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("This recommendation describes the profile under review. Apply the profile to use it for the next launch. Compare measurements to confirm the effect.")
+                            color: App.Theme.textSecondary
+                            wrapMode: Text.WordWrap
+                        }
+                        StatusBadge { text: tab.recommendation.preliminary === false ? qsTr("Based on measurements") : qsTr("Needs measurement"); status: tab.recommendation.preliminary === false ? "available" : "warning" }
                         Label { Layout.fillWidth: true; text: qsTr("Target: %1 FPS").arg(Number(tab.recommendation.targetFps || tab.targetFps)); color: App.Theme.accent; font.pixelSize: 17; font.weight: Font.Bold }
                         AppButton { text: qsTr("Why these settings?"); kind: "ghost"; onClicked: tab.recommendationDetailsExpanded = !tab.recommendationDetailsExpanded }
                         ColumnLayout {
@@ -912,13 +1082,17 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            AppButton { text: qsTr("Preview changes"); kind: "secondary"; onClicked: tab.preview() }
-                            Label { Layout.fillWidth: true; text: tab.recommendationAnalyzed ? qsTr("Exact changes are shown in the launch plan below") : qsTr("Analyze the current profile before applying it"); color: App.Theme.textMuted; wrapMode: Text.WordWrap }
+                            AppButton { text: qsTr("Preview changes"); kind: "secondary"; onClicked: tab.openLaunchPreview() }
+                            AppButton { text: qsTr("Auto optimization help"); kind: "ghost"; onClicked: tab.showHelp("auto-optimization") }
+                            AppButton { text: qsTr("Performance analysis"); kind: "ghost"; onClicked: tab.diagnosticsRequested() }
                         }
                     }
                 }
 
+                AppButton { visible: tab.showPanel("proton"); text: qsTr("Proton Tweaks help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("proton-tweaks") }
+
                 ProtonTweaksSection {
+                    visible: tab.showPanel("proton")
                     onIntegrationRequested: tab.integrationRequested()
                     objectName: "protonTweaksSection"
                     Layout.fillWidth: true
@@ -928,6 +1102,7 @@ Item {
                 }
 
                 CustomLaunchSection {
+                    visible: tab.showPanel("proton")
                     objectName: "customLaunchSection"
                     Layout.fillWidth: true
                     collapsible: true
@@ -941,11 +1116,12 @@ Item {
 
             SurfaceCard {
                 objectName: "gameModeCard"
-                visible: tab.shows("performance")
+                visible: tab.showPanel("general")
                 Layout.fillWidth: true
                 padding: 18
                 contentItem: ColumnLayout {
                     SettingRow { Layout.fillWidth: true; title: qsTr("GameMode"); description: App.I18n.message(String(tab.gamemodeStatus.message || ""))
+                        AppButton { text: qsTr("Help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("gamemode") }
                         AppSwitch { enabled: Boolean(tab.gamemodeStatus.available); checked: tab.gamemodeEnabled; onToggled: { tab.gamemodeEnabled = checked; tab.preset = "custom"; tab.changed("gamemode") } }
                     }
                 }
@@ -953,63 +1129,82 @@ Item {
 
             SurfaceCard {
                 objectName: "scopeSettingsCard"
-                visible: tab.shows("performance") && Boolean(tab.scopeProfile.success)
+                visible: tab.showPanel("compositor")
                 Layout.fillWidth: true
                 padding: 18
                 contentItem: ColumnLayout {
-                    Label { text: qsTr("Desktop scope"); color: App.Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
-                    AqueousInstallPanel {
-                        Layout.fillWidth: true
-                        controller: tab.controller
-                        visible: !Boolean(tab.scopeProfile.available)
-                        onChanged: tab.refreshScope()
-                    }
-                    Label { objectName: "aqueousLauncherUnsupported"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
-                        visible: Boolean(tab.scopeProfile.available) && !Boolean(tab.scopeProfile.fullIntegrationAvailable)
-                        text: qsTr("Aqueous is installed. GameOpti starts it only for native Steam games launched through the GameOpti runner.") }
                     SettingRow {
-                        visible: Boolean(tab.scopeProfile.fullIntegrationAvailable)
                         Layout.fillWidth: true
-                        title: qsTr("Scope")
-                        description: qsTr("Optional compositor for runner launches. Gamescope settings below remain independent.")
+                        title: qsTr("Compositor")
+                        description: qsTr("Choose how GameOpti displays this game.")
                         AppComboBox {
                             objectName: "scopeSelector"
                             Layout.preferredWidth: 220
                             model: [qsTr("None"), "Gamescope", "Aqueous"]
-                            currentIndex: ["none", "gamescope", "aqueous"].indexOf(tab.selectedScope)
-                            onActivated: function(index) { tab.selectedScope = ["none", "gamescope", "aqueous"][index] }
+                            currentIndex: tab.indexOf(tab.scopeValues, tab.selectedScope, 0)
+                            onActivated: function(index) { tab.chooseScope(tab.scopeValues[index]) }
                         }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        AppButton { text: qsTr("Gamescope help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("gamescope") }
+                        AppButton { text: qsTr("Aqueous help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("aqueous") }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: tab.compositorWarning.length > 0
+                        text: App.I18n.message(tab.compositorWarning)
+                        color: App.Theme.warning
+                        wrapMode: Text.WordWrap
+                    }
+                    Loader {
+                        Layout.fillWidth: true
+                        active: tab.shows("performance") && tab.selectedScope === "aqueous"
+                        visible: tab.showPanel("compositor") && active
+                        sourceComponent: AqueousInstallPanel {
+                            controller: tab.controller
+                            installed: Boolean(tab.scopeProfile.available)
+                            onChanged: tab.refreshScope()
+                        }
+                    }
+                    Label {
+                        objectName: "aqueousLauncherUnsupported"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: App.Theme.textSecondary
+                        visible: tab.selectedScope === "aqueous" && Boolean(tab.scopeProfile.available) && !Boolean(tab.scopeProfile.fullIntegrationAvailable)
+                        text: qsTr("Aqueous is installed. GameOpti starts it only for native Steam games launched through the GameOpti runner.")
                     }
                     ColumnLayout {
                         objectName: "aqueousSettings"
-                        visible: Boolean(tab.scopeProfile.fullIntegrationAvailable) && tab.selectedScope === "aqueous"
+                        visible: tab.selectedScope === "aqueous"
+                        enabled: Boolean(tab.scopeProfile.success)
                         Layout.fillWidth: true
                         Label { text: tab.scopeProfile.available ? qsTr("Available") : qsTr("Not installed"); color: tab.scopeProfile.available ? App.Theme.text : App.Theme.warning }
                         Label { Layout.fillWidth: true; text: qsTr("Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                        Label { visible: !tab.scopeProfile.runnerSupported; Layout.fillWidth: true; text: qsTr("Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used."); color: App.Theme.warning; wrapMode: Text.WordWrap }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Fullscreen")
-                            AppSwitch { checked: tab.aqueousFullscreen; onToggled: tab.aqueousFullscreen = checked }
+                            AppSwitch { checked: tab.aqueousFullscreen; onToggled: { tab.aqueousFullscreen = checked; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Layout")
-                            AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Game"), qsTr("Floating")]; currentIndex: tab.aqueousLayout === "floating" ? 1 : 0; onActivated: function(index) { tab.aqueousLayout = index === 1 ? "floating" : "game" } }
+                            AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Game"), qsTr("Floating")]; currentIndex: tab.aqueousLayout === "floating" ? 1 : 0; onActivated: function(index) { tab.aqueousLayout = index === 1 ? "floating" : "game"; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Window app_id / WM_CLASS"); description: qsTr("Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.")
-                            AppTextField { objectName: "aqueousMatcher"; Layout.preferredWidth: 220; text: tab.aqueousAppId; onTextEdited: tab.aqueousAppId = text }
+                            AppTextField { objectName: "aqueousMatcher"; Layout.preferredWidth: 220; text: tab.aqueousAppId; onTextEdited: { tab.aqueousAppId = text; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Output connector"); description: qsTr("Optional, for example DP-1. Missing outputs use normal placement.")
-                            AppTextField { Layout.preferredWidth: 220; text: tab.aqueousOutput; onTextEdited: tab.aqueousOutput = text }
+                            AppTextField { Layout.preferredWidth: 220; text: tab.aqueousOutput; onTextEdited: { tab.aqueousOutput = text; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Workspace (0 = default)")
-                            SpinBox { from: 0; to: 1024; value: tab.aqueousWorkspace; onValueModified: tab.aqueousWorkspace = value }
+                            SpinBox { objectName: "aqueousWorkspace"; from: 0; to: 1024; value: tab.aqueousWorkspace; onValueModified: { tab.aqueousWorkspace = value; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Anchor")
-                            AppComboBox { Layout.preferredWidth: 220; model: ["center", "top", "bottom", "left", "right"]; currentIndex: model.indexOf(tab.aqueousAnchor); onActivated: function(index) { tab.aqueousAnchor = model[index] } }
+                            AppComboBox { Layout.preferredWidth: 220; model: ["center", "top", "bottom", "left", "right"]; currentIndex: model.indexOf(tab.aqueousAnchor); onActivated: function(index) { tab.aqueousAnchor = model[index]; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Game-mode size (native or WxH)")
-                            AppTextField { Layout.preferredWidth: 220; text: tab.aqueousSize; onTextEdited: tab.aqueousSize = text }
+                            AppTextField { Layout.preferredWidth: 220; text: tab.aqueousSize; onTextEdited: { tab.aqueousSize = text; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Client buffer scaling"); description: qsTr("Integer-ceil may use larger buffers and more GPU memory.")
-                            AppComboBox { Layout.preferredWidth: 220; model: ["native", "integer-ceil"]; currentIndex: tab.aqueousBufferPolicy === "integer-ceil" ? 1 : 0; onActivated: function(index) { tab.aqueousBufferPolicy = model[index] } }
+                            AppComboBox { Layout.preferredWidth: 220; model: ["native", "integer-ceil"]; currentIndex: tab.aqueousBufferPolicy === "integer-ceil" ? 1 : 0; onActivated: function(index) { tab.aqueousBufferPolicy = model[index]; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Window resolution"); description: qsTr("Size of the nested Aqueous window, for example 2560x1440. Empty uses the default.")
                             AppTextField { objectName: "aqueousResolution"; Layout.preferredWidth: 220; placeholderText: "1920x1080"
@@ -1065,37 +1260,25 @@ Item {
                         }
                         Label { objectName: "aqueousHdrNote"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
                             text: qsTr("HDR and VRR only work when Aqueous drives the display directly; the nested window GameOpti starts is SDR.") }
-                        Label { Layout.fillWidth: true; text: qsTr("Rules file: %1").arg(String(tab.scopeProfile.rulesPath || "")); color: App.Theme.textSecondary; wrapMode: Text.WrapAnywhere }
-                    }
-                    RowLayout {
-                        objectName: "scopeApplyActions"
-                        visible: Boolean(tab.scopeProfile.fullIntegrationAvailable)
-                        AppButton { text: qsTr("Apply"); onClicked: tab.saveScope(false) }
-                        AppButton { text: qsTr("Remove"); onClicked: tab.saveScope(true) }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        visible: Boolean(tab.scopeProfile.fullIntegrationAvailable) && Boolean(tab.scopeProfile.lastMeasurement)
-                        text: qsTr("Last scope measurement (before start / after exit):\n%1").arg(JSON.stringify(tab.scopeProfile.lastMeasurement || ({}), null, 2))
-                        color: App.Theme.textSecondary
-                        wrapMode: Text.WrapAnywhere
-                        font.pixelSize: App.Theme.fontCaption
                     }
                 }
             }
 
             SurfaceCard {
                 objectName: "gamescopeSettingsCard"
-                visible: tab.shows("performance")
+                visible: tab.showPanel("compositor") && tab.selectedScope === "gamescope"
                 Layout.fillWidth: true; padding: 18
                 contentItem: ColumnLayout {
                     Label { text: "Gamescope"; color: App.Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
 
-                    SettingRow { Layout.fillWidth: true; title: qsTr("Gamescope"); description: App.I18n.message(String(tab.gamescopeStatus.message || ""))
-                        AppSwitch { enabled: Boolean(tab.gamescopeStatus.available); checked: tab.gamescopeEnabled; onToggled: { tab.gamescopeEnabled = checked; if (checked && tab.gamescopeMode === "disabled") tab.gamescopeMode = "native"; tab.preset = "custom"; tab.changed("gamescope") } }
+                    Label {
+                        Layout.fillWidth: true
+                        text: App.I18n.message(String(tab.gamescopeStatus.message || ""))
+                        color: App.Theme.textSecondary
+                        wrapMode: Text.WordWrap
                     }
                     SettingRow { Layout.fillWidth: true; title: qsTr("Gamescope mode"); description: tab.renderingSummary
-                        AppComboBox { Layout.preferredWidth: 220; enabled: Boolean(tab.gamescopeStatus.available); model: tab.gamescopeModeLabels; currentIndex: tab.indexOf(tab.gamescopeModeValues, tab.gamescopeMode, 0); onActivated: function(index) { tab.applyGamescopeMode(tab.gamescopeModeValues[index]) } }
+                        AppComboBox { Layout.preferredWidth: 220; enabled: Boolean(tab.gamescopeStatus.available); model: tab.gamescopeModeLabels.slice(1); currentIndex: Math.max(0, tab.indexOf(tab.gamescopeModeValues, tab.gamescopeMode, 1) - 1); onActivated: function(index) { tab.applyGamescopeMode(tab.gamescopeModeValues[index + 1]) } }
                     }
                     Label {
                         objectName: "gamescopeAdvancedUnavailable"
@@ -1107,7 +1290,6 @@ Item {
 
                     GsSection {
                         objectName: "gamescopeSectionWindow"
-                        enabled: tab.gamescopeEnabled
                         title: qsTr("Window mode and resolution")
                         expanded: true
                         SettingRow { Layout.fillWidth: true; title: qsTr("Window mode"); description: qsTr("Only one mode is used at a time")
@@ -1140,7 +1322,6 @@ Item {
 
                     GsSection {
                         objectName: "gamescopeSectionScaling"
-                        enabled: tab.gamescopeEnabled
                         title: qsTr("Image scaling")
                         expanded: true
                         SettingRow { Layout.fillWidth: true; title: qsTr("Fit method"); description: tab.scalerHint(tab.gamescopeScaler)
@@ -1160,7 +1341,6 @@ Item {
 
                     GsSection {
                         objectName: "gamescopeSectionFps"
-                        enabled: tab.gamescopeEnabled
                         title: qsTr("Smoothness and frame limit")
                         expanded: true
                         SettingRow { Layout.fillWidth: true; title: qsTr("Virtual refresh rate (Hz)"); description: qsTr("-r: empty uses the FPS target of this profile")
@@ -1185,7 +1365,6 @@ Item {
 
                     GsSection {
                         objectName: "gamescopeSectionHdr"
-                        enabled: tab.gamescopeEnabled
                         title: qsTr("HDR and colors")
                         badge: qsTr("Experimental")
                         visible: tab.gsAdvanced
@@ -1216,7 +1395,6 @@ Item {
 
                     GsSection {
                         objectName: "gamescopeSectionInput"
-                        enabled: tab.gamescopeEnabled
                         title: qsTr("Input and window behavior")
                         SettingRow { visible: tab.gsSupports("-g"); Layout.fillWidth: true; title: qsTr("Grab the keyboard"); description: "-g / --grab"
                             AppSwitch { objectName: "gamescopeGrabKeyboard"; checked: tab.gamescopeGrabKeyboard; onToggled: { tab.gamescopeGrabKeyboard = checked; tab.gsChanged() } }
@@ -1240,7 +1418,6 @@ Item {
 
                     GsSection {
                         objectName: "gamescopeSectionDiagnostics"
-                        enabled: tab.gamescopeEnabled
                         title: qsTr("Integrations and diagnostics")
                         RowLayout {
                             Layout.fillWidth: true
@@ -1268,7 +1445,7 @@ Item {
                             AppButton { objectName: "startGamescopeHdrTest"; visible: tab.gsHdrActive; kind: "secondary"; text: qsTr("Test with HDR"); enabled: Boolean(tab.gamescopeStatus.available) && !tab.gamescopeTestRunning; onClicked: tab.startGamescopeTest(true) }
                             AppButton { objectName: "stopGamescopeTest"; visible: tab.gamescopeTestRunning; kind: "secondary"; text: qsTr("Close test"); onClicked: if (tab.controller && tab.controller.stopGamescopeTest) tab.controller.stopGamescopeTest() }
                             Item { Layout.fillWidth: true }
-                            AppButton { objectName: "resetGamescopeSettings"; kind: "secondary"; text: qsTr("Restore Gamescope settings"); onClicked: tab.resetGamescope() }
+                            AppButton { objectName: "resetGamescopeSettings"; enabled: !tab.dirty; kind: "secondary"; text: qsTr("Restore Gamescope settings"); onClicked: tab.resetGamescope() }
                         }
                         Label { Layout.fillWidth: true; text: qsTr("Runs gamescope with the current settings and vkcube. Nothing is saved; HDR is used only in the HDR test."); color: App.Theme.textMuted; wrapMode: Text.WordWrap; font.pixelSize: App.Theme.fontCaption }
                         Label { objectName: "gamescopeTestMessage"; Layout.fillWidth: true; visible: tab.gamescopeTestMessage.length > 0; text: tab.gamescopeTestMessage; color: App.Theme.danger; wrapMode: Text.WordWrap }
@@ -1280,10 +1457,17 @@ Item {
                 objectName: "measuredOptimizationCardsLoader"
                 Layout.fillWidth: true
                 active: tab.shows("performance")
-                visible: active
+                visible: active && tab.showPanel("auto")
                 sourceComponent: Component {
                     ColumnLayout {
                         spacing: 14
+                Label {
+                    Layout.fillWidth: true
+                    visible: tab.dirty
+                    text: qsTr("Measurements use the saved profile. Apply your draft before applying another recommendation.")
+                    color: App.Theme.warning
+                    wrapMode: Text.WordWrap
+                }
                 MeasuredOptimizationPanel {
                     objectName: "measuredOptimizationPanel"
                     Layout.fillWidth: true
@@ -1426,8 +1610,9 @@ Item {
                                         Item { Layout.fillWidth: true }
                                         AppButton {
                                             objectName: "startAutomaticOptimizationButton"
-                                            text: qsTr("Apply optimization")
+                                            text: qsTr("Apply for comparison")
                                             kind: "primary"
+                                            enabled: !tab.dirty
                                             onClicked: tab.startAutomatic(
                                                 String(automaticCandidateCard.modelData.id || ""))
                                         }
@@ -1444,7 +1629,7 @@ Item {
                             AppButton {
                                 objectName: "previewAutomaticPlanButton"
                                 text: tab.automaticPreviewOpen
-                                      ? qsTr("Hide plan") : qsTr("Preview plan")
+                                      ? qsTr("Hide proposal") : qsTr("Preview proposed optimization")
                                 kind: "secondary"
                                 onClicked: tab.automaticPreviewOpen = !tab.automaticPreviewOpen
                             }
@@ -1660,6 +1845,7 @@ Item {
                                         AppButton {
                                             objectName: "optimizationCandidateApplyButton"
                                             visible: candidateCard.previewOpen
+                                            enabled: !tab.dirty
                                             text: qsTr("Apply and test")
                                             kind: "primary"
                                             onClicked: {
@@ -1802,30 +1988,34 @@ Item {
                 }
             }
 
-            Loader {
-                objectName: "launchPlanLoader"
+            SurfaceCard {
+                objectName: "scopeAdvancedDiagnostics"
+                visible: tab.shows("diagnostics") && Boolean(tab.scopeProfile.rulesPath || tab.scopeProfile.lastMeasurement)
                 Layout.fillWidth: true
-                active: tab.shows("performance")
-                visible: active
-                sourceComponent: Component {
-                ColumnLayout {
-                spacing: 14
-                SurfaceCard {
-                    Layout.fillWidth: true; padding: 18; selected: true
-                    contentItem: ColumnLayout {
-                        Label { text: qsTr("Launch plan preview"); color: App.Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
-                        Label { Layout.fillWidth: true; text: tab.renderingSummary; visible: tab.gamescopeEnabled; color: App.Theme.warning; wrapMode: Text.WordWrap }
-                        LaunchEnvironmentDetails { Layout.fillWidth:true; plan:tab.launchPlan; planSource:tab.planSource; draftActive:tab.dirty; commandText:tab.launchPlanText; launcherKind:tab.launcherGame ? String(tab.gameData.launcher) : tab.localGame ? "local" : "steam"; launcherPreview:tab.launcherPreview }
-                        Label { Layout.fillWidth: true; text: qsTr("Wrapper order: %1").arg((tab.launchPlan.wrappers || []).join(" → ") || qsTr("none")); color: App.Theme.textSecondary }
-                        Label { objectName: "fpsLimitOwnerLabel"; Layout.fillWidth: true; text: qsTr("FPS limit owner: %1").arg(tab.fpsOwnerLabel()); color: App.Theme.textSecondary; font.weight: Font.DemiBold }
-                        Label { Layout.fillWidth: true; visible: (tab.launchPlan.warnings || []).length > 0; text: qsTr("Warnings: %1").arg((tab.launchPlan.warnings || []).join("; ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
-                        Label { Layout.fillWidth: true; visible: (tab.launchPlan.environmentConflicts || []).length > 0; text: qsTr("Environment conflicts: %1").arg((tab.launchPlan.environmentConflicts || []).join(", ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
-                        Label { Layout.fillWidth: true; visible: (tab.presetPlan.sources || []).length > 0; text: qsTr("Decision sources: %1").arg((tab.presetPlan.sources || []).join(", ")); color: App.Theme.textMuted; wrapMode: Text.WordWrap }
-                        Label { Layout.fillWidth: true; visible: (tab.presetPlan.conflicts || []).length > 0; text: qsTr("Preset constraints: %1").arg((tab.presetPlan.conflicts || []).join("; ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
+                padding: 18
+                contentItem: ColumnLayout {
+                    AppButton {
+                        Layout.fillWidth: true
+                        kind: "secondary"
+                        text: (tab.showScopeDiagnostics ? "▾ " : "▸ ") + qsTr("Advanced diagnostics")
+                        onClicked: tab.showScopeDiagnostics = !tab.showScopeDiagnostics
                     }
-                }
-
-                }
+                    Label {
+                        visible: tab.showScopeDiagnostics && Boolean(tab.scopeProfile.rulesPath)
+                        Layout.fillWidth: true
+                        text: qsTr("Rules file: %1").arg(String(tab.scopeProfile.rulesPath || ""))
+                        color: App.Theme.textSecondary
+                        wrapMode: Text.WrapAnywhere
+                    }
+                    Label {
+                        objectName: "scopeMeasurementJson"
+                        visible: tab.showScopeDiagnostics && Boolean(tab.scopeProfile.lastMeasurement)
+                        Layout.fillWidth: true
+                        text: visible ? qsTr("Last scope measurement (before start / after exit):\n%1").arg(JSON.stringify(tab.scopeProfile.lastMeasurement, null, 2)) : ""
+                        color: App.Theme.textSecondary
+                        wrapMode: Text.WrapAnywhere
+                        font.pixelSize: App.Theme.fontCaption
+                    }
                 }
             }
 
@@ -2630,10 +2820,7 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            Label { Layout.fillWidth: true; visible: tab.errorMessage.length > 0 && tab.section !== "integrations"; text: tab.errorMessage; color: App.Theme.danger; wrapMode: Text.WordWrap }
-            RowLayout { Layout.fillWidth: true; visible: tab.shows("performance"); Item { Layout.fillWidth: true }
-                AppButton { objectName: "saveOptimizationProfileButton"; text: qsTr("Apply profile"); iconSource: App.UiIcons.actionApply; enabled: tab.dirty && tab.recommendationAnalyzed; onClicked: tab.saveProfile() }
-            }
+            Label { Layout.fillWidth: true; visible: !optimizationHeader.visible && tab.errorMessage.length > 0 && tab.section !== "integrations"; text: App.I18n.message(tab.errorMessage); color: App.Theme.danger; wrapMode: Text.WordWrap }
             Item { Layout.preferredHeight: 4 }
         }
     }
@@ -2692,6 +2879,11 @@ Item {
     }
 
     onGameIdChanged: {
+        previewTimer.stop()
+        dirty = false
+        scopeDraftChanged = false
+        showLaunchPreview = false
+        showScopeDiagnostics = false
         settingPreview = ({})
         scheduleProfileLoad()
     }
@@ -2718,20 +2910,28 @@ Item {
         target: tab.controller || null
         ignoreUnknownSignals: true
         function onMangoHudProfileChanged(changedAppId) {
-            if (String(changedAppId) === tab.appId && tab.shows("performance"))
-                previewTimer.restart()
+            if (String(changedAppId) === tab.appId && tab.shows("performance")) {
+                if (tab.dirty) previewTimer.restart()
+                else tab.loadProfile()
+            }
         }
         function onProtonTweaksChanged(appId) {
-            if (String(appId) === tab.appId)
-                tab.loadProfile()
+            if (String(appId) !== tab.appId) return
+            if (tab.dirty) previewTimer.restart()
+            else tab.loadProfile()
         }
         function onGamescopeTestChanged(result) {
             tab.gamescopeTestRunning = Boolean(result && result.running)
             tab.gamescopeTestMessage = result && !result.success ? tab.gamescopeTestError(result) : ""
         }
         function onOptimizationAnalysisChanged(changedGameId) {
-            if (String(changedGameId) === tab.gameId)
-                tab.loadProfile()
+            if (String(changedGameId) !== tab.gameId) return
+            if (tab.dirty && tab.controller.getOptimizationProfile) {
+                const result = tab.controller.getOptimizationProfile(tab.gameId)
+                if (result && result.success)
+                    tab.gameAnalysis = result.gameAnalysis || ({ "status": "not_analyzed" })
+                previewTimer.restart()
+            } else tab.loadProfile()
         }
     }
 }

@@ -1,14 +1,12 @@
 # GameOpti roadmap
 
-Updated: 14 November 2026.
+Updated 29 November 2026.
 
 ## Current release
 
-[GameOpti 2.3.0 Beta](docs/release-notes-2.3.0-beta.md) includes the AppImage
-Wayland fix, simpler OptiScaler management, improved Steam connection and game
-artwork. It remains a pre-release. The earlier
-[2.2.0 Beta](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.2.0-beta)
-remains available. Built-in narration belongs to a separate application.
+[GameOpti 2.4.0](docs/release-notes-2.4.0.md) ships one desktop app with HelixSR,
+a unified compositor choice, GPU-memory setup and searchable Help. The Flatpak,
+AppImage and native Arch package are distributed through GitHub Releases.
 
 The Beta 2.0 feature set is already available: launcher profiles, Gamescope,
 GameMode, MangoHud, OptiScaler and FSR variants, DLSS Enabler, post-processing,
@@ -20,11 +18,7 @@ See the [README](README.md#features) for features and requirements, and the
 
 ## Current work
 
-- Collect feedback from beta testing on more GPUs, distributions and games.
-- Prepare the native Arch/AUR recipe after approval of the GitHub release source.
-- Retire Couch Edition: the next release ships one desktop app for mouse and
-  keyboard. Existing Couch users install it over Couch Edition in the same scope
-  and keep their data.
+- Collect compatibility reports from more GPUs, distributions and games.
 - Fix reported bugs and improve the desktop layout.
 - Check graphics tools together across Steam, Heroic, Lutris and their Flatpak runtimes.
 - Make installation, configuration, errors and restore actions easier to follow.
@@ -39,5 +33,5 @@ AI Graphics Remaster and broader game/engine recognition remain research
 ideas without a release date. Existing resource-management tools have their
 own kernel and driver requirements; they do not promise a performance gain.
 
-[Report a problem](https://github.com/DevVoidPL/Game-Optimization-Linux/issues) ·
+[Report a problem](https://github.com/DevLukaszNowak/Game-Optimization-Linux/issues) ·
 [YouTube](https://www.youtube.com/@Void_Developer_PL)

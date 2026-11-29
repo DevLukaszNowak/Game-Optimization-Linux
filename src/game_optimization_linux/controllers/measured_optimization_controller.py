@@ -17,7 +17,7 @@ import time
 from typing import Any, Mapping
 
 from ..models import GameOptimizationProfile, Launcher, OptimizationAnalysis
-from ..services import measured_optimization as mo
+from ..services import aqueous, measured_optimization as mo
 from ..services.measured_optimization import fingerprint as fpmod
 from ..services.measured_optimization import manual as manual_mod
 from ..services.measured_optimization.metrics import SessionMetrics
@@ -171,11 +171,16 @@ class MeasuredOptimizationController:
         self._cache["runner:" + game.id] = (time.monotonic(), "", value)
         return value
 
-    def _active_tools(self, key: str, profile: GameOptimizationProfile) -> dict[str, Any]:
+    def _active_tools(self, game: Any, key: str, profile: GameOptimizationProfile) -> dict[str, Any]:
         root = self._games_root
+        _gamemode, gamescope = self._app._runtime_tool_detector.detect()
+        profile, scope, _ = aqueous.select_scope(
+            profile, root=root, allow_aqueous=aqueous.supports_game(game), gamescope_available=gamescope.available,
+        )
         result: dict[str, Any] = {
             "gamemode": bool(profile.gamemode_enabled),
             "gamescope": (profile.gamescope_mode if profile.gamescope_enabled and profile.gamescope_mode != "disabled" else "off"),
+            "compositor": scope["effective"],
             "fpsLimit": (profile.target_fps if profile.target_fps_mode != "unlimited" else 0),
         }
         try:
@@ -298,7 +303,7 @@ class MeasuredOptimizationController:
             api=fpmod.graphics_api(imports, fp.graphics_api.to_dict() if fp else None),
             runtime=runtime,
             hardware=fpmod.hardware(self._app._system_info or {}),
-            display=display, active=self._active_tools(key, profile),
+            display=display, active=self._active_tools(game, key, profile),
             config=config,
             build=str(game.steam_build_id or ""), category=category)
 
@@ -359,6 +364,11 @@ class MeasuredOptimizationController:
                           fp: fpmod.RunFingerprint) -> mo.CandidateContext:
         profile = self._app._optimization_profile_repository.load(key)
         gamemode, gamescope = self._app._runtime_tool_detector.detect()
+        profile, scope, _ = aqueous.select_scope(
+            profile, root=self._games_root, allow_aqueous=False, gamescope_available=gamescope.available,
+        )
+        if scope["explicit"]:
+            profile = replace(profile, manual_overrides={**profile.manual_overrides, "gamescope": True})
         goal = dict(workflow.get("goal") or {})
         baseline = (workflow.get("baseline") or {}).get("metrics")
         try:

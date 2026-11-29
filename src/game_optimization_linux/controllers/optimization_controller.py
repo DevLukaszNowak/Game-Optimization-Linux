@@ -36,6 +36,7 @@ from ..services import (
     OptiScalerError,
     ProtonTweaksError,
     SessionPerformanceData,
+    aqueous,
     uses_flatpak_steam,
 )
 from ..models.proton_tweaks import PROTON_TWEAK_REGISTRY
@@ -214,7 +215,9 @@ class OptimizationController:
                     inherited[key] = value
             except ValueError:
                 pass
-        opt = self._app._optimization_profile_repository.load(profile.app_id)
+        repository = self._app._optimization_profile_repository
+        opt = repository.load(profile.app_id)
+        _, scope, _ = aqueous.select_scope(opt, root=repository.root, allow_aqueous=False)
         fg = load_fg_profile(profile.app_id, self._app._proton_tweaks_repository.root)
         result = self._app._proton_tweaks_repository.to_qml(profile, gpu_vendor=str(self._app._system_info.get("gpuVendor", "")))
         directory = log_directory(game, profile.app_id, home)
@@ -224,7 +227,7 @@ class OptimizationController:
         result.update({"capabilities": caps, "activation": self._launch_activation(game),
                        "logDirectory": str(directory), "inheritedEnvironment": {k: v for k, v in inherited.items() if k in {d.environment_key for d in PROTON_TWEAK_REGISTRY} | {"PROTON_LOG_DIR", "DISABLE_LOW_LATENCY_LAYER"}},
                        "environment": merge_tweak_environment(inherited, environment),
-                       "conflicts": conflicts(profile.states, inherited, gamescope=opt.gamescope_enabled and opt.gamescope_mode != "disabled", frame_generation=bool(fg.get("backend", "off") != "off")),
+                       "conflicts": conflicts(profile.states, inherited, gamescope=scope["effective"] == "gamescope", frame_generation=bool(fg.get("backend", "off") != "off")),
                        "runtimeState": "unverified",
                        "steamCommand": self._app._runner_integration.steam_command(profile.app_id) if game.launcher is Launcher.STEAM else ""})
         return result
@@ -291,7 +294,6 @@ class OptimizationController:
         return QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def getScopeProfile(self, game_id: str) -> dict[str, Any]:
-        from ..services import aqueous
         game = self._app._resolve_game(game_id, show_error=False)
         key = self._profile_key(game)
         if not key:
@@ -299,30 +301,43 @@ class OptimizationController:
         try:
             value = aqueous.load_profile(key, root=self._app._optimization_profile_repository.root)
             available = aqueous.is_available()
-            full_integration = (available and aqueous.runner_supported() and
-                                bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")) and
-                                game.launcher.value == "Steam" and game.launcher_variant != "flatpak")
-            return {**value, "success": True, "available": available, "installUrl": aqueous.INSTALL_URL,
-                    "fullIntegrationAvailable": full_integration,
-                    "status": "Available" if available else "Not installed",
-                    "runnerSupported": aqueous.runner_supported(),
-                    "vrrSupported": False, "hdrSupported": False,
-                    "lastMeasurement": aqueous.last_history(key, root=self._app._optimization_profile_repository.root)}
+            return self._scope_details(game, key, value, available)
         except (OSError, ValueError) as error:
             return {"success": False, "error": str(error)}
 
     def saveScopeProfile(self, game_id: str, values: Mapping[str, Any]) -> dict[str, Any]:
-        from ..services import aqueous
         current = self.getScopeProfile(game_id)
         if not current.get("success"):
             return current
         game = self._app._resolve_game(game_id, show_error=False)
         try:
-            aqueous.save_profile(self._profile_key(game), values, root=self._app._optimization_profile_repository.root)
+            with aqueous.profile_update(self._profile_key(game), values,
+                                         root=self._app._optimization_profile_repository.root):
+                self._app._sync_mangohud_fps_owner(game)
             self._app._emit_toast("Scope profile saved", "success")
             return self.getScopeProfile(game_id)
         except (OSError, ValueError) as error:
             return {"success": False, "error": str(error)}
+
+    def _scope_details(self, game: Game | None, key: str, value: Mapping[str, Any],
+                       available: bool) -> dict[str, Any]:
+        runner_supported = aqueous.runner_supported()
+        full_integration = (available and runner_supported and aqueous.supports_game(game)
+                            and bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")))
+        return {**value, "success": True, "available": available, "installUrl": aqueous.INSTALL_URL,
+                "fullIntegrationAvailable": full_integration, "runnerSupported": runner_supported,
+                "status": "Available" if available else "Not installed",
+                "vrrSupported": False, "hdrSupported": False,
+                "lastMeasurement": aqueous.last_history(key, root=self._app._optimization_profile_repository.root)}
+
+    def _draft_scope(self, profile: GameOptimizationProfile, values: Mapping[str, Any]) -> dict[str, Any] | None:
+        if "compositor" not in values and "aqueousOptions" not in values:
+            return None
+        root = self._app._optimization_profile_repository.root
+        selection = aqueous.load_profile(profile.app_id, root=root)
+        _, state, _ = aqueous.select_scope(profile, root=root, selection=selection, allow_aqueous=False)
+        return aqueous.update_selection(selection, values.get("compositor", state["selected"]),
+                                        values.get("aqueousOptions"))
 
     def getOptimizationProfile(self, game_id: str) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
@@ -332,7 +347,7 @@ class OptimizationController:
         try:
             previous_profile = self._app._optimization_profile_repository.load(app_id)
             profile = previous_profile
-            result = self._app._optimization_profile_to_qml(profile)
+            result = self._optimization_profile_to_qml(profile, game=game)
             result["gameAnalysis"] = self.getGameOptimizationAnalysis(game_id)
             result["launchActivation"] = self._launch_activation(game)
             result["launcherPreview"] = self._launcher_preview(game)
@@ -385,7 +400,7 @@ class OptimizationController:
             return {}
 
     def launcher_plan(self, game: Game, *, write: bool = False, custom_launch: Any = None,
-                      profile_draft: Any = None) -> LauncherPlan:
+                      profile_draft: Any = None, scope_draft: Any = None) -> LauncherPlan:
         """Wrapper prefix and environment of the saved profiles for a Heroic/Lutris game.
 
         Every feature (GameMode, Gamescope, MangoHud, OptiScaler, Proton
@@ -401,6 +416,10 @@ class OptimizationController:
         launcher = game.launcher.value
         # An unsaved optimization draft is only previewed; Apply always uses the saved profile.
         profile = profile_draft if profile_draft is not None and not write else app._optimization_profile_repository.load(key)
+        profile, _, scope_warning = aqueous.select_scope(
+            profile, root=app._optimization_profile_repository.root,
+            selection=scope_draft if not write else None, allow_aqueous=False,
+        )
         gamemode, gamescope = app._runtime_tool_detector.detect()
         if game.launcher_variant == "flatpak":
             # The wrapper runs inside the launcher's Flatpak: resolve it on
@@ -410,7 +429,7 @@ class OptimizationController:
             if gamescope.executable:
                 gamescope = replace(gamescope, executable="gamescope")
         mangohud_profile = app._mangohud_repository.load(key)
-        warnings: list[str] = []
+        warnings: list[str] = [scope_warning] if scope_warning else []
         blockers: list[str] = []
         features: dict[str, dict[str, Any]] = {}
 
@@ -720,7 +739,7 @@ class OptimizationController:
         service = getattr(self._app, "_post_processing_service", None)
         return optional_launch_environment(key, service.root) if service is not None else {}
 
-    def _launcher_preview(self, game: Game, profile_draft: Any = None) -> dict[str, Any]:
+    def _launcher_preview(self, game: Game, profile_draft: Any = None, scope_draft: Any = None) -> dict[str, Any]:
         """Heroic/Lutris preview in the launcher's own terms; never Steam Launch Options.
 
         Read only: builds the plan, reads the launcher file and the GameOpti
@@ -794,15 +813,15 @@ class OptimizationController:
                            "applied" if record.get("planDigest") == saved_plan.digest() else "outdated")
         if profile_draft is not None:
             try:
-                draft_plan = self.launcher_plan(game, profile_draft=profile_draft)
+                draft_plan = self.launcher_plan(game, profile_draft=profile_draft, scope_draft=scope_draft)
                 draft = describe(draft_plan, config)
                 result["draft"] = draft if draft["revision"] != result["apply"]["revision"] else None
             except (LauncherSyncError, OSError, ValueError) as error:
                 result["draft"] = {"error": str(error)}
         return result
 
-    def _plan_source(self, app_id: str, plan: Any) -> dict[str, Any]:
-        """What the preview was built from: saved profiles only, never an editor draft."""
+    def _plan_source(self, app_id: str, plan: Any, draft: bool, game: Game | None) -> dict[str, Any]:
+        """Describe the profile sources used by the launch preview."""
         from ..services.frame_generation import profile_path as fg_profile_path
         root = self._app._optiscaler_service.profile_repository.root
         path = fg_profile_path(app_id, root) if app_id else None
@@ -827,12 +846,20 @@ class OptimizationController:
         except OSError:
             pass
         digest = hashlib.sha256(json.dumps(plan.to_dict(), sort_keys=True, default=str).encode()).hexdigest()
-        return {"source": "saved_profiles", "savedFrameGenerationBackend": saved,
+        if game is not None and game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}:
+            runner_source = f"{game.launcher.value} launch integration"
+        elif game is not None and game.launcher is Launcher.MANUAL:
+            runner_source = "GameOpti local game launcher"
+        elif os.environ.get("FLATPAK_ID"):
+            runner_source = "Installed Flatpak at launch time (flatpak run --command=game-optimization-run)"
+        else:
+            runner_source = "GameOpti Steam runner"
+        return {"source": "optimization_draft" if draft else "saved_profiles", "savedFrameGenerationBackend": saved,
                 "frameGenerationConfiguredAt": configured, "frameGenerationProfileModifiedAt": modified,
                 "postProcessingBackend": str(post.get("backend", "off")) if post.get("phase") == "installed" else "off",
                 "planRevision": digest[:12], "generatedAt": datetime.now(UTC).isoformat(),
                 "applicationCommit": commit[:12],
-                "runnerSource": "installed Flatpak at launch time (flatpak run --command=game-optimization-run)"}
+                "runnerSource": runner_source}
     _SANDBOX_LAYER_EXTENSIONS = {"gamescope": "gamescope", "mangohud": "MangoHud"}
 
     _SANDBOX_TOOLS = ("gamemoderun", "gamescope", "mangohud")
@@ -926,10 +953,12 @@ class OptimizationController:
         app_id = self._LAUNCHER_FLATPAK_IDS.get(game.launcher.value, "")
         if game.launcher_variant != "flatpak" or not app_id or not game.profile_key:
             return "", [], False
-        profile = self._app._optimization_profile_repository.load(game.profile_key)
+        repository = self._app._optimization_profile_repository
+        profile = repository.load(game.profile_key)
+        _, scope, _ = aqueous.select_scope(profile, root=repository.root, allow_aqueous=False)
         wanted = {
             "mangohud": bool(self._app._mangohud_repository.load(game.profile_key).enabled),
-            "gamescope": bool(profile.gamescope_enabled and profile.gamescope_mode != "disabled"),
+            "gamescope": scope["effective"] == "gamescope",
         }
         environments = self._launcher_tool_environments(game)
         pending = any(item.get("pending") for item in environments.values())
@@ -1224,9 +1253,10 @@ class OptimizationController:
             return {"success": False, "error": "Optimization profiles require a supported game"}
         try:
             profile = self._app._optimization_profile_from_payload(app_id, values)
-            result = self._app._optimization_profile_to_qml(profile)
+            scope = self._draft_scope(profile, values)
+            result = self._optimization_profile_to_qml(profile, game=game, scope_draft=scope, draft=True)
             result["launchActivation"] = self._launch_activation(game)
-            result["launcherPreview"] = self._launcher_preview(game, profile)
+            result["launcherPreview"] = self._launcher_preview(game, profile, scope)
             return result
         except Exception as error:
             return {"success": False, "error": str(error)}
@@ -1239,10 +1269,11 @@ class OptimizationController:
         if not app_id:
             return {"success": False, "error": "Optimization profiles require a supported game"}
         try:
-            previous_profile = self._app._optimization_profile_repository.load(
-                app_id
-            )
+            repository = self._app._optimization_profile_repository
+            had_profile = repository.path(app_id).is_file()
+            previous_profile = repository.load(app_id)
             profile = self._app._optimization_profile_from_payload(app_id, values)
+            scope = self._draft_scope(profile, values)
             display = self._app._optimization_display_for(profile.target_display_id)
             recommendation = self._app._optimization_advisor.recommend(
                 profile,
@@ -1260,22 +1291,23 @@ class OptimizationController:
                 last_recommendation=recommendation.to_dict(),
                 updated_at=datetime.now(UTC),
             )
-            gamemode, gamescope = self._app._runtime_tool_detector.detect()
+            gamemode, _gamescope = self._app._runtime_tool_detector.detect()
             if profile.gamemode_enabled and not gamemode.available:
                 raise ValueError(gamemode.message)
-            if profile.gamescope_enabled and not gamescope.available:
-                raise ValueError(gamescope.message)
-            result = self._app._optimization_profile_to_qml(profile)
-            path = self._app._optimization_profile_repository.save(profile)
-            try:
-                # Rewrites MangoHud's generated config for the new limiter owner;
-                # the stored MangoHud preference itself is never erased.
-                self._app._sync_mangohud_fps_owner(game)
-            except Exception:
-                self._app._optimization_profile_repository.save(previous_profile)
-                raise
+            result = self._optimization_profile_to_qml(profile, game=game, scope_draft=scope)
+            with aqueous.profile_update(app_id, scope, root=repository.root):
+                path = repository.save(profile)
+                try:
+                    self._app._sync_mangohud_fps_owner(game)
+                except Exception:
+                    if had_profile:
+                        repository.save(previous_profile)
+                    else:
+                        path.unlink(missing_ok=True)
+                    raise
             result.update({"success": True, "profilePath": str(path),
-                           "launchActivation": self._launch_activation(game)})
+                           "launchActivation": self._launch_activation(game),
+                           "launcherPreview": self._launcher_preview(game)})
             self._app._emit_toast("Optimization profile saved", "success")
             return result
         except Exception as error:
@@ -1320,25 +1352,30 @@ class OptimizationController:
         if game is None or not app_id:
             return {"success": False, "error": "Optimization profiles require a supported game"}
         try:
-            previous = self._app._optimization_profile_repository.load(app_id)
+            repository = self._app._optimization_profile_repository
+            previous = repository.load(app_id)
             defaults = type(previous).default(app_id)
+            settings = {name: getattr(defaults, name) for name in GAMESCOPE_PROFILE_FIELDS}
+            if aqueous.load_profile(app_id, root=repository.root)["scope"] == "gamescope":
+                settings.update(gamescope_enabled=True, gamescope_mode="native")
             profile = replace(
                 previous,
-                **{name: getattr(defaults, name) for name in GAMESCOPE_PROFILE_FIELDS},
+                **settings,
                 updated_at=datetime.now(UTC),
             )
-            path = self._app._optimization_profile_repository.save(profile)
+            path = repository.save(profile)
             try:
                 self._app._sync_mangohud_fps_owner(game)
             except Exception:
-                self._app._optimization_profile_repository.save(previous)
+                repository.save(previous)
                 raise
         except Exception as error:
             self._app._emit_toast(f"Could not restore Gamescope settings: {error}", "error")
             return {"success": False, "error": str(error)}
-        result = self._app._optimization_profile_to_qml(profile)
+        result = self._optimization_profile_to_qml(profile, game=game)
         result.update({"success": True, "profilePath": str(path),
-                       "launchActivation": self._launch_activation(game)})
+                       "launchActivation": self._launch_activation(game),
+                       "launcherPreview": self._launcher_preview(game)})
         self._app._emit_toast("Gamescope settings restored", "success")
         return result
 
@@ -3338,7 +3375,8 @@ class OptimizationController:
         )
 
     def _optimization_profile_to_qml(
-        self, profile: GameOptimizationProfile, custom_launch: Any = None
+        self, profile: GameOptimizationProfile, custom_launch: Any = None, *,
+        game: Game | None = None, scope_draft: Any = None, draft: bool = False,
     ) -> dict[str, Any]:
         displays = self._app._optimization_displays()
         display = self._app._optimization_display_for(profile.target_display_id)
@@ -3350,6 +3388,15 @@ class OptimizationController:
             system_info=self._app._system_info,
         )
         gamemode, gamescope = self._app._runtime_tool_detector.detect()
+        if game is None:
+            game = next((item for item in self._app._domain_games.values()
+                         if self._profile_key(item) == profile.app_id), None)
+        root = self._app._optimization_profile_repository.root
+        runtime_profile, scope, scope_warning = aqueous.select_scope(
+            profile, root=root, selection=scope_draft, allow_aqueous=aqueous.supports_game(game),
+            gamescope_available=gamescope.available, probe_aqueous=True,
+        )
+        scope_details = self._scope_details(game, profile.app_id, {**scope, "scope": scope["selected"]}, scope["available"])
         preset_plan = self._app._optimization_advisor.resolve_preset(
             profile,
             display,
@@ -3369,20 +3416,12 @@ class OptimizationController:
                     self._app._mangohud_repository.config_path(profile.app_id)
                 )
             if mangohud_profile.enabled:
-                profile_game = next(
-                    (
-                        item
-                        for item in self._app._domain_games.values()
-                        if str(item.steam_app_id or item.id) == profile.app_id
-                    ),
-                    None,
-                )
-                if profile_game is not None:
+                if game is not None:
                     mangohud_activation_owner = (
                         "steam_environment"
-                        if profile_game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}
+                        if game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}
                         else self._app._mangohud_launch_integration.status(
-                            profile_game, mangohud_profile
+                            game, mangohud_profile
                         ).strategy
                     )
                 else:
@@ -3408,11 +3447,12 @@ class OptimizationController:
             proton_environment = {}
             proton_tweaks_error = str(error)
         fg_resolved = frame_generation_resolve(profile.app_id,
-            self._app._optiscaler_service.profile_repository.root, inherited=os.environ,
-            gamescope=profile.gamescope_enabled and profile.gamescope_mode != "disabled")
+            self._app._optiscaler_service.profile_repository.root, inherited={**os.environ, **proton_environment},
+            gamescope=scope["effective"] == "gamescope")
         plan = self._app._optimization_launch_planner.build(
-            profile, ["%command%"], gamemode=gamemode, gamescope=gamescope,
-            mangohud_fps_limit=mangohud_fps_limit,
+            runtime_profile, ["%command%"], gamemode=gamemode, gamescope=gamescope,
+            mangohud_fps_limit=(None if scope["effective"] == "gamescope" and
+                                profile.target_fps_mode != "unlimited" else mangohud_fps_limit),
             optiscaler_override=optiscaler_override,
             post_processing_environment=self._post_environment(profile.app_id),
             frame_generation_environment=fg_resolved.environment,
@@ -3426,8 +3466,11 @@ class OptimizationController:
             allow_placeholder=True,
             mangohud_config_path=mangohud_config_path,
             # Same plan as game-optimization-run builds for the Steam launch.
-            gamemode_preload_client=True,
+            gamemode_preload_client=game is None or game.launcher is Launcher.STEAM,
         )
+        plan = aqueous.wrap_plan(plan, scope, profile.app_id, root=root, prepare_host=False)
+        if scope_warning:
+            plan = replace(plan, warnings=(*plan.warnings, scope_warning))
         runner = self._app._runner_integration.status()
         data = profile.to_dict()
         data.update({
@@ -3486,8 +3529,14 @@ class OptimizationController:
                 "manualOverride": bool(profile.manual_overrides.get("category")),
             },
             "gamemode": gamemode.to_dict(), "gamescope": gamescope.to_dict(),
-            "launchPlan": plan.to_dict(),
-            "planSource": self._plan_source(profile.app_id, plan),
+            "compositor": scope["selected"],
+            "effectiveCompositor": scope["effective"],
+            "compositorWarning": scope_warning,
+            "compositorExplicit": scope["explicit"],
+            "scopeProfile": scope_details,
+            "launchPlan": {**plan.to_dict(), "compositor": scope["selected"],
+                           "effectiveCompositor": scope["effective"]},
+            "planSource": self._plan_source(profile.app_id, plan, draft or custom_launch is not None, game),
             "launchPlanText": shlex.join(plan.diagnostic_command),
             "fpsLimitOwner": plan.fps_limit_owner,
             "steamLaunchCommand": (

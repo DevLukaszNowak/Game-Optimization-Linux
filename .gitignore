@@ -33,7 +33,10 @@ flatpak/test_*.py
 flatpak/desktop_entry.py
 flatpak/desktop_release.py
 flatpak/export-desktop.py
-packaging/arch/
+packaging/arch/*
+!packaging/arch/.SRCINFO
+!packaging/arch/PKGBUILD
+!packaging/arch/README.md
 scripts/package-smoke.py
 docs/development-*.md
 docs/*verification*.md
@@ -43,3 +46,6 @@ docs/beta-release-process-*.md
 docs/manual-test-fixes-*.md
 docs/final-polish-*.md
 docs/steam-appimage-detection-*.md
+
+PROJECT_STATE.md
+graphify-out/

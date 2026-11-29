@@ -69,6 +69,8 @@ Item {
         running: Boolean(page.capabilities.pending) && page.capabilityPolls < 40
         onTriggered: { page.capabilityPolls += 1; page.refreshCapabilities() }
     }
+    function showOptimization(): void { tabBar.currentIndex = 2 }
+
     signal toastRequested(string message, string tone)
 
     function value(keys, fallback) {
@@ -334,65 +336,13 @@ Item {
             }
         }
 
-        TabBar {
+        AppTabBar {
             id: tabBar
             objectName: "detailsTabBar"
             Layout.fillWidth: true
-            Layout.preferredHeight: 48
-            implicitWidth: 0
-            spacing: 3
-            clip: true
-
-            background: Rectangle {
-                radius: App.Theme.radiusMedium
-                color: App.Theme.surface
-                border.width: 1
-                border.color: App.Theme.border
-            }
-
-            Repeater {
-                // A language change updates labels without recreating buttons
-                // (and briefly selecting/loading each unrelated page).
-                model: page.tabCapabilityKeys.length
-
-                delegate: TabButton {
-                    id: tabButton
-                    required property int index
-                    width: Math.max(92, (tabBar.width - tabBar.spacing * (page.tabTitles.length - 1)) / page.tabTitles.length)
-                    height: tabBar.height
-                    implicitWidth: 96
-                    implicitHeight: height
-                    text: page.tabTitles[index]
-                    enabled: page.tabAvailable(tabButton.index)
-                    ToolTip.visible: !enabled && tabDisabledHover.hovered
-                    ToolTip.text: page.tabReason(tabButton.index)
-                    Accessible.description: tabButton.enabled ? "" : page.tabReason(tabButton.index)
-                    focusPolicy: Qt.StrongFocus
-
-                    contentItem: Label {
-                        text: tabButton.text
-                        color: tabButton.checked ? App.Theme.text : App.Theme.textSecondary
-                        font.pixelSize: App.Theme.fontBody
-                        font.weight: tabButton.checked ? Font.DemiBold : Font.Normal
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                        ToolTip.visible: tabHover.hovered && truncated
-                        ToolTip.text: text
-                        HoverHandler { id: tabHover }
-                    }
-
-                    HoverHandler { id: tabDisabledHover }
-
-                    background: Rectangle {
-                        radius: App.Theme.radiusSmall
-                        color: tabButton.checked ? App.Theme.accentSoft
-                                                  : tabButton.hovered ? App.Theme.surfaceHover : "transparent"
-                        border.width: tabButton.visualFocus ? 2 : 0
-                        border.color: App.Theme.accent
-                    }
-                }
-            }
+            titles: page.tabTitles
+            tabEnabled: page.tabCapabilityKeys.map((key, index) => page.tabAvailable(index))
+            disabledReasons: page.tabCapabilityKeys.map((key, index) => page.tabReason(index))
         }
 
         Loader {
@@ -483,6 +433,7 @@ Item {
             onToastRequested: function(message, tone) { page.toastRequested(message, tone) }
             onOptiScalerRequested: tabBar.currentIndex = 3
             onIntegrationRequested: tabBar.currentIndex = 0
+            onDiagnosticsRequested: if (page.tabAvailable(5)) tabBar.currentIndex = 5
         }
     }
 
@@ -511,7 +462,7 @@ Item {
         MangoHudTab {
             controller: page.controller
             gameData: page.gameData
-            onOptimizationRequested: tabBar.currentIndex = 2
+            onOptimizationRequested: page.showOptimization()
             onToastRequested: function(message, tone) { page.toastRequested(message, tone) }
         }
     }
