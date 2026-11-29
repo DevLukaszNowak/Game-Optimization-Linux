@@ -211,8 +211,14 @@ def assemble(args: argparse.Namespace) -> None:
     shutil.copy2(ROOT / "packaging/appimage/README.md", notices / "PACKAGING.md")
     shutil.copytree(sevenzip_work / "DOC", notices / "7zip")
     # Preserve the distro copyright/license notices of copied baseline libs.
-    baseline_share = args.library_root.parent / "share"
-    for source in (baseline_share / "doc").glob("*/copyright"):
+    library_dir = args.library_root
+    if library_dir.name != "lib":
+        library_dir = library_dir.parent
+    baseline_docs = library_dir.with_name("share") / "doc"
+    copyrights = sorted(baseline_docs.glob("*/copyright"))
+    if not copyrights:
+        raise RuntimeError(f"Baseline library notices are missing from {baseline_docs}")
+    for source in copyrights:
         target = notices / "baseline" / source.parent.name / "copyright"
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
