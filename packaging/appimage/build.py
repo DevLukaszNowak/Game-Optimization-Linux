@@ -93,7 +93,10 @@ def assemble(args: argparse.Namespace) -> None:
     args.cache.mkdir(parents=True, exist_ok=True)
     appdir.mkdir(parents=True)
     with tarfile.open(download(PYTHON_URL, PYTHON_SHA256, args.cache)) as archive:
-        archive.extractall(args.work / "python-extracted", filter="data")
+        members = (member for member in archive
+                   if member.name != "python/share/terminfo"
+                   and not member.name.startswith("python/share/terminfo/"))
+        archive.extractall(args.work / "python-extracted", members=members, filter="data")
     shutil.move(str(args.work / "python-extracted/python"), appdir / "usr")
     python = appdir / "usr/bin/python3"
     wheels = args.cache / "wheels"
