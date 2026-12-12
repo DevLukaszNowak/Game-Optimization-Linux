@@ -140,3 +140,11 @@ pre code { font-size: .85rem; }
   .results-table { font-size: .83rem; }
   .results-table th, .results-table td { padding-inline: .35rem; }
 }
+
+.feature-list { column-gap: 1.6rem; row-gap: .85rem; }
+.version-label { display: block; color: var(--mint); font-weight: 500; font-size: .79rem; }
+@media (max-width: 38rem) {
+  .nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .05rem 1rem; }
+  .feature-list { row-gap: .22rem; }
+  .version-label { display: inline-block; margin-left: .35rem; }
+}

@@ -16,6 +16,7 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
       <a href="comparisons.html">Comparisons</a>
       <a href="technologies.html" aria-current="page">Technologies</a>
       <a href="documentation.html">Documentation</a>
@@ -34,6 +35,7 @@
         <ul>
           <li><a href="#steam-runner">Steam runner</a></li>
           <li><a href="#storage">Storage</a></li>
+          <li><a href="#smart-gpu">Smart GPU Scope and VRAM</a></li>
           <li><a href="#mangohud">MangoHud</a></li>
           <li><a href="#graphics">Graphics and frame generation</a></li>
           <li><a href="#compositors">Compositors</a></li>
@@ -48,10 +50,17 @@
         <section id="storage">
           <h2>Storage</h2>
           <dl class="details-list">
-            <dt>Native Btrfs</dt><dd>Btrfs compresses regular file extents with Zstandard. Optional <code>compsize</code> helps measure their physical size.</dd>
+            <dt>Native Btrfs</dt><dd>Btrfs compresses file extents with Zstandard. GameOpti can estimate compressibility, check shared extents, apply a level and verify the result. Optional <code>compsize</code> measures physical usage. <a href="btrfs-compression.html">Native Btrfs guide</a></dd>
             <dt>SquashFS</dt><dd><code>mksquashfs</code> builds a read-only archive. <code>squashfuse</code> and <code>fuse-overlayfs</code> expose a writable view of the Steam library. The candidate Flatpak includes <code>mksquashfs</code> 4.7.5. The mount helpers run on the host.</dd>
           </dl>
+          <p>GameOpti can also analyze installed files for optional cleanup, such as language files and leftover logs. That workflow classifies files separately from filesystem compression. Review the plan before moving anything to quarantine.</p>
           <p><a href="documentation.html#compression">Choose a method and plan recovery</a></p>
+        </section>
+        <section id="smart-gpu">
+          <h2>Smart GPU Scope and VRAM</h2>
+          <p>Smart GPU Scope watches Linux resource pressure and can adjust CPU weights for the game and opted-in background apps. Monitor mode records signals without applying weight changes.</p>
+          <p>GPU Memory Protection uses the Linux device-memory controller on supported systems. It gives the game’s allocations best-effort protection under memory pressure. The advanced panel reports whether the running game actually received protection.</p>
+          <p><a href="smart-gpu-scope.html">CPU modes, GPU memory setup and testing</a></p>
         </section>
         <section id="mangohud">
           <h2>MangoHud</h2>
@@ -69,14 +78,18 @@
         <section id="compositors">
           <h2>Compositors</h2>
           <p>Gamescope and Aqueous are optional. A game profile can select a compositor, resolution and refresh rate. The runner needs compatible host tools, drivers and an active graphics session. Aqueous uses native Steam through the GameOpti runner.</p>
-          <p><a href="https://github.com/ValveSoftware/gamescope">Gamescope</a> · <a href="https://github.com/Seafoam-Labs/Aqueous">Aqueous</a></p>
+          <dl class="details-list">
+            <dt>Aqueous</dt><dd>Offers a nested window, scaling and XWayland settings. The nested session runs under your desktop compositor. GameOpti lets you choose how the game’s GPU selection relates to the renderer. <a href="aqueous.html">Aqueous guide</a></dd>
+            <dt>Gamescope</dt><dd>Offers its own render and output resolutions, filters and display options. Available controls depend on the Gamescope build and graphics session.</dd>
+          </dl>
+          <p><a href="https://github.com/ValveSoftware/gamescope">Gamescope upstream</a> · <a href="https://github.com/Seafoam-Labs/Aqueous">Aqueous upstream</a></p>
         </section>
       </div>
     </div>
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
       <div class="footer-links">
         <a href="release-2.5.0.html">Release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
