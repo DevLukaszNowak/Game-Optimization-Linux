@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Manage CPU competition from background apps and check whether Linux is protecting the game’s GPU memory.">
+  <title>Smart GPU Scope | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="index.html#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+    <div class="wrap page-top">
+      <h1>Smart GPU Scope</h1>
+      <p class="lede">Manage CPU competition from background apps and check whether Linux is protecting the game’s GPU memory.</p>
+    </div>
+    <div class="wrap guide-grid">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#how-it-works">How it works</a></li>
+          <li><a href="#modes">Choose a mode</a></li>
+          <li><a href="#gpu-memory">GPU Memory Protection</a></li>
+          <li><a href="#test">Measure one change at a time</a></li>
+        </ul>
+        <a href="technologies.html">All technologies</a>
+      </nav>
+      <div class="prose">
+        <section id="how-it-works">
+          <h2>How it works</h2>
+<p>When a game and background apps compete for CPU time, the game can miss its usual frame cadence. Smart GPU Scope watches resource pressure and actual CPU use in the systemd group that contains the game. If CPU contention persists while the game is busy, it can increase the group’s relative CPU weight and reduce the weight of background groups you opted into.</p>
+          <p>The weights only matter when processes compete for CPU time. The controller acts on dedicated GameOpti groups. Regular apps outside those groups keep their existing settings. When pressure subsides or the session ends, GameOpti restores weights it changed and preserves changes made by another tool in the meantime.</p>
+          <p><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files">Linux cgroup CPU controls</a></p>
+        </section>
+        <section id="modes">
+          <h2>Choose a mode</h2>
+<p>Open the game’s <strong>Optimization → GPU &amp; Memory</strong> panel. Turn on <strong>Smart GPU Scope</strong>, select a mode, then choose <strong>Apply for next launch</strong>. Start the game through the configured GameOpti runner.</p>
+          <dl class="details-list">
+            <dt>Monitor</dt><dd>Observe resource pressure and the game’s protection status without changing CPU weights.</dd>
+            <dt>Balanced</dt><dd>Give the game more CPU weight when sustained contention is detected.</dd>
+            <dt>Performance</dt><dd>React at a lower CPU-pressure threshold and give the game a stronger relative weight.</dd>
+          </dl>
+          <p>GameOpti offers Monitor on systems where it cannot safely manage CPU weights. Background weight changes apply to apps started in a dedicated opt-in scope. An already-running desktop app stays in its existing group.</p>
+        </section>
+        <section id="gpu-memory">
+          <h2>GPU Memory Protection</h2>
+<p>The <strong>GPU Memory Protection</strong> switch is separate. On a compatible kernel and GPU driver, GameOpti starts the game in a group with <code>dmem.low</code>. This gives existing allocations best-effort protection against eviction when GPU memory is under pressure. The card’s physical VRAM and the game’s memory needs stay the same.</p>
+          <p>Host setup uses Valve’s <code>dmemcg-booster</code> and systemd user scopes. Turn on <strong>GPU memory protection on this PC (Polkit)</strong> and use <strong>Prepare host (Polkit)</strong> if offered. Then enable <strong>Protect this game’s GPU memory</strong>, choose <strong>Apply for next launch</strong> and start the game again. Open <strong>Advanced controls and measurements</strong> to see which GPU memory region the driver exposes and which requirement is missing. With the game running, check <strong>Actual game protection</strong>. A saved On setting or a running booster service alone cannot confirm protection of the game process.</p>
+          <p>When the protection setup cannot be used, the game can still launch. Other desktop components may provide their own protection. The panel reports observed evidence separately from the settings you saved.</p>
+          <p><a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/blob/v2.4.0/docs/gpu-memory.md">GPU Memory Protection setup by distribution</a> · <a href="https://docs.kernel.org/admin-guide/cgroup-v2.html#dmem">Linux device memory controller</a></p>
+        </section>
+        <section id="test">
+          <h2>Measure one change at a time</h2>
+<ol class="steps">
+            <li>Record a baseline in a repeatable scene. Keep the same background apps, graphics settings, frame cap and Proton version.</li>
+            <li>Try Balanced and record the same scene. Check the resource-controller reason and active policies in <strong>Advanced controls and measurements</strong>. Low contention may leave the weights as they were.</li>
+            <li>Compare frametime spikes and percentile results, then repeat with the order reversed. Test GPU Memory Protection in a separate Off/On pair. If another tool provides protection during both sessions, the comparison cannot isolate the effect of this switch.</li>
+          </ol>
+          <p><a href="documentation.html#measurements">Record and compare sessions</a></p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

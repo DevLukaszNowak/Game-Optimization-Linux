@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Compress a game where Steam installed it. Btrfs stores eligible file data with Zstandard and reads it transparently.">
+  <title>Native Btrfs compression | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="index.html#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+    <div class="wrap page-top">
+      <h1>Native Btrfs compression</h1>
+      <p class="lede">Compress a game where Steam installed it. Btrfs stores eligible file data with Zstandard and reads it transparently.</p>
+    </div>
+    <div class="wrap guide-grid">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#how-it-works">What gets compressed</a></li>
+          <li><a href="#workflow">Analyze, choose a profile and verify</a></li>
+          <li><a href="#measurement">Read the disk-space figures</a></li>
+          <li><a href="#recovery">Library recovery and other methods</a></li>
+        </ul>
+        <a href="technologies.html">All technologies</a>
+      </nav>
+      <div class="prose">
+        <section id="how-it-works">
+          <h2>What gets compressed</h2>
+<p>GameOpti checks the game’s actual install path. If it is on a writable Btrfs filesystem and the tools support the requested operation, GameOpti can rewrite eligible files so Btrfs tries to store their extents compressed. Steam continues reading and updating the same library paths. This method uses the regular files in your library.</p>
+          <p>Data that compresses well, such as text and some uncompressed assets, can use fewer disk blocks. Archives, encoded video and already-compressed textures often gain little. Btrfs decides which extents are worth compressing. The result can vary between files in the same game.</p>
+          <p>Changing a Btrfs compression property or mount option applies to future writes. Existing data needs a rewrite to change its on-disk encoding.</p>
+          <p><a href="https://btrfs.readthedocs.io/en/latest/Compression.html">Btrfs compression documentation</a></p>
+        </section>
+        <section id="workflow">
+          <h2>Analyze, choose a profile and verify</h2>
+<ol class="steps">
+            <li>Open the game’s <strong>Compression</strong> tab. Check that the detected filesystem is <strong>btrfs</strong>. In the 2.5.0 preview, the <strong>Auto</strong> method selector displays the chosen method. For an ordinary Btrfs library it normally chooses native compression.</li>
+            <li>Run <strong>Analyze compression</strong> to estimate the benefit and see how much data could be rewritten. Analysis reads samples and checks the library state. Review the space estimate and shared-extent warnings.</li>
+            <li>Let Steam finish library updates, then close Steam and the game. Keep them closed until verification finishes. Pick a compression level. If the estimate justifies the rewrite, choose <strong>Compress Game</strong> and review the confirmation.</li>
+            <li>For a before-and-after result, have host <code>compsize</code> and the Polkit helper ready before starting the rewrite. GameOpti attempts the measurement during compression. Use <strong>Verify compression</strong> afterwards to check the current state and review the operation in the history. Steam’s file verification is a separate check for missing or damaged game files.</li>
+          </ol>
+          <dl class="details-list">
+            <dt>Fast</dt><dd>Zstandard level 1. Favor a shorter rewrite.</dd>
+            <dt>Balanced</dt><dd>Zstandard level 3. Start here if you want a fixed profile.</dd>
+            <dt>Maximum</dt><dd>Zstandard level 9. Try it when the sampled gain warrants more CPU time.</dd>
+            <dt>Auto level</dt><dd>Use sampled data to choose a level. The method selector and the level selector are separate controls in the preview.</dd>
+          </dl>
+          <figure>
+            <a class="capture-link" href="assets/cyberpunk-btrfs.webp" aria-label="Open the full-size Btrfs screenshot">
+              <img src="assets/cyberpunk-btrfs.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="The Compression tab detecting Btrfs in a Cyberpunk 2077 test library and selecting native compression">
+            </a>
+            <figcaption>Native Btrfs selected in the 2.5.0 preview on a Btrfs test volume.</figcaption>
+          </figure>
+        </section>
+        <section id="measurement">
+          <h2>Read the disk-space figures</h2>
+<dl class="details-list">
+            <dt>Game file size</dt><dd>The size of the files as applications see them. It can stay the same after a successful compression.</dd>
+            <dt>Physical usage</dt><dd>The disk space used by extents referenced by the game. Exact before-and-after measurement needs host <code>compsize</code> and the required permission helper.</dd>
+            <dt>Space reclaimed</dt><dd>The difference between measured physical usage before and after the operation. Without comparable measurements, use the estimates as planning figures.</dd>
+            <dt>Filesystem free space</dt><dd>A separate figure for the entire filesystem, affected by snapshots, sharing and unrelated writes.</dd>
+          </dl>
+          <p>Snapshots and reflinked files can share a game’s extents. Rewriting data can break that sharing while a snapshot keeps the old blocks. Total usage can grow for as long as a snapshot or another reference retains the old extents. GameOpti checks for sharing before the rewrite and blocks compression if it cannot establish that the check is reliable.</p>
+          <p><a href="https://btrfs.readthedocs.io/en/latest/Defragmentation.html">Btrfs defragmentation and shared extents</a></p>
+        </section>
+        <section id="recovery">
+          <h2>Library recovery and other methods</h2>
+<p>Native compression changes the storage encoding of regular files. Btrfs decodes them on read. Once extents are rewritten, <strong>Restore regular files</strong> does not undo that rewrite. Keep a backup for recovery of important mods or other irreplaceable files.</p>
+          <p><strong>SquashFS with a writable layer</strong> is a separate preview method for supported Steam libraries. It creates an archive, mounts a writable view and keeps a recovery copy. Its restore operation returns that library to a regular directory. An archive’s size in the SquashFS benchmark does not predict the savings of native Btrfs on that game.</p>
+          <p><a href="documentation.html#compression">Compression and recovery guide</a> · <a href="comparisons.html#btrfs">How to compare native Btrfs results</a></p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

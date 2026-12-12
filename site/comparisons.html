@@ -16,6 +16,7 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
       <a href="comparisons.html" aria-current="page">Comparisons</a>
       <a href="technologies.html">Technologies</a>
       <a href="documentation.html">Documentation</a>
@@ -26,7 +27,7 @@
   <main id="content">
 <div class="wrap page-top">
       <h1>Comparisons</h1>
-      <p class="lede">How much smaller is a SquashFS image? We packed two sets of real game files with the same settings and measured the output.</p>
+      <p class="lede">See measured SquashFS results for two game data sets and how to measure native Btrfs savings or frametime changes on your own system.</p>
     </div>
     <div class="wrap">
       <section aria-labelledby="storage-results">
@@ -70,6 +71,12 @@
         <p>We staged each package's game-data directory under <code>stage/live/common</code>. Package sources and SHA-256 values are in the data notes.</p>
         <p><a href="evidence/storage-inputs.txt">Data packages and binary checksums</a></p>
       </section>
+      <section class="section prose" id="btrfs">
+        <h2>Measure native Btrfs compression</h2>
+        <p>To compare native Btrfs on your own library, record the game’s physical usage with <strong>Exact measurement</strong>, run compression, then measure the same game again. Keep the game build, library and snapshots unchanged between readings. Save the reported uncompressed extent size and physical usage before and after the operation.</p>
+        <p>Use the difference in physical usage for that game. The filesystem’s overall free-space change tracks a wider set of writes and retained extents. If the exact measurement is unavailable, you can still inspect the sample estimate and the game size. Keep the estimate labeled as such when sharing it.</p>
+        <p><a href="btrfs-compression.html#measurement">Read the native Btrfs measurements</a></p>
+      </section>
       <section class="section prose" id="frametime">
         <h2>Frametime comparisons</h2>
         <p>The website has no controlled frame-timing results from a physical GPU yet. Follow the guide to capture your own baseline and compare it with a second run.</p>
@@ -79,7 +86,7 @@
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
       <div class="footer-links">
         <a href="release-2.5.0.html">Release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>

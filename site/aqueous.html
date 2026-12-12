@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Run a Steam game in a nested compositor with per-game window, scaling and GPU settings.">
+  <title>Aqueous | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="index.html#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+    <div class="wrap page-top">
+      <h1>Aqueous</h1>
+      <p class="lede">Run a Steam game in a nested compositor with per-game window, scaling and GPU settings.</p>
+    </div>
+    <div class="wrap guide-grid">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#what-it-does">What it does</a></li>
+          <li><a href="#setup">Set up the first launch</a></li>
+          <li><a href="#settings">What each setting controls</a></li>
+          <li><a href="#diagnostics">When there is no image</a></li>
+        </ul>
+        <a href="technologies.html">All technologies</a>
+      </nav>
+      <div class="prose">
+        <section id="what-it-does">
+          <h2>What it does</h2>
+<p>Aqueous runs the game inside a window managed by your desktop. You can give a game its own virtual resolution, scale its window or control how XWayland handles scaling. The desktop continues to drive the physical display. GameOpti’s nested Aqueous path uses SDR. Aqueous’s HDR and VRR features require a direct-display session.</p>
+          <p>Select Aqueous or Gamescope per game. Gamescope offers its own render and output resolutions, filters and limiter. Each compositor has its own runtime requirements. GameMode is a host performance service and can be set independently.</p>
+          <p><a href="https://github.com/Seafoam-Labs/Aqueous">Aqueous upstream</a> · <a href="https://github.com/ValveSoftware/gamescope">Gamescope upstream</a></p>
+        </section>
+        <section id="setup">
+          <h2>Set up the first launch</h2>
+<ol class="steps">
+            <li>Connect the game under <strong>Overview → Steam connection</strong> and test it once with <strong>Compositor → None</strong>. The Aqueous integration uses the native Steam client and the GameOpti runner. GameOpti itself can be installed as a Flatpak.</li>
+            <li>Open <strong>Optimization → Compositor → Aqueous</strong>. If the panel reports Aqueous missing, review the host installation instructions for your distribution. The installer previews its steps. Package and source-build options depend on the host.</li>
+            <li>Start with automatic renderer and presentation settings and leave XWayland enabled for a Proton game. Select <strong>Apply profile</strong> in 2.4.0 or <strong>Save profile</strong> in the 2.5.0 preview, then click <strong>Play</strong> in Steam.</li>
+            <li>In the 2.5.0 preview, check the last launch result in the compositor panel. Once the game starts, set the window size or scaling and repeat the same launch to check the effect.</li>
+          </ol>
+          <p><a href="documentation.html#steam">Connect Steam to GameOpti</a> · <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/blob/v2.4.0/docs/release-notes-2.4.0.md">Aqueous installer notes for 2.4.0</a></p>
+        </section>
+        <section id="settings">
+          <h2>What each setting controls</h2>
+<dl class="details-list">
+            <dt>Game-mode size</dt><dd>The virtual size the game sees. Use <code>native</code> or specify a width and height.</dd>
+            <dt>Window resolution</dt><dd>The size of the nested output on the desktop. An explicit size can be paired with a requested refresh rate.</dd>
+            <dt>Output scale and filter</dt><dd>How the compositor resamples the game buffer to fit its output. Game-side upscalers such as FSR have their own settings.</dd>
+            <dt>Aqueous render GPU</dt><dd>Which device the compositor tries to use. On multi-GPU systems the choices include Automatic, Integrated and Discrete.</dd>
+            <dt>Game GPU</dt><dd>Follow Aqueous asks the game to use the compositor’s device. Inherit preserves the GPU selection from the launch settings.</dd>
+            <dt>Presentation</dt><dd>Controls the renderer’s route to the nested output. Automatic uses Aqueous’s own selection. Copy is a fallback for some driver configurations and adds copying work.</dd>
+          </dl>
+          <p>Changing Aqueous render GPU can affect rendering. Choosing a PCI address for MangoHud in a preview build only selects the device to monitor.</p>
+        </section>
+        <section id="diagnostics">
+          <h2>When there is no image</h2>
+<p>If the game fails to open, set <strong>Compositor → None</strong> and retry with the same Proton version and game options. For a report, keep the GPU model, driver, Aqueous version and the launch error shown in GameOpti.</p>
+          <p>On Fedora with an RX 6600 XT, Cyberpunk 2077 started through Aqueous 1.2.1 in a local test build with a Steam Overlay isolation patch. A later candidate launch failed to create the nested output and reported <code>PresentationCopyUnavailable</code>. Both logged the same DRM render node. The unresolved part is the presentation path. The preview launch report records renderer and output details during an ordinary Steam launch.</p>
+          <p><a href="documentation.html#aqueous-report">Collect the Aqueous launch report</a> · <a href="https://github.com/Seafoam-Labs/Aqueous/blob/0c0dc7635c51ff2c95aacf26e33c09bf2a4fd5bb/compositor/aqueous/render/Presentation.zig">Aqueous 1.2.1 presentation code</a></p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -4,7 +4,7 @@
 
 # Game-Optimization-Linux
 
-GameOpti manages per-game launch profiles, Steam library compression and performance measurements on Linux.
+GameOpti is a Linux desktop app by **DevŁukaszNowak** for optimizing games, compressing game files and analyzing performance.
 
 **[Visit the GameOpti website](https://devlukasznowak.github.io/Game-Optimization-Linux/)**
 

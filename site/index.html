@@ -16,6 +16,7 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html" aria-current="page"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
       <a href="comparisons.html">Comparisons</a>
       <a href="technologies.html">Technologies</a>
       <a href="documentation.html">Documentation</a>
@@ -27,9 +28,9 @@
 <section class="hero" aria-labelledby="hero-title">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <a class="release-link" href="release-2.5.0.html">2.5.0 preview · Huge Fix Update</a>
+          <a class="release-link" href="release-2.5.0.html">2.5.0 Huge Fix Update preview</a>
           <h1 id="hero-title">Tune your Linux&nbsp;games</h1>
-          <p class="lede">Set up a profile for each game, compress Steam installs and compare how a change affects frame timing. Start the game from Steam as usual.</p>
+          <p class="lede">Manage launch profiles, compress Steam games and compare frametime recordings. Save the settings once and launch the game from Steam.</p>
           <div class="actions">
             <a class="button button-primary" href="#download">Get GameOpti</a>
             <a class="button" href="documentation.html">First Steam launch</a>
@@ -46,12 +47,12 @@
 
     <section class="section" aria-labelledby="tools-title">
       <div class="wrap">
-        <div class="section-head"><h2 id="tools-title">What you can do in GameOpti</h2></div>
+        <div class="section-head"><h2 id="tools-title">What you can do in GameOpti</h2><p><a href="features.html">Browse all features</a></p></div>
         <div class="features">
           <article class="feature">
-            <h3>Save disk space</h3>
-            <p>Check which compression methods fit your library and estimate how much data the operation will rewrite.</p>
-            <a href="documentation.html#compression">Compression and recovery</a>
+            <h3>Compress games in place</h3>
+            <p>On Btrfs, estimate how much space Zstandard could save and rewrite eligible files where Steam installed them. Check which results are measured and which are estimates.</p>
+            <a href="btrfs-compression.html">Native Btrfs compression</a>
           </article>
           <article class="feature">
             <h3>Compare two runs</h3>
@@ -62,6 +63,21 @@
             <h3>Check what started</h3>
             <p>See which upscaler and frame generation mode OptiScaler reported in the game's latest log.</p>
             <a href="technologies.html#graphics">Upscaling and frame generation</a>
+          </article>
+          <article class="feature">
+            <h3>Manage CPU competition</h3>
+            <p>Smart GPU Scope can give the game more CPU weight when background tasks compete for time. The same panel reports the game’s separate GPU memory protection status.</p>
+            <a href="smart-gpu-scope.html">Smart GPU Scope and GPU memory</a>
+          </article>
+          <article class="feature">
+            <h3>Set up an Aqueous session</h3>
+            <p>Give a Steam game its own virtual resolution and choose how the nested window scales. Set the compositor’s renderer and the game’s GPU separately.</p>
+            <a href="aqueous.html">Aqueous setup and diagnostics</a>
+          </article>
+          <article class="feature">
+            <h3>Compress an ext4 library</h3>
+            <p>The 2.5.0 preview can archive a game with SquashFS while exposing a writable Steam library. Check the host requirements, space for recovery and remount procedure first.</p>
+            <a href="documentation.html#squashfs">SquashFS and library recovery</a>
           </article>
         </div>
       </div>
@@ -74,7 +90,7 @@
           <ol class="steps">
             <li>Close running games and wait for Steam downloads to finish. Open Cyberpunk 2077 in <strong>Games</strong>, then go to <strong>Overview → Steam connection</strong>. Choose <strong>Apply to Steam</strong> and confirm the account if prompted.</li>
             <li>Reopen Steam and press <strong>Play</strong>. For the first run, leave your graphics and mod settings as they are.</li>
-            <li>Once the game starts normally, record a repeatable scene. Change one setting and repeat the scene. The 2.5.0 preview lets you compare the saved sessions under <strong>Optimization → Recommendations</strong>.</li>
+            <li>Once the game starts normally, record a repeatable scene. Change one setting and repeat the scene. The 2.5.0 preview lets you compare the saved sessions under <strong>Optimization → Auto optimization</strong> (also shown as <strong>Recommendations</strong>).</li>
           </ol>
           <a href="documentation.html#steam">Follow the Steam setup guide</a>
         </div>
@@ -102,7 +118,7 @@
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
       <div class="footer-links">
         <a href="release-2.5.0.html">Release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>

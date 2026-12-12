@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Explore the GameOpti feature list, from game library management and compression to graphics and performance testing.">
+  <title>Features | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="features.html" aria-current="page">Features</a>
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="index.html#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+    <div class="wrap page-top">
+      <h1>Features</h1>
+      <p class="lede">What you can do in GameOpti, where to find it and which features are part of the 2.5.0 preview.</p>
+      <p><a href="release-2.5.0.html">Read the 2.5.0 Huge Fix Update notes</a></p>
+    </div>
+    <div class="wrap guide-grid">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#library">Library and launching</a></li>
+          <li><a href="#storage">Compression and cleanup</a></li>
+          <li><a href="#monitoring">Performance analysis</a></li>
+          <li><a href="#resources">CPU and GPU resources</a></li>
+          <li><a href="#display">Compositors and graphics</a></li>
+          <li><a href="#preview">Other 2.5.0 preview changes</a></li>
+          <li><a href="#desktop">Desktop interface and help</a></li>
+        </ul>
+      </nav>
+      <div class="prose">
+        <section id="library">
+          <h2>Library and launching</h2>
+          <dl class="details-list feature-list">
+            <dt>Game library</dt><dd>Discover games from native and Flatpak Steam, Heroic and Lutris. Browse local artwork, filter by launcher or filesystem, or add a game manually with its own executable and working directory.</dd>
+            <dt>Library management</dt><dd>See which games and libraries are available, what their reported sizes are and which filesystem they use. Refresh discovery after moving a library. Review storage totals and tracked updates when the necessary data is available.</dd>
+            <dt>Steam connection</dt><dd>Apply the GameOpti runner to a single game’s Launch Options, then use Play in Steam. GameOpti backs up the previous entry so you can restore it. <a href="documentation.html#steam">Connect Steam</a>.</dd>
+            <dt>Heroic and Lutris profiles</dt><dd>Apply supported settings to the selected game’s launcher configuration and restore the original settings later. GameOpti checks dependencies in the environment that actually starts the game.</dd>
+            <dt>Launch plan preview</dt><dd>Review the command, selected compositor and added environment settings before starting the game. Compare the plan with your saved profile when a tool is unavailable.</dd>
+            <dt>Proton tweaks</dt><dd>Set supported compatibility options per game. Examples include synchronization settings, NVAPI and VKD3D flags when the selected runner supports them.</dd>
+            <dt>Custom launch</dt><dd>Set your own environment variables, arguments and wrapper commands for a game. The 2.5.0 preview connects these settings to the Steam runner so they can be managed separately from the launch field.</dd>
+            <dt>GameMode</dt><dd>Start the game with the performance policy already configured in the host’s GameMode service. You can use GameMode alongside either compositor.</dd>
+          </dl>
+        </section>
+        <section id="storage">
+          <h2>Compression and cleanup</h2>
+          <dl class="details-list feature-list">
+            <dt>Native Btrfs compression</dt><dd>Estimate space savings, pick a Zstandard level and compress eligible extents in the existing game folder. Read the detected filesystem, verify the result and check actual physical usage where supported. <a href="btrfs-compression.html">Native Btrfs guide</a>.</dd>
+            <dt>Deep Compression</dt><dd>Analyze installed content for optional cleanup, including unused languages, old logs and installer leftovers. Quarantine selected files, test the game and restore or finish the cleanup.</dd>
+            <dt>Deep Recompression</dt><dd>Review an individual-file recompression plan for an eligible Btrfs game. The plan checks shared data and records whether the filesystem tools support the requested operation.</dd>
+            <dt>Automatic compression</dt><dd>For supported Btrfs libraries, configure how GameOpti handles compression after detected game updates. Review eligible games, minimum free space and task results in the app.</dd>
+            <dt>SquashFS writable library <span class="version-label">2.5.0 preview</span></dt><dd>Build a Zstandard archive for a game on a supported ext4 or Btrfs Steam library. A writable mount accepts changes, while GameOpti offers remounting and recovery. <a href="documentation.html#squashfs">SquashFS setup</a>.</dd>
+          </dl>
+        </section>
+        <section id="monitoring">
+          <h2>Performance analysis</h2>
+          <dl class="details-list feature-list">
+            <dt>MangoHud overlay</dt><dd>Choose position, layout, colors, metrics, graphs and recording controls for each game. Check preview values and confirm the actual overlay in the launcher environment.</dd>
+            <dt>FPS limiting</dt><dd>Use a supported MangoHud FPS cap per game. The optimization target sets the goal for analysis and the cap sets the actual limit.</dd>
+            <dt>Baseline recording and CSV import</dt><dd>Record a representative run or import a MangoHud CSV. Inspect FPS, 1% lows, frametime, memory, temperatures and GPU load when those samples are available.</dd>
+            <dt>Measured optimization</dt><dd>Set a goal, compare one proposed change with a baseline and keep or revert the result. The comparison checks whether the sessions have enough comparable data.</dd>
+            <dt>Automatic recommendations</dt><dd>Reuse compatible measured results that you kept for this game and system. When evidence is insufficient, the automatic mode can recommend keeping the current profile.</dd>
+            <dt>Frametime history <span class="version-label">2.5.0 preview</span></dt><dd>Choose two saved sessions and select a logged point. The chart shows frame time in milliseconds against elapsed seconds, or sample number for logs without timestamps.</dd>
+            <dt>PCI monitoring selection <span class="version-label">2.5.0 preview</span></dt><dd>Select which GPU MangoHud monitors by PCI address when the installed version and driver support it. The game keeps its own renderer selection.</dd>
+          </dl>
+        </section>
+        <section id="resources">
+          <h2>CPU and GPU resources</h2>
+          <dl class="details-list feature-list">
+            <dt>Smart GPU Scope</dt><dd>Observe Linux resource pressure or adjust CPU weights for the game and opted-in background scopes when contention persists. Choose Monitor, Balanced or Performance where available. <a href="smart-gpu-scope.html">Smart GPU Scope guide</a>.</dd>
+            <dt>GPU Memory Protection</dt><dd>Use Linux <code>dmem.low</code> for best-effort protection of game allocations on supported hardware. The panel separates host setup, saved settings and verified protection of the game process.</dd>
+            <dt>Memory-pressure profile</dt><dd>Test the optional vkd3d-proton <code>no_upload_hvv</code> setting on a supported D3D12 setup. GameOpti checks for compatible components and a verified large BAR. Compare separately because the change can trade performance for lower CPU-visible VRAM use.</dd>
+          </dl>
+        </section>
+        <section id="display">
+          <h2>Compositors and graphics</h2>
+          <dl class="details-list feature-list">
+            <dt>Gamescope</dt><dd>Choose game and output resolution, scaling, window behavior, a limiter and supported display options per title. HDR requires a compatible build, display, driver and session.</dd>
+            <dt>Aqueous</dt><dd>Run a native Steam game in a nested window. Set its virtual resolution, refresh rate, scaling, XWayland behavior, renderer GPU and presentation mode. <a href="aqueous.html">Aqueous guide</a>.</dd>
+            <dt>OptiScaler and FSR variants</dt><dd>Install, update, verify or restore a managed upscaler for a compatible game. Choose supported FSR variants, including compatible FSR 4 INT8 options, according to the game and hardware.</dd>
+            <dt>DLSS Enabler</dt><dd>Configure a separate per-game backend and inspect its diagnostics. Use the managed switch when moving between DLSS Enabler and OptiScaler on the same game.</dd>
+            <dt>HelixSR</dt><dd>Install the upstream scaler or an eligible FSR drop-in. Set up compatible HLX DLSS and HLX FSR 4 modes, with optional HelixSR-FG when the game exposes a supported path.</dd>
+            <dt>Frame generation</dt><dd>Choose lsfg-vk, MAKO Renderer or afmf-linux per game. lsfg-vk and MAKO 4.6 use compatible Lossless Scaling files. afmf-linux is an independent Vulkan layer. GameOpti checks component, architecture and launcher compatibility.</dd>
+            <dt>OptiScaler runtime status <span class="version-label">2.5.0 preview</span></dt><dd>See what the profile requests and which upscaler or frame generation mode the latest log confirms. The panel shows the log date and any fallback reason it can read.</dd>
+            <dt>MAKO 5.5 <span class="version-label">2.5.0 preview</span></dt><dd>Install MAKO’s own FG model without Lossless.dll or roll back to MAKO 4.6 and keep per-game profiles. The managed path uses SDR with a native launcher. Generated-frame output on physical hardware still needs verification.</dd>
+            <dt>vkBasalt and ReShade</dt><dd>Manage post-processing presets, effect order, parameters and shortcuts where the game and API support them. Use the per-game restoration flow to recover replaced files.</dd>
+          </dl>
+        </section>
+        <section id="preview">
+          <h2>Other 2.5.0 preview changes</h2>
+          <dl class="details-list feature-list">
+            <dt>Steam account and runner entry</dt><dd>Select the Steam account if more than one is present. Replace a managed runner entry while preserving other launch options and the restore record.</dd>
+            <dt>Compression method detection</dt><dd>See native Btrfs and SquashFS together, with the detected filesystem kept read only. Auto shows its actual choice and disabled methods give the reason. Settings lists relevant host tools. The preview Flatpak contains the archive builder.</dd>
+            <dt>Aqueous startup diagnostics</dt><dd>Read the last launch result and enable a report from a normal Steam Play. It records the compositor binary, selected graphics libraries, renderer environment and output configuration to help diagnose presentation failures.</dd>
+          </dl>
+        </section>
+        <section id="desktop">
+          <h2>Desktop interface and help</h2>
+          <dl class="details-list feature-list">
+            <dt>Per-game status and tasks</dt><dd>Review installed tools, saved profiles, current capability checks and running tasks in one desktop window. Inspect task and compression history to see which operations completed.</dd>
+            <dt>Help, languages and themes</dt><dd>Search built-in Help by feature. Choose English, Polish or Spanish and a light, dark or system theme.</dd>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

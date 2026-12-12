@@ -16,6 +16,7 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
+      <a href="features.html">Features</a>
       <a href="comparisons.html">Comparisons</a>
       <a href="technologies.html">Technologies</a>
       <a href="documentation.html" aria-current="page">Documentation</a>
@@ -35,6 +36,7 @@
           <li><a href="#install">Install GameOpti</a></li>
           <li><a href="#steam">First Steam launch</a></li>
           <li><a href="#compression">Compression and recovery</a></li>
+          <li><a href="#profiles">Graphics and resource profiles</a></li>
           <li><a href="#measurements">Record and compare</a></li>
           <li><a href="#troubleshooting">Troubleshooting</a></li>
         </ul>
@@ -71,7 +73,8 @@ flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre
           <h3>Native Btrfs</h3>
           <p>In the 2.5.0 preview, <strong>Auto</strong> normally selects native compression on Btrfs. Choose a compression level, review any shared-extent warnings and confirm <strong>Compress Game</strong>. When the host has <code>compsize</code> and the required permission helper, GameOpti can compare physical usage before and after the operation.</p>
           <p>Btrfs stores compressed extents behind the regular files in your library. Keep an independent backup if you need a byte-for-byte recovery of the original game data. For missing or corrupt game files, use Steam's file verification after you confirm the correct library is available.</p>
-          <h3>SquashFS with a writable layer</h3>
+          <p><a href="btrfs-compression.html">Native Btrfs profiles, measurements and shared extents</a></p>
+          <h3 id="squashfs">SquashFS with a writable layer</h3>
           <p>The 2.5.0 preview offers this method for supported ext4 and Btrfs libraries when the Steam client runs on the host. GameOpti itself can run from a Flatpak. GameOpti archives the selected game with Zstandard and mounts a writable view of the library's <code>steamapps</code>. Steam writes updates into that view. New XFS libraries still need verification.</p>
           <ol class="steps">
             <li>If the method is unavailable, open <strong>Settings</strong> and read the reported host requirements. Typical dependencies are <code>squashfuse</code>, <code>fuse-overlayfs</code>, <code>fusermount3</code> and access to <code>/dev/fuse</code>. The candidate Flatpak supplies <code>mksquashfs</code>.</li>
@@ -87,11 +90,21 @@ flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre
           </figure>
         </section>
 
+        <section id="profiles">
+          <h2>Graphics and resource profiles</h2>
+          <p>After the game launches normally through Steam, change one setting at a time. Open the game’s <strong>Optimization</strong> tab and use <strong>Launch plan preview</strong> to see what the saved profile adds to the next start.</p>
+          <dl class="details-list">
+            <dt>CPU contention</dt><dd>Try Smart GPU Scope in Monitor mode first. Use Balanced for a second run if background CPU work coincides with stutter. <a href="smart-gpu-scope.html">Smart GPU Scope and GPU Memory Protection</a></dd>
+            <dt>Window and scaling</dt><dd>Choose a compositor and start with defaults. Once it works, set the game resolution or nested window size and check it in the same scene. <a href="aqueous.html">Aqueous setup</a></dd>
+            <dt>Upscaling and interpolation</dt><dd>Check game compatibility before installing a graphics tool. Use one frame generation path and check the log or overlay for the mode that actually started. <a href="technologies.html#graphics">Graphics and frame generation</a></dd>
+          </dl>
+        </section>
+
         <section id="measurements">
           <h2>Record and compare</h2>
           <ol class="steps">
             <li>Check that MangoHud is available to the launcher that starts the game. In the 2.5.0 preview, choose a PCI device to monitor if your version and driver support it. The selection applies to measurement only.</li>
-            <li>In <strong>Optimization → Recommendations</strong>, open <strong>Measured optimization</strong>, choose a goal and click <strong>Launch and record baseline</strong>. Play a repeatable scene for at least 90 seconds and exit normally.</li>
+            <li>In <strong>Optimization → Auto optimization</strong> (called <strong>Recommendations</strong> in the side navigation), open <strong>Measured optimization</strong>, choose a goal and click <strong>Launch and record baseline</strong>. Play a repeatable scene for at least 90 seconds and exit normally.</li>
             <li>Apply one candidate change with a restore point. Record the same scene with the same resolution, render settings, driver and game build where possible. If the experiment changes resolution or image quality on purpose, document it.</li>
             <li>In the 2.5.0 preview, choose <strong>Compare saved frametime sessions</strong>, select two records and choose a sample to see its time and frametime. You can also bring in an existing CSV with <strong>Performance analysis → Import MangoHud log</strong>.</li>
           </ol>
@@ -105,7 +118,7 @@ flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre
           <p>Check that the Steam account matches the one selected during setup. If you changed the GameOpti package or Flatpak branch, reopen the intended GameOpti installation and apply the connection again. Try <strong>Restore</strong> to check whether the original Steam command still works.</p>
           <h3>The game stops when Aqueous is enabled</h3>
           <p>In <strong>Optimization → Compositor</strong>, try <strong>None</strong> for the next launch. Keep the same game and mod settings so only the compositor changes. If the game works, record the GPU, driver and exact Aqueous error. If you can reproduce the error with the 2.5.0 preview, the launch report can capture what the compositor received.</p>
-          <details>
+          <details id="aqueous-report" open>
             <summary>Collect an Aqueous launch report</summary>
             <p>Use the 2.5.0 preview Flatpak and a game profile with Aqueous enabled. Replace <code>1091500</code> with your game’s Steam AppID. Save the compositor profile, then run these commands to enable the report.</p>
             <div class="command"><pre><code>profile="$HOME/.var/app/io.github.DevVoidPL.GameOptimizationLinux/config/game-optimization-linux/games/1091500"
@@ -126,7 +139,7 @@ rm "$profile/scope-launch-diagnostics.enabled"</code></pre></div>
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
       <div class="footer-links">
         <a href="release-2.5.0.html">Release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
