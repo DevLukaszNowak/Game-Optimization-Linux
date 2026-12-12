@@ -1078,8 +1078,9 @@ def run_scope(args):
     launch = (["systemd-run", "--user", "--scope", "--collect", "--quiet", "--unit=" + unit,
                "--slice=app.slice", *literal, "--", *child] if scoped else argv)
     started = datetime.now(timezone.utc).isoformat()
-    atomic(args.output, {"key": args.key, "createdAt": started, "status": "starting", "protected": bool(args.protect),
-                         "wrapperPid": os.getpid(), "wrapperStartTicks": start_ticks(os.getpid())})
+    session = {"key": args.key, "createdAt": started,
+               "wrapperPid": os.getpid(), "wrapperStartTicks": start_ticks(os.getpid())}
+    atomic(args.output, {**session, "status": "starting", "protected": bool(args.protect)})
     received = []
 
     def on_signal(number, _frame):
@@ -1092,10 +1093,7 @@ def run_scope(args):
         # The scope never ran enter: protection is best effort, the game is not.
         print(f"GameOpti: warning: GPU memory protection is not applied: {reason}", file=sys.stderr)
         direct = subprocess.Popen(argv)
-        record = json.loads(read(args.output) or "{}")
-        atomic(args.output, {**snapshot(direct.pid, args.region), **{name: record[name] for name in
-                             ("wrapperPid", "wrapperStartTicks") if name in record},
-                             "key": args.key, "createdAt": started, "status": "observing",
+        atomic(args.output, {**snapshot(direct.pid, args.region), **session, "status": "observing",
                              "protected": False, "protectionError": reason})
         return direct
 
@@ -1116,11 +1114,9 @@ def run_scope(args):
         process, scoped = start_unscoped(f"systemd-run is unavailable: {error.strerror or error}"), False
     else:
         if not scoped:
-            atomic(args.output, {**snapshot(process.pid, args.region), "key": args.key, "createdAt": started,
+            atomic(args.output, {**snapshot(process.pid, args.region), **session,
                                  "status": "observing", "protected": False})
-    metrics = open(args.metrics, "a", buffering=1) if args.metrics else None
-    if metrics:
-        os.chmod(args.metrics, 0o600)
+    metrics = None
     aggregates = {"samples": 0, "protectedSamples": 0, "peakVramDevice": None,
                   "targetSamples": 0, "targetProtection": {"protected": 0, "unprotected": 0, "unknown": 0},
                   "peakGttDevice": None, "peakRssSum": None, "peakCgroupVram": None,
@@ -1133,13 +1129,16 @@ def run_scope(args):
     resource_started = False
     next_smart = 0
     managers = []
-    if getattr(args, "smart_scope", False):
-        try:
-            if unit_state(USER_UNIT, os.getuid())["active"] == "active":
-                managers.append(USER_UNIT)
-        except (OSError, subprocess.SubprocessError):
-            pass  # unavailable manager evidence is not an ownership claim
     try:
+        if args.metrics:
+            metrics = open(args.metrics, "a", buffering=1)
+            os.chmod(args.metrics, 0o600)
+        if getattr(args, "smart_scope", False):
+            try:
+                if unit_state(USER_UNIT, os.getuid())["active"] == "active":
+                    managers.append(USER_UNIT)
+            except (OSError, subprocess.SubprocessError):
+                pass  # unavailable manager evidence is not an ownership claim
         while True:
             if scope_failed():
                 process, scoped = start_unscoped(

@@ -31,6 +31,7 @@ from .btrfs_analysis import BtrfsCompressionAnalyzer
 from .archive_reader import ArchiveEntry, ArchiveReadError, open_archive
 from .game_executable import ExecutableCandidate, GameExecutableResolver
 from .mangohud import _atomic_write
+from .optiscaler_runtime import inspect_runtime_log, latest_runtime_log
 from .optiscaler_fsr4 import (
     OptiScalerIniCapabilities,
     inspect_optiscaler_ini,
@@ -2716,6 +2717,55 @@ class OptiScalerService:
         emit("Completed", 1.0)
         return updated
 
+    def forget_missing(self, game: Game) -> OptiScalerProfile:
+        """Retire the active record without touching game files or backups."""
+        profile = self.profile_repository.load(self.game_key(game))
+        status = self.status(game)
+        if (status.get("installationState") != "missing"
+                or status.get("manifestId") != profile.manifest_id):
+            raise OptiScalerError("Only a missing OptiScaler installation can be forgotten")
+        updated = replace(profile, enabled=False, installation_state="removed",
+                          updated_at=datetime.now(UTC))
+        self.profile_repository.save(updated)
+        return updated
+
+    def _live_managed_files(self, root: Path, manifest: Mapping[str, Any]) -> dict[str, str]:
+        """Compare live files with both the installed payload and the original game."""
+        originals = {item["relative_path"]: item.get("before_sha256")
+                     for item in manifest.get("replaced_files", [])
+                     if isinstance(item, Mapping) and item.get("relative_path")}
+        evidence = {}
+        for item in manifest.get("installed_files", []):
+            if not isinstance(item, Mapping) or not item.get("relative_path"):
+                raise OptiScalerError("Invalid managed file entry in OptiScaler manifest")
+            relative = str(item["relative_path"])
+            try:
+                target = self._target(root, relative)
+                live_path = root / relative
+                if target != live_path:
+                    evidence[relative] = "changed"
+                    continue
+                target.stat()
+                if not target.is_file():
+                    evidence[relative] = "changed"
+                    continue
+                digest = self._hash_file(target)
+            except FileNotFoundError:
+                evidence[relative] = "missing"
+                continue
+            except (OSError, OptiScalerError, RuntimeError):
+                evidence[relative] = "unavailable"
+                continue
+            if digest == item.get("after_sha256"):
+                evidence[relative] = "present"
+            elif digest == originals.get(relative):
+                evidence[relative] = "restored"
+            elif _is_mutable_configuration(relative):
+                evidence[relative] = "configuration"
+            else:
+                evidence[relative] = "changed"
+        return evidence
+
     def status(self, game: Game) -> dict[str, Any]:
         try:
             game_key = self.game_key(game)
@@ -2766,6 +2816,8 @@ class OptiScalerService:
         capabilities = empty_capabilities
         ini_state = inspect_optiscaler_ini_state("")
         ini_error = ""
+        ini_modified_at: datetime | None = None
+        ini_directory: Path | None = None
         active_install = bool(
             profile.enabled
             and profile.manifest_id
@@ -2791,7 +2843,10 @@ class OptiScalerService:
                     ini_target = self._target(
                         install_root, str(ini_entries[0].get("relative_path", ""))
                     )
-                    ini_text = ini_target.read_text(encoding="utf-8-sig")
+                    ini_directory = ini_target.parent
+                    with ini_target.open(encoding="utf-8-sig") as handle:
+                        ini_text = handle.read()
+                        ini_modified_at = datetime.fromtimestamp(os.fstat(handle.fileno()).st_mtime, UTC)
                     capabilities = inspect_optiscaler_ini(ini_text)
                     ini_state = inspect_optiscaler_ini_state(ini_text)
             except (OSError, UnicodeError, OptiScalerError) as error:
@@ -2836,30 +2891,31 @@ class OptiScalerService:
         )
         if capabilities.agility_sdk_upgrade and not has_agility_payload:
             capabilities = replace(capabilities, agility_sdk_upgrade=False)
-        # Profile/config state is never accepted as runtime evidence.  An
-        # OptiScaler.log written after the last configuration change is read
-        # as a hint (provider hooks, SR version, FSR 4 unavailable); only the
-        # in-game watermark confirms the model of the running frames.
-        runtime_verification_status = "not_verified"
-        runtime_log: dict[str, Any] = {"logFound": False, "status": "not_verified"}
+        log_path = None
         if active_install and location.get("state") == "current":
-            from .fsr_variants import inspect_runtime_log
-
-            log_path = Path(str(location.get("currentDirectory", ""))) / "OptiScaler.log"
-            runtime_log = inspect_runtime_log(log_path)
-            modified = str(runtime_log.get("logModifiedAt", ""))
-            changed_at = profile.last_verified_at or profile.updated_at
-            try:
-                stale = bool(
-                    modified
-                    and changed_at is not None
-                    and datetime.fromisoformat(modified) < changed_at
-                )
-            except ValueError:
-                stale = True
-            runtime_log["stale"] = stale
-            if not stale and runtime_log.get("status") == "verified_fsr3_fallback":
-                runtime_verification_status = "verified_fsr3_fallback"
+            log_directories = {Path(location["currentDirectory"])}
+            if ini_directory is not None:
+                log_directories.add(ini_directory)
+            log_path = latest_runtime_log(log_directories)
+        runtime_log = inspect_runtime_log(log_path)
+        if runtime_log["logFound"]:
+            changed_at = ini_modified_at
+            for key in ("installed_at", "managed_settings_updated_at", "fsr_variants_updated_at"):
+                try:
+                    timestamp = datetime.fromisoformat(str(manifest.get(key, ""))).astimezone(UTC)
+                except ValueError:
+                    continue
+                if changed_at is None or timestamp > changed_at:
+                    changed_at = timestamp
+            if profile.updated_at != profile.last_verified_at and (
+                changed_at is None or profile.updated_at > changed_at
+            ):
+                changed_at = profile.updated_at
+            runtime_log["stale"] = bool(
+                changed_at is not None and datetime.fromisoformat(runtime_log["logModifiedAt"]) < changed_at
+            )
+        # An initialized backend cannot confirm the exact per-frame FSR model.
+        runtime_verification_status = "not_verified"
         verification_labels = {
             "not_verified": "Runtime verification required",
             "verified_fsr4": "Verified FSR4",
@@ -2921,15 +2977,11 @@ class OptiScalerService:
         live_state = profile.installation_state
         missing_files: list[str] = []
         detected_files: list[str] = []
+        live_files: dict[str, str] = {}
         access_error = ""
         if active_install and manifest and location["state"] == "current":
-            for item in installed_files:
-                if isinstance(item, Mapping):
-                    relative = str(item.get("relative_path", ""))
-                    if relative and not self._target(Path(location["currentDirectory"]), relative).is_file():
-                        missing_files.append(relative)
-            if missing_files:
-                live_state = "partial"
+            live_files = self._live_managed_files(Path(location["currentDirectory"]), manifest)
+            missing_files = [path for path, state in live_files.items() if state == "missing"]
         elif not active_install:
             directories = {game_root}
             for candidate in resolution.candidates:
@@ -2953,36 +3005,49 @@ class OptiScalerService:
         if detected_files:
             ownership.update(state=live_state, canRemove=False,
                              removeBlocker="Existing files are not managed by this installation; they are preserved")
-        if active_install and ownership["state"] == "modified" and ownership.get("owner") == "foreign":
-            live_state = "inconsistent"
+        if active_install:
+            if ownership["state"] == "parked":
+                live_state = "parked"
+            elif ownership["state"] == "displaced":
+                live_state = "displaced"
+            elif manifest_error:
+                # Preserve the last known state with an explicit verification error.
+                pass
+            elif location["state"] != "current" or not live_files or "unavailable" in live_files.values():
+                live_state = "inconsistent"
+            elif all(state in {"missing", "restored"} for state in live_files.values()):
+                live_state = "missing"
+                ownership.update(state="missing", canRemove=False)
+            elif ownership.get("owner") == "foreign":
+                live_state = "inconsistent"
+            elif any(state not in {"present", "configuration"} for state in live_files.values()):
+                live_state = "partial"
+            ownership["leftoverFiles"] = [path for path, state in live_files.items()
+                                          if state in {"present", "configuration"}]
+        installed = active_install and live_state == "installed"
+        if active_install and not installed:
+            payload_verified = configuration_verified = False
+            runtime_verification_status = "not_verified"
+            plugin_present = any(Path(path).name.casefold() == "optipatcher.asi" and state == "present"
+                                 for path, state in live_files.items())
+            fidelityfx_assets = [path for path in fidelityfx_assets if live_files.get(path) == "present"]
         data.update(
             {
                 "success": True,
                 "appId": profile.app_id,
-                "installationState": (
-                    "inconsistent"
-                    if location["state"] in {"inconsistent", "unavailable"}
-                    and active_install
-                    else live_state
-                ),
+                "installationState": live_state,
+                "liveManagedFiles": live_files,
                 "missingFiles": missing_files,
                 "detectedFiles": sorted(set(detected_files)),
                 "accessError": access_error,
                 "statusSource": "local_manifest_and_live_files" if active_install else "live_files",
                 "installLocation": location,
                 "ownership": ownership,
-                "installed": bool(
-                    profile.enabled
-                    and profile.manifest_id
-                    and profile.installation_state
-                    in {"installed", "partial"}
-                    and not missing_files
-                    and (bool(manifest_error) or location["state"] == "current")
-                ),
+                "installed": installed,
                 # A removed installation has no current version; the last one
                 # is kept separately so the UI never shows both states.
                 "installedVersion": (
-                    profile.installed_version if active_install else ""
+                    profile.installed_version if installed else ""
                 ),
                 "lastInstalledVersion": profile.installed_version,
                 "injectionDll": profile.injection_dll,
@@ -3015,7 +3080,7 @@ class OptiScalerService:
                 "backend": profile.backend,
                 "backendState": (
                     "installed"
-                    if profile.backend == "optiscaler" and bool(profile.enabled)
+                    if profile.backend == "optiscaler" and installed
                     else "disabled"
                     if profile.backend == "none"
                     else "detection_only"
@@ -3124,9 +3189,7 @@ class OptiScalerService:
                 "installationVerificationState": str(
                     verification.get("state", "not_verified")
                 ),
-                "installedStatus": bool(
-                    profile.enabled and profile.installation_state == "installed"
-                ),
+                "installedStatus": installed,
                 "verifiedStatus": payload_verified,
                 "configurationVerifiedStatus": configuration_verified,
                 "installationVerificationSummary": str(

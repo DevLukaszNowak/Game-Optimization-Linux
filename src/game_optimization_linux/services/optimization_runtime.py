@@ -32,7 +32,7 @@ _STEAM_RUNTIME_PATH_MARKERS = (
 
 
 _CUSTOM_REFUSED_KEYS = frozenset({
-    "LD_PRELOAD", "LD_LIBRARY_PATH", "PATH", "WINEDLLOVERRIDES", "VK_INSTANCE_LAYERS", "VK_LAYER_PATH",
+    "LD_PRELOAD", "LD_LIBRARY_PATH", "PATH", "VK_INSTANCE_LAYERS", "VK_LAYER_PATH",
     "VK_ADD_LAYER_PATH", "VK_IMPLICIT_LAYER_PATH", "VK_ADD_IMPLICIT_LAYER_PATH", "VK_ICD_FILENAMES",
     "VK_DRIVER_FILES", "SteamAppId", "SteamGameId", "SteamOverlayGameId", "HOME", "USER", "DISPLAY",
     "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS",
@@ -682,7 +682,7 @@ class OptimizationLaunchPlanner:
             environment[key] = value
             environment_sources[key] = "baseline_measurement"
         # Per-game custom launch configuration. It never overrides a value a
-        # GameOpti feature set, and list-valued runtime variables are refused.
+        # GameOpti feature set. An unmanaged WINEDLLOVERRIDES is passed verbatim.
         custom_rows: list[dict[str, str]] = []
         custom_env_keys: set[str] = set()
         custom_wrapper: list[str] = []

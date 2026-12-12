@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import math
 from datetime import UTC, datetime
 from pathlib import Path
 import re
@@ -32,7 +33,7 @@ _ALIASES = {
     "gpu_power": ("gpupower", "gpu_power"),
     "cpu_power": ("cpupower", "cpu_power"),
     "cpu_clock": ("cpu_mhz", "cpumhz", "cpuclock", "cpu_clock"),
-    "time": ("time", "elapsed", "elapsedseconds", "timestamp"),
+    "time": ("time", "elapsed", "elapsedseconds", "elapsed_seconds", "elapsed_ms", "elapsed_ns", "timestamp"),
 }
 
 _WINDOW_SECONDS = 10.0
@@ -97,13 +98,45 @@ class MangoHudLogParser:
                         normalized_column = _heading(column)
                         if normalized_column in {"ram_used", "gpu_vram_used"}:
                             value *= 1024
-                        elif key == "time" and normalized_column == "elapsed":
+                        elif key == "time" and normalized_column in {"elapsed", "elapsed_ns"}:
                             value /= 1_000_000_000
+                        elif key == "time" and normalized_column == "elapsed_ms":
+                            value /= 1_000
                         sample[key] = value
             samples.append(sample)
         if not samples:
             raise ValueError("MangoHud log contains no performance samples")
         return source, samples
+
+    def frametime_trace(self, path: Path) -> dict:
+        """Return elapsed seconds and logged frametimes, keeping extrema when reducing points."""
+        _, samples = self.read_samples(path)
+        times = [sample.get("time") for sample in samples]
+        timed = all(value is not None and math.isfinite(value) for value in times)
+        timed = timed and all(a <= b for a, b in zip(times, times[1:]))
+        timed = timed and (len(times) == 1 or times[0] < times[-1])
+        start = times[0] if timed else None
+        points = [
+            [i + 1, round(times[i] - start, 6) if timed else None, sample["frametime"]]
+            for i, sample in enumerate(samples)
+            if 0 < sample.get("frametime", 0) < math.inf
+        ]
+        if not points:
+            raise ValueError("MangoHud log contains no frametime samples")
+        count = len(points)
+        if count > 1800:
+            stride = (count + 899) // 900
+            reduced = [points[0]]
+            for index in range(1, count - 1, stride):
+                window = points[index:min(index + stride, count - 1)]
+                low = min(window, key=lambda point: point[2])
+                high = max(window, key=lambda point: point[2])
+                if low is high:
+                    reduced.append(low)
+                else:
+                    reduced.extend(sorted((low, high), key=lambda point: point[0]))
+            points = [*reduced, points[-1]]
+        return {"points": points, "timed": timed, "sampleCount": count}
 
     def parse(self, path: Path) -> PerformanceMeasurement:
         source, samples = self.read_samples(path)

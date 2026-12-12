@@ -59,6 +59,8 @@ SurfaceCard {
     readonly property var progress: analysis.progress || ({})
     readonly property var globalGroups: analysis.globalGroups || []
     readonly property var languageCodes: (summary.languages || []).map(function(item) { return String(item.code) })
+    readonly property var alwaysKeepLanguages: controller && controller.settings
+                                               ? (controller.settings.always_keep_languages || []) : []
     readonly property var coreKeys: ["packages_opaque", "texture_files", "precompressed", "compressible", "unknown_compressibility"]
 
     Layout.fillWidth: true
@@ -127,6 +129,7 @@ SurfaceCard {
         var code = String(group.actionabilityReason || "")
         if (code === "target_language") return qsTr("The selected target language is required by the game.")
         if (code === "fallback_language") return qsTr("The fallback language is required for the selected language.")
+        if (code === "always_keep_language") return qsTr("Protected by the always-keep language list.")
         if (code === "shared_audio") return qsTr("Shared audio is used by every language.")
         if (code === "active_proton_prefix") return qsTr("The active Proton prefix can contain configuration and saves.")
         if (code === "current_game_shader_cache") return qsTr("The shader cache of this game is outside the game folder; it is rebuilt and removing it can cause stutter.")
@@ -264,7 +267,8 @@ SurfaceCard {
     function languageName(code) {
         var names = { "en": qsTr("English"), "pl": qsTr("Polish"), "de": qsTr("German"), "fr": qsTr("French"),
                       "es": qsTr("Spanish"), "it": qsTr("Italian"), "pt": qsTr("Portuguese"), "ru": qsTr("Russian"),
-                      "ja": qsTr("Japanese"), "ko": qsTr("Korean"), "zh": qsTr("Chinese"), "cs": qsTr("Czech") }
+                      "ja": qsTr("Japanese"), "ko": qsTr("Korean"), "zh": qsTr("Chinese"), "cs": qsTr("Czech"),
+                      "hr": qsTr("Croatian") }
         return names[code] || String(code).toUpperCase()
     }
     function languageLabel(code) { return languageName(code) + " (" + code + ")" }
@@ -272,6 +276,7 @@ SurfaceCard {
         if (role === "target") return qsTr("target")
         if (role === "fallback") return qsTr("fallback")
         if (role === "shared") return qsTr("shared")
+        if (role === "always_keep") return qsTr("always kept")
         if (role === "other") return qsTr("other")
         return ""
     }
@@ -312,6 +317,7 @@ SurfaceCard {
         if (key.indexOf("lang:") === 0) {
             if (role === "target") return qsTr("Selected target language; always kept.")
             if (role === "fallback") return qsTr("Default/fallback language for the target; always kept.")
+            if (role === "always_keep") return qsTr("Protected by the always-keep language list.")
             return qsTr("Language-specific data for a language other than the target.")
         }
         var texts = {
@@ -391,6 +397,7 @@ SurfaceCard {
     function sourceText(value) {
         if (value === "steam_manifest") return qsTr("Steam app manifest")
         if (value === "system_language") return qsTr("system language")
+        if (value === "manual") return qsTr("your selection")
         return qsTr("default")
     }
     function measurementSourceText(value) {
@@ -428,6 +435,7 @@ SurfaceCard {
         function onDeepCleanupChanged(changedGameId) {
             if (String(changedGameId) === section.gameId) section.refreshCleanup()
         }
+        function onSettingsChanged() { section.refresh() }
     }
 
     Popup {
@@ -703,6 +711,44 @@ SurfaceCard {
                 onActivated: function(index) { section.chooseLanguage(codes[index]) }
             }
             Label { Layout.fillWidth: true; text: qsTr("Source: %1. Nothing is selected for removal automatically.").arg(section.sourceText(String(section.summary.targetLanguageSource || ""))); color: App.Theme.textMuted; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap }
+        }
+
+        ColumnLayout {
+            visible: Boolean(section.analysis.hasPlan)
+            Layout.fillWidth: true
+            Label { text: qsTr("Always keep these languages"); color: App.Theme.textSecondary }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: App.Theme.textMuted
+                text: section.alwaysKeepLanguages.length
+                      ? section.alwaysKeepLanguages.map(function(code) { return section.languageLabel(code) }).join(", ")
+                      : qsTr("No additional languages selected")
+            }
+            RowLayout {
+                enabled: !section.cleanupBusy && !section.hasActive && !section.running
+                AppComboBox {
+                    id: keepLanguage
+                    objectName: "deepKeepLanguage"
+                    Layout.preferredWidth: 220
+                    readonly property var codes: section.analysis.supportedLanguageCodes || []
+                    readonly property string code: codes[currentIndex] || ""
+                    model: codes.map(function(code) { return section.languageLabel(code) })
+                }
+                AppButton {
+                    objectName: "deepToggleKeepLanguage"
+                    enabled: keepLanguage.code.length > 0
+                    text: section.alwaysKeepLanguages.indexOf(keepLanguage.code) >= 0
+                          ? qsTr("Remove from keep list") : qsTr("Add to keep list")
+                    onClicked: {
+                        var next = section.alwaysKeepLanguages.slice()
+                        var index = next.indexOf(keepLanguage.code)
+                        if (index >= 0) next.splice(index, 1)
+                        else next.push(keepLanguage.code)
+                        section.controller.saveSetting("always_keep_languages", next)
+                    }
+                }
+            }
         }
 
         RowLayout {

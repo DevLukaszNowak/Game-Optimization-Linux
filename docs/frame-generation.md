@@ -13,7 +13,7 @@ Apply saves the selection for the next launch.
 | Backend | Supported component | Additional requirement | Main controls |
 | --- | --- | --- | --- |
 | lsfg-vk | 2.0.0 | Separately purchased Lossless Scaling; `lsfg-vk.dll` from its `lsfg-vk` Steam branch | Multiplier, flow scale, performance model, FP16, swapchain compatibility; VSync pacing |
-| MAKO Renderer | 4.6.0, standalone `render-v4.6.0` | Separately purchased Lossless Scaling; compatible public `Lossless.dll` | Multiplier, flow scale, model, FP16, base FPS cap, adaptive target and maximum multiplier |
+| MAKO Renderer | 5.5.0, standalone `render-v5.5.0`; rollback to 4.6.0 | MAKO FG V1.30 needs no DLL. The optional Lossless Scaling model and Renderer 4.6 require a separate purchase and a compatible `Lossless.dll`. | Multiplier, flow scale, model and mode, FP16, base FPS cap, adaptive target and maximum multiplier |
 | afmf-linux | 1.3.1 | No Lossless Scaling purchase | Fixed 2×, motion search/quality, pacing, minimum FPS, governor and HUD handling |
 
 afmf-linux is an independent project, not AMD's official Linux driver feature.
@@ -27,9 +27,29 @@ cancellation, retry, reinstall and removal are available. Components are shared;
 settings remain per game and per backend. Installing a component does not enable
 it globally. Existing installations owned by other tools are preserved.
 
-For Lossless Scaling, use **Open Steam page**, automatic discovery or manual DLL
-selection, then validate again. Detection and validation are separate. Steam
-branches are never changed automatically, and proprietary DLLs are not bundled.
+### MAKO update, rollback and licensing
+
+New MAKO profiles default to **MAKO FG**. Existing MAKO profiles keep their
+Lossless Scaling selection and their saved per-game values. After updating or
+rolling back, open each affected game and check the model before selecting
+**Apply**. For Lossless Scaling, discover or select the DLL from the public
+Steam release and validate it for the installed MAKO version. For MAKO FG on
+5.5, Apply works without a DLL or validation receipt. The upstream Renderer may
+fall back from LSFG to MAKO FG at startup if LSFG is unavailable. The launch log
+reports the initialized model. The rollback action installs the previously pinned
+4.6.0 release, using a local verified download when available. Installation does
+not write per-game profiles or launch options.
+
+The upstream Renderer source is GPL-3.0-or-later. MAKO FG by Eugenio Segala
+ships as unmodified weights and compiled GPU shaders under CC BY-NC 4.0, with
+a separately licensed prebuilt runtime for free non-commercial use. Its runtime
+and training source are unpublished. GameOpti downloads the official archive
+on request and keeps its license files beside the installed component. The
+GameOpti package contains its integration code. [Renderer license](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/LICENSE.md), [MAKO FG license and attribution](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/mako-fg/LICENSE), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/).
+
+For lsfg-vk, use the `lsfg-vk` Steam branch of Lossless Scaling and validate
+`lsfg-vk.dll` independently. GameOpti preserves the selected Steam branch and
+the user's DLL files.
 
 ## Launching and compatibility
 
@@ -43,7 +63,12 @@ TOML configuration. **Off + Apply** requests no generator for that game on the n
 launch; it adds a guard only for a concrete inherited activation, and keeps installed
 components and saved backend values.
 The selected generator runs inside the game command, separately from Gamescope.
-MAKO uses upstream `mako-launch` and the current configuration schema.
+GameOpti Flatpak can use managed MAKO 5.5 with a host launcher through the
+GameOpti runner. Managed MAKO 5.5 uses upstream `mako-launch`, which runs in
+the game's execution environment. Steam Flatpak, Heroic Flatpak and Lutris
+Flatpak require upstream's matching Vulkan extension and independent setup.
+The upstream guide covers Freedesktop 23.08, 24.08, 25.08 and 26.08.
+[MAKO Flatpak guide](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/FLATPAK-GUIDE.md).
 
 - Disable in-game or mod-provided frame generation before enabling an external
   generator. GameOpti does not silently stack them.
@@ -51,8 +76,14 @@ MAKO uses upstream `mako-launch` and the current configuration schema.
   **Open OptiScaler** to reach its existing restore/remove flow, or select another
   backend. Navigation never removes files. Return and recheck requirements;
   unsaved frame-generation edits are retained.
-- MAKO's managed path is SDR. Detected HDR and unsupported ReShade/layer
-  combinations stop Apply instead of silently changing the graphics setup.
+- MAKO's managed path is SDR. Detected HDR and ReShade stop Apply or launch.
+  Upstream supports a separate experimental HDR path on compatible Gamescope
+  sessions. [MAKO HDR pipeline](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/HDR-PIPELINE.md).
+- MAKO 5.5 native launch automatically places host MangoHud on the real-frame
+  side of the layer chain when its configuration supplies a positive FPS limit.
+  Without a limit it can count output frames. A readable independent MAKO
+  MangoHud override or the combination of MangoHud and vkBasalt requires user
+  resolution in GameOpti. [MAKO layer ordering](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/LAYER-CHAINING.md).
 - Gamescope, HUD and post-processing combinations need testing in the chosen
   game. OptiScaler, DLSS Enabler and DXVK loaders are not overwritten.
 - Anti-cheat warnings do not bypass protection. Use an appropriate offline or
@@ -74,18 +105,34 @@ shown unless the measurement source can distinguish them.
 1. Record the same scene with **Off**, unchanged graphics and a fresh launch.
 2. Install one backend, resolve requirements and start with 2× and defaults.
    Use a stable base FPS cap; a Gamescope output limit is not a base FPS limit.
-3. Apply, restart and compare the same scene. Check runtime diagnostics, camera
-   motion, HUD edges, artifacts and input response; a higher overlay FPS alone
-   is insufficient.
+3. On the target GPU, apply, restart and compare the same scene. For MAKO 5.5
+   select MAKO FG, Balanced, 80% flow scale, Fixed 2× and a 60 FPS base cap on
+   a display set to at least 120 Hz. Leave `Lossless.dll` unset. Confirm
+   `fg-model selected=MAKO FG V1.30 source=release` in the matching game log.
+   MAKO's rectangular overlay reports real and generated presents separately.
+   To show it for one trial, add `overlay = true` to the generated `[[profile]]`
+   in `mako.toml` after applying, then remove it or reapply the profile after
+   the run. Require sustained nonzero generated presents and check displayed
+   output, camera motion, HUD edges, artifacts and input response. Record the
+   GPU, Mesa/driver, Steam Runtime, game, resolution and session mode.
 4. Test MAKO adaptive mode or afmf pacing/governor separately. Restore **Off**
    and restart to stop managed generation.
+
+For native MangoHud, use a second Fixed 2× run with MAKO's base cap disabled
+and MangoHud `fps_limit=60`. Check that the real side holds close to 60 FPS and
+the display receives the generated output toward 120 FPS. For a short run,
+prepend `MAKO_PRESENT_DIAGNOSTICS=1` to the existing Steam launch options and
+check `mangohud_position=above-renderer` and `mangohud_fps_limit=1` in the log.
+The system needs a compatible Vulkan driver for the frame-sharing path.
+[MAKO FG device requirements](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/mako-fg/MODEL_CARD.md#how-to-use), [MAKO diagnostics](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/COLLECT_DIAGNOSTICS.md).
 
 ## Upstream references
 
 - [lsfg-vk configuration](https://lsfg-vk.dev/docs/configuration/configuration-options/)
   and [environment variables](https://lsfg-vk.dev/docs/configuration/environment-variables/)
-- [MAKO Renderer](https://github.com/eugeniosegala/MAKO/releases/tag/render-v4.6.0)
-  and its [configuration reference](https://github.com/eugeniosegala/MAKO/blob/render-v4.6.0/engine/docs/CONFIGURATION-REFERENCE.md)
+- [MAKO Renderer 5.5.0](https://github.com/eugeniosegala/MAKO/releases/tag/render-v5.5.0),
+  [configuration reference](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/CONFIGURATION-REFERENCE.md)
+  and [MAKO FG V1.30 model card](https://github.com/eugeniosegala/MAKO/blob/render-v5.5.0/engine/docs/mako-fg/MODEL_CARD.md)
 - [afmf-linux](https://github.com/serialexperimentslainnnn/afmf-linux/releases/tag/v1.3.1)
 - [Khronos Vulkan layer interface](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderLayerInterface.md)
 - [GOverlay](https://github.com/benjamimgois/goverlay), a workflow reference;

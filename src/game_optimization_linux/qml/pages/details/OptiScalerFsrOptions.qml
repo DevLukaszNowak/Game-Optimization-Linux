@@ -158,7 +158,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: Boolean(options.caps.log)
         title: qsTr("OptiScaler log file")
-        description: qsTr("Writes OptiScaler.log next to the game (LogToFile, LogLevel). GameOpti reads it to detect the FSR 4 Lite model or an FSR 3 fallback. Debug may cost performance.")
+        description: qsTr("Writes OptiScaler.log next to the game (LogToFile, LogLevel). GameOpti reads it for upscaler and frame generation evidence. Debug may cost performance.")
         AppComboBox {
             Layout.preferredWidth: 200
             model: [qsTr("Off (default)"), qsTr("Info"), qsTr("Debug")]
@@ -178,15 +178,13 @@ ColumnLayout {
                 return qsTr("Runtime: not confirmed. Configured is not the same as active; enable the FSR 4 watermark or the log and start the game.")
             if (log.stale)
                 return qsTr("Runtime: the last OptiScaler.log is older than the current settings; start the game again.")
-            if (state === "verified_fsr3_fallback")
-                return qsTr("Runtime: OptiScaler reported an FSR 3 fallback (%1).").arg(evidence)
             if (state === "log_indicates_fsr4_int8_lite")
                 return qsTr("Runtime: the log shows FSR 4 INT8 Lite was available (%1). Confirm with the watermark in game.").arg(evidence)
             if (state === "log_indicates_fsr4")
-                return qsTr("Runtime: the log shows an FSR 4 upscaler (%1). Confirm with the watermark in game.").arg(evidence)
+                return qsTr("Runtime: the log reports an available FSR 4 version (%1). Confirm with the watermark in game.").arg(evidence)
             return qsTr("Runtime: the log contains no FSR evidence yet.")
         }
-        color: String(log.status || "") === "verified_fsr3_fallback" ? App.Theme.warning : App.Theme.textSecondary
+        color: App.Theme.textSecondary
         wrapMode: Text.WordWrap
     }
 }

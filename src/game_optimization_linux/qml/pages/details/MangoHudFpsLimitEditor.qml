@@ -16,18 +16,20 @@ ColumnLayout {
     property string error: ""
     readonly property bool canEdit: Boolean(profile.success && profile.available && profile.enabled && profile.fpsLimitOwner !== "gamescope")
     spacing: 6
-    function refresh() {
+    function refresh(replaceDraft) {
         if (!controller || !controller.getMangoHudProfile || !gameId) return
         profile = controller.getMangoHudProfile(gameId) || ({})
-        limit = Number(profile.fpsLimitPreference || profile.fpsLimit || 0)
-        dirty = false
+        if (replaceDraft || !dirty) {
+            limit = Number(profile.fpsLimitPreference || profile.fpsLimit || 0)
+            dirty = false
+        }
     }
     function save() {
         if (!canEdit || !controller || !controller.saveMangoHudProfile) return
         // Partial payload preserves all HUD appearance, metrics and logging settings.
         var result = controller.saveMangoHudProfile(gameId, {"fpsLimit": limit})
         error = result && result.success ? "" : App.I18n.message(String(result && result.error || ""))
-        if (result && result.success) refresh()
+        if (result && result.success) refresh(true)
     }
     Label {
         Layout.fillWidth: true
@@ -40,7 +42,7 @@ ColumnLayout {
         text: editor.profile.fpsLimitOwner === "gamescope"
               ? qsTr("Apply the Gamescope change first to edit the MangoHud limiter.")
               : editor.canEdit ? qsTr("0 disables the limiter. This setting is saved separately from the optimization profile.")
-              : qsTr("Enable MangoHud for this game to use its limiter. The target above does not limit FPS on its own.")
+              : qsTr("Enable MangoHud for this game to use its limiter.")
         color: App.Theme.textSecondary
         wrapMode: Text.WordWrap
     }
@@ -62,7 +64,11 @@ ColumnLayout {
     }
     Label { Layout.fillWidth: true; visible: editor.error.length > 0; text: editor.error; color: App.Theme.danger; wrapMode: Text.WordWrap }
     Timer { id: refreshTimer; interval: 35; onTriggered: editor.refresh() }
-    onGameIdChanged: refreshTimer.restart()
+    onGameIdChanged: {
+        dirty = false
+        error = ""
+        refreshTimer.restart()
+    }
     onRefreshRevisionChanged: refreshTimer.restart()
     onVisibleChanged: if (visible) refreshTimer.restart()
     Component.onCompleted: refreshTimer.restart()

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtQml import QJSValue
+
 from ..config import SETTINGS_FILE
 from ..models import AppSettings
 from .presenters import qml_value, settings_to_qml
@@ -162,6 +164,10 @@ class SettingsController:
         *,
         field_name: str = "",
     ) -> Any:
+        # Depending on the Qt version, JavaScript arrays passed to a QVariant
+        # slot arrive as a QJSValue rather than as a Python list.
+        if isinstance(value, QJSValue):
+            value = value.toVariant()
         if isinstance(current_value, Enum):
             return self._app._coerce_enum(type(current_value), str(value))
         if isinstance(current_value, Path):

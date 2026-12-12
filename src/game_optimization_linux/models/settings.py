@@ -102,8 +102,14 @@ class AppSettings:
     log_level: LogLevel = LogLevel.INFO
     show_steam_tools_and_runtimes: bool = False
     post_launch_behavior: PostLaunchBehavior = PostLaunchBehavior.MINIMIZE
+    always_keep_languages: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if (not isinstance(self.always_keep_languages, tuple)
+            or any(not isinstance(code, str) or len(code) != 2 or not code.isascii()
+                   or not code.isalpha() or not code.islower() for code in self.always_keep_languages)
+            or len(set(self.always_keep_languages)) != len(self.always_keep_languages)):
+            raise ValueError("always_keep_languages must contain unique two-letter language codes")
         if not isinstance(self.language, str) or not self.language.strip():
             raise ValueError("language cannot be empty")
         if not _is_supported_language(self.language):
@@ -201,6 +207,7 @@ class AppSettings:
     def to_dict(self) -> dict[str, Any]:
         return {
             "language": self.language,
+            "always_keep_languages": list(self.always_keep_languages),
             "theme": self.theme.value,
             "automatic_updates": self.automatic_updates,
             "default_compression_profile": self.default_compression_profile.value,
@@ -243,6 +250,9 @@ class AppSettings:
             raise ValueError("settings root must be a JSON object")
 
         defaults = cls()
+        keep_languages = data.get("always_keep_languages", [])
+        if not isinstance(keep_languages, list):
+            raise ValueError("always_keep_languages must be a list")
         language = data.get("language", defaults.language)
         if not isinstance(language, str) or not language.strip():
             raise ValueError("language must be a non-empty string")
@@ -337,6 +347,7 @@ class AppSettings:
 
         return cls(
             language=language,
+            always_keep_languages=tuple(keep_languages),
             theme=theme,
             automatic_updates=_read_bool(
                 data, "automatic_updates", defaults.automatic_updates

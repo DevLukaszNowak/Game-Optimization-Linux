@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import replace
 from contextlib import contextmanager
 from datetime import UTC, datetime
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 import os
 from pathlib import Path
@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,28 @@ LAUNCH_ENVIRONMENT = {"gpuPolicy": "AQUEOUS_GPU_POLICY", "renderGpu": "AQUEOUS_R
                       "presentation": "AQUEOUS_VULKAN_PRESENTATION"}
 INSTALL_URL = "https://github.com/Seafoam-Labs/Aqueous#installation"
 SCOPES = {"none", "gamescope", "aqueous"}
+_STDERR_TAIL_BYTES = 4096
+_DIAGNOSTIC_ENVIRONMENT = (
+    "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME",
+    "AQUEOUS_NESTED", "AQUEOUS_MOD", "AQUEOUS_CONFIG", "AQUEOUS_LAYOUT", "AQUEOUS_INPUT",
+    "AQUEOUS_RULES", "AQUEOUS_OUTPUTS",
+    "AQUEOUS_DRM_COLOR_PIPELINE", *LAUNCH_ENVIRONMENT.values(),
+    "WLR_BACKENDS", "WLR_RENDERER", "WLR_RENDERER_ALLOW_SOFTWARE", "WLR_RENDER_DRM_DEVICE",
+    "WLR_DRM_DEVICES", "WLR_DRM_NO_MODIFIERS", "DRI_PRIME", "LIBGL_ALWAYS_SOFTWARE",
+    "MESA_LOADER_DRIVER_OVERRIDE", "MESA_VK_DEVICE_SELECT", "MESA_VK_DEVICE_SELECT_FORCE_DEFAULT_DEVICE",
+    "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "VK_ADD_DRIVER_FILES", "AMD_VULKAN_ICD",
+    "__NV_PRIME_RENDER_OFFLOAD", "__VK_LAYER_NV_optimus", "__GLX_VENDOR_LIBRARY_NAME",
+    "LD_PRELOAD", "LD_LIBRARY_PATH",
+    "ENABLE_VK_LAYER_VALVE_steam_overlay_1", "DISABLE_VK_LAYER_VALVE_steam_overlay_1",
+)
+_GRAPHICS_LIBRARY = re.compile(
+    r"(?:lib(?:wlroots|vulkan|drm|gbm|wayland|EGL|GLX|nvidia|gallium)[\w.-]*\.so(?:\.[\w.-]+)?|[\w.-]+_dri\.so)"
+)
+_RENDER_NODE = re.compile(rb"/dev/dri/renderD[0-9]{1,6}\b")
+_PRESENTATION_FAILURE = re.compile(
+    rb"output ((?:WL|X11)-[0-9]{1,6}): presentation initialization failed: "
+    rb"(PresentationCopyUnavailable|PresentationInitializationFailed|DirectPresentationUnavailable|InvalidPresentationMode)\b"
+)
 _lock = threading.RLock()
 _process = None
 _temporary = None
@@ -426,7 +449,8 @@ def select_scope(profile, *, root=GAMES_CONFIG_DIR, selection=None, allow_aqueou
     else:
         selected = scope
     display = bool(environment.get("WAYLAND_DISPLAY") or environment.get("DISPLAY"))
-    can_activate = scope == "aqueous" and allow_aqueous and display and runner_supported()
+    supported = allow_aqueous and runner_supported()
+    can_activate = scope == "aqueous" and supported and display
     available = scope == "aqueous" and (can_activate or probe_aqueous) and is_available()
     active = can_activate and available
     effective = ("aqueous" if active else "gamescope" if selected == "gamescope" and gamescope_available
@@ -435,6 +459,12 @@ def select_scope(profile, *, root=GAMES_CONFIG_DIR, selection=None, allow_aqueou
                      available=available,
                      host=bool(os.environ.get("FLATPAK_ID")))
     if scope == "aqueous" and not active:
+        if not supported:
+            selection["unavailableReason"] = "Aqueous needs native Steam and a supported GameOpti runner"
+        elif not display:
+            selection["unavailableReason"] = "The runner has no parent display for Aqueous"
+        else:
+            selection["unavailableReason"] = "The runner could not find a working Aqueous installation"
         warning = ("Aqueous needs an available installation, a parent display and the native Steam runner. "
                    "GameOpti launches without a compositor wrapper.")
     if selected == "gamescope" and not gamescope_available:
@@ -446,8 +476,49 @@ def select_scope(profile, *, root=GAMES_CONFIG_DIR, selection=None, allow_aqueou
     return profile, selection, warning
 
 
+def _file_sha256(path, *, identity=None):
+    try:
+        with Path(path).open("rb") as handle:
+            details = os.fstat(handle.fileno())
+            device = f"{os.major(details.st_dev):02x}:{os.minor(details.st_dev):02x}"
+            if (stat.S_ISREG(details.st_mode) and details.st_size <= 128 * 1024 * 1024
+                    and (identity is None or (device, str(details.st_ino)) == identity)):
+                return file_digest(handle, "sha256").hexdigest()
+    except OSError:
+        pass
+    return None
+
+
+def _process_graphics_state(proc):
+    libraries = {}
+    nodes = set()
+    try:
+        with (proc / "maps").open(encoding="utf-8", errors="replace") as handle:
+            lines = handle.read(1024 * 1024).splitlines()
+        for line in lines:
+            columns = line.split(maxsplit=5)
+            if len(columns) != 6:
+                continue
+            path = columns[5]
+            if path.startswith("/") and _GRAPHICS_LIBRARY.fullmatch(Path(path).name):
+                libraries[path] = (columns[3], columns[4])
+    except OSError:
+        pass
+    try:
+        for descriptor in (proc / "fd").iterdir():
+            try:
+                target = os.readlink(descriptor)
+            except OSError:
+                continue  # The compositor can close the descriptor while we sample.
+            if _RENDER_NODE.fullmatch(os.fsencode(target)):
+                nodes.add(target)
+    except OSError:
+        pass
+    return libraries, nodes
+
+
 def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, environment=None,
-                  flags=(), extra_env=None) -> subprocess.Popen:
+                  flags=(), extra_env=None, capture_stderr=False, diagnostics=None) -> subprocess.Popen:
     """Start -c inside the compositor's child environment, not the parent display.
 
     The command string is parsed as argv, then quoted again; shell operators are
@@ -474,6 +545,37 @@ def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, 
         if rules_path is not None:
             env["AQUEOUS_RULES"] = str(Path(rules_path).resolve())
         env.update(extra_env or {})
+
+        # Steam's XCB preload can block XWayland startup inside the compositor.
+        # Restore the original overlay environment only for the game command.
+        game_unset = []
+        game_environment = []
+        preloads = re.findall(r"[^:\s]+", env.get("LD_PRELOAD", ""))
+        compositor_preloads = [
+            library for library in preloads if Path(library).name != "gameoverlayrenderer.so"
+        ]
+        if compositor_preloads != preloads:
+            game_environment.append(f"LD_PRELOAD={env.pop('LD_PRELOAD')}")
+            if compositor_preloads:
+                env["LD_PRELOAD"] = ":".join(compositor_preloads)
+        overlay_guard = "DISABLE_VK_LAYER_VALVE_steam_overlay_1"
+        if env.get("ENABLE_VK_LAYER_VALVE_steam_overlay_1") == "1" and env.get(overlay_guard) != "1":
+            if overlay_guard in env:
+                game_environment.append(f"{overlay_guard}={env[overlay_guard]}")
+            else:
+                game_unset.extend(["-u", overlay_guard])
+            env[overlay_guard] = "1"
+        if game_unset or game_environment:
+            argv = ["env", *game_unset, *game_environment, *argv]
+
+        if diagnostics is not None:
+            diagnostics.update({
+                "executable": {"path": os.path.realpath(binary), "sha256": _file_sha256(binary)},
+                "arguments": [*flags, "-c", "<game command>"],
+                "environment": {key: env[key][:4096] for key in _DIAGNOSTIC_ENVIRONMENT if key in env},
+                "steamOverlayPreloadStripped": compositor_preloads != preloads,
+            })
+
         temporary = tempfile.TemporaryDirectory(prefix="gameopti-aqueous-")
         directory = Path(temporary.name)
         # -c starts only after Aqueous has established its own display environment.
@@ -483,7 +585,8 @@ def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, 
         display_file = shlex.quote(str(directory / "display"))
         script = f'printf "%s\\n%s\\n%s\\n" "$WAYLAND_DISPLAY" "${{AQUEOUS_SOCKET-}}" "${{AQUEOUS_INSTANCE-}}" > {display_file}; ' + script
         try:
-            process = subprocess.Popen([binary, *flags, "-c", script], env=env, start_new_session=True, shell=False)
+            process = subprocess.Popen([binary, *flags, "-c", script], env=env, start_new_session=True,
+                                       shell=False, stderr=subprocess.PIPE if capture_stderr else None)
         except BaseException:
             temporary.cleanup()
             raise
@@ -504,9 +607,13 @@ def wait_nested(*, timeout=None, heartbeat=None, start_timeout=15) -> int:
             text = completed.read_text().strip()
             if text:
                 return int(text)
-        if process.poll() is not None:
-            raise OSError("Aqueous exited before the game reported completion")
-        if not (Path(temporary.name) / "started").exists() and time.monotonic() >= start_deadline:
+        started = (Path(temporary.name) / "started").exists()
+        exit_code = process.poll()
+        if exit_code is not None:
+            if started:
+                raise OSError(f"Aqueous exited before the game finished (code {exit_code})")
+            raise OSError(f"Aqueous exited before starting the game (code {exit_code})")
+        if not started and time.monotonic() >= start_deadline:
             raise TimeoutError("Aqueous game did not start before the startup deadline")
         if deadline and time.monotonic() >= deadline:
             raise TimeoutError("Nested game did not finish")
@@ -515,11 +622,12 @@ def wait_nested(*, timeout=None, heartbeat=None, start_timeout=15) -> int:
         time.sleep(0.1)
 
 
-def stop_nested() -> None:
+def stop_nested() -> bool:
     global _process, _temporary
     with _lock:
         if _process is None:
-            return
+            return False
+        terminated = False
         try:
             child_file = Path(_temporary.name) / "child"
             if child_file.exists():
@@ -531,6 +639,7 @@ def stop_nested() -> None:
                     pass
             if _process.poll() is None:
                 _process.terminate()
+                terminated = True
                 try:
                     _process.wait(timeout=3)
                 except subprocess.TimeoutExpired:
@@ -544,6 +653,7 @@ def stop_nested() -> None:
         finally:
             _temporary.cleanup()
             _process = _temporary = None
+        return terminated
 
 
 def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, prepare_host=True):
@@ -589,17 +699,35 @@ def record_history(app_id, payload, *, root=GAMES_CONFIG_DIR):
         handle.write(json.dumps({"recordedAt": datetime.now(UTC).isoformat(), **payload}) + "\n")
 
 
+def _record_launch(path, payload):
+    try:
+        _atomic_write(path, json.dumps({"recordedAt": datetime.now(UTC).isoformat(), **payload}) + "\n")
+    except OSError as error:
+        print(f"Aqueous launch report unavailable: {error}", file=sys.stderr)
+
+
 def last_history(app_id, *, root=GAMES_CONFIG_DIR):
-    path = Path(root) / validate_game_key(app_id) / "scope-history.jsonl"
+    directory = Path(root) / validate_game_key(app_id)
+    history = None
     try:
         # Bound the read even after many sessions.
-        with path.open("rb") as handle:
+        with (directory / "scope-history.jsonl").open("rb") as handle:
             handle.seek(0, os.SEEK_END)
             handle.seek(max(0, handle.tell() - 65536))
             lines = handle.read().splitlines()
-        return json.loads(lines[-1]) if lines else None
+            history = json.loads(lines[-1]) if lines else None
     except (OSError, ValueError):
-        return None
+        pass
+    try:
+        with (directory / "scope-last-launch.json").open("rb") as handle:
+            latest = json.loads(handle.read(32768))
+    except (OSError, ValueError):
+        latest = None
+    if isinstance(latest, dict) and (
+        not isinstance(history, dict) or str(latest.get("recordedAt", "")) >= str(history.get("recordedAt", ""))
+    ):
+        return latest
+    return history if isinstance(history, dict) else None
 
 
 def fps_from_log(path, *, since):
@@ -625,22 +753,140 @@ def main(argv=None):
     before = sample_vram()
     started_at = time.time()
     result = 2
+    launch_state = "completed"
+    launch_error = ""
     previous = {}
     rules_context = None
+    process = None
+    stderr_reader = None
+    stderr_tail = bytearray()
+    stderr_truncated = False
+    last_published = None
+    launch_path = root / app_id / "scope-last-launch.json"
+    diagnostics_path = root / app_id / "scope-launch-diagnostics.json"
+    diagnostics = None
+    try:
+        if (launch_path.parent / "scope-launch-diagnostics.enabled").is_file():
+            diagnostics = {}
+    except OSError:
+        pass
+    last_diagnostics = None
+    diagnostics_lock = threading.Lock()
+    mapped_libraries = {}
+    render_nodes = set()
+    open_render_nodes = set()
+    presentation_failures = set()
+    progress = {"compositorStarted": False, "compositorReady": False, "childLaunchAttempted": False,
+                "compositorExitCode": None, "compositorStoppedByRunner": False, "childExitCode": None}
+
+    def sample_process():
+        libraries, nodes = _process_graphics_state(Path(f"/proc/{process.pid}"))
+        with diagnostics_lock:
+            mapped_libraries.update(libraries)
+            open_render_nodes.update(nodes)
+
+    def collect_stderr(stream):
+        nonlocal stderr_truncated
+        pending = b""
+        sample_until = time.monotonic() + 15
+        last_sample = 0
+        with stream:
+            while chunk := stream.read1(4096):
+                stderr_tail.extend(chunk)
+                if len(stderr_tail) > _STDERR_TAIL_BYTES:
+                    stderr_truncated = True
+                    del stderr_tail[:-_STDERR_TAIL_BYTES]
+                if diagnostics is not None:
+                    observed, _, pending = (pending + chunk).rpartition(b"\n")
+                    pending = pending[-256:]
+                    with diagnostics_lock:
+                        render_nodes.update(node.decode("ascii") for node in _RENDER_NODE.findall(observed))
+                        presentation_failures.update(_PRESENTATION_FAILURE.findall(observed))
+                    now = time.monotonic()
+                    if now < sample_until and now - last_sample >= 0.1:
+                        sample_process()
+                        last_sample = now
+                try:
+                    sys.stderr.buffer.write(chunk)
+                    sys.stderr.buffer.flush()
+                except (AttributeError, OSError, ValueError):
+                    pass
+
+    def read_progress():
+        if _temporary is None:
+            return []
+        directory = Path(_temporary.name)
+        try:
+            lines = (directory / "display").read_text().splitlines()
+        except OSError:
+            lines = []
+        if lines and lines[0]:
+            progress["compositorReady"] = True
+        if (directory / "started").exists():
+            progress["childLaunchAttempted"] = True
+        return lines
+
+    def publish(payload):
+        nonlocal last_published, last_diagnostics
+        diagnostic = {
+            "scope": "aqueous", **payload, **progress,
+            "stderrTail": bytes(stderr_tail[-_STDERR_TAIL_BYTES:]).decode("utf-8", errors="ignore"),
+            "stderrTruncated": stderr_truncated,
+        }
+        if diagnostic != last_published:
+            _record_launch(launch_path, diagnostic)
+            last_published = diagnostic
+        if diagnostics is not None:
+            if process is not None and process.returncode is None and time.time() - started_at < 15:
+                sample_process()
+            with diagnostics_lock:
+                libraries = dict(mapped_libraries)
+                snapshot = {**diagnostics, **progress, "launchState": payload["launchState"],
+                            "openRenderNodes": sorted(open_render_nodes), "renderNodesInLog": sorted(render_nodes),
+                            "presentationFailures": [
+                                {"output": output.decode("ascii"), "error": error.decode("ascii")}
+                                for output, error in sorted(presentation_failures)
+                            ]}
+            snapshot["mappedLibraries"] = {
+                path: {"device": device, "inode": inode,
+                       "sha256": _file_sha256(path, identity=(device, inode)) if "exitCode" in payload else None}
+                for path, (device, inode) in libraries.items()
+            }
+            if snapshot != last_diagnostics:
+                _record_launch(diagnostics_path, snapshot)
+                last_diagnostics = snapshot
+
+    publish({"launchState": "starting"})
     try:
         scope = load_profile(app_id, root=root)
         if not is_available():
-            print("Aqueous not installed; direct launch", file=sys.stderr)
+            launch_state = "fallback"
+            launch_error = "Aqueous installation was unavailable at launch"
+            print(f"Aqueous: {launch_error}; starting directly", file=sys.stderr)
+            progress["childLaunchAttempted"] = True
             result = subprocess.call(command, shell=False)
+            progress["childExitCode"] = result
             return result
         rules_context = session_files(app_id, scope, root=root)
         session_env = rules_context.__enter__()
+        if diagnostics is not None:
+            diagnostics["generatedConfig"] = {}
+            for name, path in session_env.items():
+                try:
+                    with Path(path).open(encoding="utf-8") as handle:
+                        diagnostics["generatedConfig"][name] = handle.read(4096)
+                except OSError:
+                    pass
         def interrupted(number, _frame):
             raise InterruptedError(f"Aqueous launch interrupted by signal {number}")
         for number in (signal.SIGTERM, signal.SIGINT):
             previous[number] = signal.signal(number, interrupted)
         flags, launch_env = launch_arguments(scope)
-        launch_nested(scope["appId"], shlex.join(command), flags=flags, extra_env={**launch_env, **session_env})
+        process = launch_nested(scope["appId"], shlex.join(command), flags=flags,
+                                extra_env={**launch_env, **session_env}, capture_stderr=True, diagnostics=diagnostics)
+        progress["compositorStarted"] = True
+        stderr_reader = threading.Thread(target=collect_stderr, args=(process.stderr,), daemon=True)
+        stderr_reader.start()
         next_observation = 0
 
         def observe_window():
@@ -648,10 +894,8 @@ def main(argv=None):
             if time.monotonic() < next_observation:
                 return
             next_observation = time.monotonic() + 2
-            display = Path(_temporary.name) / "display"
-            if not display.exists():
-                return
-            values = display.read_text().splitlines()
+            values = read_progress()
+            publish({"launchState": "running" if progress["childLaunchAttempted"] else "starting"})
             if len(values) < 3 or not values[0]:
                 return
             env = dict(os.environ)
@@ -660,16 +904,40 @@ def main(argv=None):
             _atomic_write(root / app_id / "scope-window.json", json.dumps(observation) + "\n")
 
         result = wait_nested(heartbeat=observe_window)
+        progress["childExitCode"] = result
+        if result:
+            launch_state = "game_failed"
     except (OSError, ValueError, RuntimeError) as error:
-        print(f"Aqueous: {error}", file=sys.stderr)
+        launch_error = str(error)
+        if isinstance(error, InterruptedError):
+            launch_state = "interrupted"
+        elif launch_state == "fallback":
+            launch_state = "direct_launch_failed"
+        elif _temporary is not None and (Path(_temporary.name) / "started").exists():
+            launch_state = "compositor_failed"
+        else:
+            launch_state = "startup_failed"
+        print(f"Aqueous: {launch_error}", file=sys.stderr)
     finally:
-        stop_nested()
+        read_progress()
+        progress["compositorStoppedByRunner"] = stop_nested()
+        if process is not None:
+            progress["compositorExitCode"] = process.returncode
+        if stderr_reader is not None:
+            stderr_reader.join(timeout=0.5)
         if rules_context is not None:
             rules_context.__exit__(None, None, None)
-        _atomic_write(root / app_id / "scope-window.json", json.dumps({
-            "available": False, "focused": None, "state": "finished", "observedAt": time.time()}) + "\n")
         for number, handler in previous.items():
             signal.signal(number, handler)
+        history = {"scope": "aqueous", "launchState": launch_state, "error": launch_error,
+                   "before": before, "exitCode": result, "fps": None, **progress,
+                   "sampleTiming": "before-start/after-exit",
+                   "fpsSource": "Current Performance Analysis MangoHud recording, when present"}
+        try:
+            _atomic_write(root / app_id / "scope-window.json", json.dumps({
+                "available": False, "focused": None, "state": "finished", "observedAt": time.time()}) + "\n")
+        except OSError as error:
+            print(f"Aqueous window status unavailable: {error}", file=sys.stderr)
         try:
             # Reuse real current MangoHud recordings only, never an old baseline.
             if __package__:
@@ -677,11 +945,12 @@ def main(argv=None):
                 log = BaselineSessionRepository().newest_log(app_id)
             else:
                 log = None  # host bridge has no GUI/parser dependencies
-            fps = fps_from_log(log, since=started_at) if log else None
-            record_history(app_id, {"scope": "aqueous", "before": before, "after": sample_vram(), "exitCode": result, "fps": fps,
-                           "sampleTiming": "before-start/after-exit", "fpsSource": "Current Performance Analysis MangoHud recording, when present"}, root=root)
+            history["fps"] = fps_from_log(log, since=started_at) if log else None
+            history["after"] = sample_vram()
+            record_history(app_id, history, root=root)
         except (OSError, ImportError) as error:
             print(f"Aqueous history unavailable: {error}", file=sys.stderr)
+        publish(history)
     return result
 
 

@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 from typing import Any, Mapping
@@ -29,6 +30,10 @@ ACTIVE_SESSION_STATUSES = frozenset({
 })
 
 
+PCI_ADDRESS = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", re.IGNORECASE)
+_SESSION_DIRECTORY = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{10}")
+
+
 class BaselineSessionRepository:
     def __init__(self, root: Path = STATE_DIR / "performance-sessions") -> None:
         self.root = Path(root)
@@ -43,6 +48,7 @@ class BaselineSessionRepository:
         expected_runner_hash: str = "",
         launcher: str = "",
         output_root: Path | None = None,
+        monitor_pci: str = "",
     ) -> BaselineSession:
         """New measurement session.
 
@@ -59,6 +65,8 @@ class BaselineSessionRepository:
             raise ValueError("Unsupported measurement session kind")
         if output_root is not None and not launcher:
             raise ValueError("A separate measurement folder is only used for launcher sessions")
+        if monitor_pci and not PCI_ADDRESS.fullmatch(monitor_pci):
+            raise ValueError("Invalid GPU PCI address for MangoHud monitoring")
         session_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ-") + uuid4().hex[:10]
         directory = self.root / key / session_id
         directory.mkdir(parents=True, mode=0o700)
@@ -68,7 +76,7 @@ class BaselineSessionRepository:
         logs = output / "logs"
         logs.mkdir(parents=True, mode=0o700, exist_ok=output_root is None)
         config = output / "MangoHud-baseline.conf"
-        config.write_text(self._config(logs), encoding="utf-8")
+        config.write_text(self._config(logs, monitor_pci), encoding="utf-8")
         os.chmod(config, 0o600)
         session = BaselineSession(
             session_id,
@@ -486,6 +494,9 @@ class BaselineSessionRepository:
         session = self.create(app_id, game_id)
         target = session.log_directory / "imported.csv"
         shutil.copyfile(resolved, target)
+        (session.directory / "import-source.json").write_text(
+            json.dumps({"filename": resolved.name}, ensure_ascii=False), encoding="utf-8"
+        )
         completed = replace(
             session,
             status="processing",
@@ -598,19 +609,71 @@ class BaselineSessionRepository:
         session = self.load(app_id)
         if session is None or not session.log_directory.is_dir():
             return None
-        candidates = [
-            path for path in session.log_directory.glob("*.csv")
-            if (
-                path.is_file()
-                and not path.name.casefold().endswith("_summary.csv")
-                and path.stat().st_size > 0
-            )
-        ]
-        return max(
-            candidates,
-            key=lambda path: (path.stat().st_size, path.stat().st_mtime_ns),
-            default=None,
-        )
+        return self._select_log(session.log_directory)
+
+    @staticmethod
+    def _select_log(directory: Path) -> Path | None:
+        candidates = []
+        if directory.is_symlink():
+            return None
+        for path in directory.glob("*.csv"):
+            if path.name.casefold().endswith("_summary.csv") or path.is_symlink():
+                continue
+            try:
+                info = path.stat()
+                if path.is_file() and 0 < info.st_size <= 128 * 1024 * 1024:
+                    candidates.append((info.st_size, info.st_mtime_ns, path))
+            except OSError:
+                continue
+        return max(candidates)[2] if candidates else None
+
+    def saved_logs(self, app_id: object, output_root: Path | None = None) -> dict[str, Path]:
+        key = validate_game_key(app_id)
+        root = self.root / key
+        current = self.load(key)
+        active_id = current.id if current and current.status in ACTIVE_SESSION_STATUSES else ""
+        logs = {}
+        for folder in sorted(root.glob("*"), reverse=True):
+            session_id = folder.name
+            if (session_id == active_id or not _SESSION_DIRECTORY.fullmatch(session_id)
+                    or folder.is_symlink() or not folder.is_dir()):
+                continue
+            path = self._select_log(folder / "logs")
+            if path is None and output_root is not None:
+                external = output_root / key / session_id
+                if not external.is_symlink():
+                    path = self._select_log(external / "logs")
+            if path is not None:
+                logs[session_id] = path
+        return logs
+
+    @staticmethod
+    def saved_log_name(path: Path) -> str:
+        if path.name != "imported.csv":
+            return path.name
+        metadata = path.parent.parent / "import-source.json"
+        try:
+            if metadata.is_symlink() or metadata.stat().st_size > 8192:
+                return ""
+            name = json.loads(metadata.read_text(encoding="utf-8")).get("filename")
+            return name if isinstance(name, str) else ""
+        except (OSError, ValueError, AttributeError):
+            return ""
+
+    def monitor_pci(self, app_id: object) -> str:
+        path = self.root / validate_game_key(app_id) / "monitor-pci"
+        try:
+            choice = path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            return ""
+        return choice if PCI_ADDRESS.fullmatch(choice) else ""
+
+    def set_monitor_pci(self, app_id: object, choice: str) -> None:
+        if choice and not PCI_ADDRESS.fullmatch(choice):
+            raise ValueError("Invalid GPU PCI address for MangoHud monitoring")
+        from .measured_optimization.store import atomic_write
+        path = self.root / validate_game_key(app_id) / "monitor-pci"
+        atomic_write(path, (choice.casefold() + "\n").encode())
 
     def artifact_diagnostics(self, app_id: object) -> dict[str, object]:
         session = self.load(app_id)
@@ -670,7 +733,7 @@ class BaselineSessionRepository:
         return result if result.tzinfo is not None else result.replace(tzinfo=UTC)
 
     @staticmethod
-    def _config(log_directory: Path) -> str:
+    def _config(log_directory: Path, monitor_pci: str = "") -> str:
         return "\n".join((
             "# Managed by Game Optimization Linux for one baseline session",
             "fps",
@@ -688,6 +751,7 @@ class BaselineSessionRepository:
             "autostart_log=1",
             "log_duration=14400",
             "log_interval=100",
+            *([f"pci_dev={monitor_pci}"] if monitor_pci else []),
             "permit_upload=0",
             "",
         ))

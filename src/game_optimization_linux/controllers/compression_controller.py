@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 import logging
 import os
@@ -518,13 +518,34 @@ class CompressionController:
         )
 
     def _reload_tasks(self, *, emit_signal: bool = True) -> None:
-        rows = [
+        service_rows = [
             task_to_qml(task) for task in self._app._task_service.list_tasks()
-        ] + [dict(task) for task in self._app._operational_tasks.values()]
+        ]
+        self._app._tasks = self._task_rows(service_rows)
+        if emit_signal:
+            self._app.tasksChanged.emit()
+
+    def _task_rows(
+        self, service_rows: Sequence[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        operational_rows = [
+            dict(task) for task in self._app._operational_tasks.values()
+        ]
+        rows = self._app._bounded_task_rows([*service_rows, *operational_rows])
+        if not rows:
+            return rows
+        # Reuse the library's resolved artwork during progress polling.
+        presented_games = {game["id"]: game for game in self._app.games}
         for row in rows:
-            game = self._app._domain_games.get(str(row.get("gameId", "")))
-            if game is not None:
-                presented_game = self._app._present_game(game)
+            game_id = str(row.get("gameId", ""))
+            presented_game = presented_games.get(game_id)
+            if presented_game is None:
+                # Steam tools can have task history while hidden in Games.
+                game = self._app._domain_games.get(game_id)
+                if game is not None:
+                    presented_game = self._app._present_game(game)
+                    presented_games[game_id] = presented_game
+            if presented_game is not None:
                 row.update(
                     {
                         "steamAppId": presented_game.get("steamAppId", ""),
@@ -543,14 +564,10 @@ class CompressionController:
                         ),
                     }
                 )
-            elif str(row.get("gameId", "")).startswith("steam-"):
-                row["steamAppId"] = str(row["gameId"]).removeprefix("steam-")
+            elif game_id.startswith("steam-"):
+                row["steamAppId"] = game_id.removeprefix("steam-")
                 row["launcher"] = "Steam"
-        self._app._tasks = self._app._bounded_task_rows(
-            rows
-        )
-        if emit_signal:
-            self._app.tasksChanged.emit()
+        return rows
 
     def _poll_tasks(self) -> None:
         if self._app._shutdown_requested or self._app._task_poll_active:
@@ -570,9 +587,7 @@ class CompressionController:
                 self._app._task_service.tick(step=1.5)
             domain_tasks = list(self._app._task_service.list_tasks())
             service_tasks = [task_to_qml(task) for task in domain_tasks]
-            updated = self._app._bounded_task_rows(
-                service_tasks + [dict(task) for task in self._app._operational_tasks.values()]
-            )
+            updated = self._task_rows(service_tasks)
         except KeyboardInterrupt:
             self._app._task_poll_active = False
             logger.info("Keyboard interrupt received while polling tasks")
@@ -607,6 +622,17 @@ class CompressionController:
             if status not in _TERMINAL_STATUSES or task_id in self._app._reported_terminal_tasks:
                 continue
             self._app._reported_terminal_tasks.add(task_id)
+            if task.task_type is TaskType.COMPRESSION:
+                result = task.result or {}
+                logger.log(
+                    logging.ERROR if status == TaskStatus.FAILED.value else logging.INFO,
+                    "Compression task finished: task=%s game=%s status=%s files=%s "
+                    "bytes=%s verification=%s saved_bytes=%s warnings=%r error=%s",
+                    task_id, task.game_id, result.get("status", status),
+                    result.get("processed_files", 0), result.get("processed_bytes", 0),
+                    result.get("verification_state", ""), result.get("actual_saved_bytes"),
+                    result.get("warnings", ()), presented.get("error") or "",
+                )
             if task.task_type is TaskType.VERIFICATION:
                 self._app.toastDismissRequested.emit(_MEASUREMENT_AUTH_TOAST)
             verification_propagated = True
@@ -714,9 +740,10 @@ class CompressionController:
                         )
             elif status == TaskStatus.FAILED.value:
                 self._app._pending_automatic_games.discard(task.game_id)
-                logger.error(
-                    "Task %s failed: %s", task_id, presented.get("error") or "unknown"
-                )
+                if task.task_type is not TaskType.COMPRESSION:
+                    logger.error(
+                        "Task %s failed: %s", task_id, presented.get("error") or "unknown"
+                    )
                 self._app._emit_toast(f"{presented['name']} failed", "error")
             elif status == TaskStatus.CANCELLED.value:
                 self._app._pending_automatic_games.discard(task.game_id)

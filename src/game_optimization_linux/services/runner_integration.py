@@ -65,6 +65,7 @@ def _known_appimage(filename: str, *identity: int) -> bool:
             "usr/lib/python3.13/site-packages/game_optimization_linux/runner.py": {
                 "dc3eafe1a3a9cff8bd50b1fe3df9bf25038b950a491b37b3bf5912fbbb08691a",  # 2.3.0 Beta
                 "0a4010ace7783e9067609014bd81a696d72624b39c925d8ba4e245a06dbece53",  # 2.4.0
+                "c5460ecec51a077443f60c313a9ddb47a564f58ed08d632fcfac058491a4df11",  # 2.4.0 runner with Aqueous diagnostics
             },
         }
         for member, expected in members.items():

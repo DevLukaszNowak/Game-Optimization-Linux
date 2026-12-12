@@ -1480,7 +1480,7 @@ class BtrfsCompressionProvider:
         forbidden = {"sudo", "pkexec", "chattr", "inspect-internal", "dump-tree"}
         if any(item.casefold() in forbidden for item in argv):
             raise CompressionProviderError("A forbidden command was rejected")
-        logger.info("Starting compression helper argv=%r", argv)
+        logger.debug("Starting compression helper argv=%r", argv)
         environment = {
             "PATH": os.environ.get("PATH", ""),
             "LANG": "C",
@@ -1498,7 +1498,8 @@ class BtrfsCompressionProvider:
                 pass_fds=pass_fds,
             )
             self._check_cancel(cancel_event)
-            logger.info(
+            logger.log(
+                logging.WARNING if completed.returncode or completed.stderr else logging.DEBUG,
                 "Compression helper finished argv=%r exit_code=%d stderr=%r",
                 argv,
                 int(completed.returncode),
@@ -1540,7 +1541,8 @@ class BtrfsCompressionProvider:
                 completed = subprocess.CompletedProcess(
                     argv, process.returncode, stdout, stderr
                 )
-                logger.info(
+                logger.log(
+                    logging.WARNING if completed.returncode or completed.stderr else logging.DEBUG,
                     "Compression helper finished argv=%r exit_code=%d stderr=%r",
                     argv,
                     int(completed.returncode),

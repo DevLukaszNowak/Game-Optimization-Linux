@@ -4,7 +4,7 @@ GameOpti is built from one manifest, `io.github.DevVoidPL.GameOptimizationLinux.
 It uses the Qt/QML frontend and the Freedesktop 25.08 runtime. Couch Edition is
 retired, so there is no separate edition manifest any more.
 
-The App ID stays `io.github.DevVoidPL.GameOptimizationLinux`. The 2.4.0 bundle uses
+The App ID stays `io.github.DevVoidPL.GameOptimizationLinux`. The bundle uses
 the `stable` branch. Beta and stable share user data within the same installation
 scope. See the [installation guide](../docs/install-2.4.0.md) before switching.
 
@@ -20,7 +20,7 @@ flatpak run org.flatpak.Builder --user --force-clean --disable-rofiles-fuse   --
 Export the bundle from the repository:
 
 ```sh
-flatpak build-bundle ../gameopti-repo   ../GameOpti-2.4.0-x86_64.flatpak io.github.DevVoidPL.GameOptimizationLinux stable
+flatpak build-bundle ../gameopti-repo   ../Game-Optimization-Linux-2.5.0-x86_64.flatpak io.github.DevVoidPL.GameOptimizationLinux stable
 ```
 
 ## Host components and permissions

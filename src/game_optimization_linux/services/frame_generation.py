@@ -11,7 +11,10 @@ import struct
 
 from ..config import GAMES_CONFIG_DIR, STATE_DIR
 from ..models.mangohud import validate_game_key
-from .frame_generation_artifacts import FrameGenerationArtifacts, LAYER_NAMES, VERSIONS, file_hash
+from .frame_generation_access import LAUNCHERS, MAKO_FLATPAK_BLOCKER
+from .frame_generation_artifacts import (
+    FrameGenerationArtifacts, MAKO_LEGACY_VERSION, MAKO_MODEL_FILES, MAKO_VERSION, file_hash,
+)
 from .host_bootstrap import host_home_directory
 from .frame_generation_isolation import GATE_KEYS, backend_for_layer, discover_layers, isolation_plan, selected_blocker
 from .mangohud import _atomic_write
@@ -21,6 +24,7 @@ DEFAULTS = {
     "lsfg": {"multiplier": 2, "flow_scale": 1.0, "performance_mode": False, "allow_fp16": True,
              "pacing": "vsync", "preserve_swapchain_image_count": False},
     "mako": {"multiplier": 2, "flow_scale": 0.8, "performance_mode": False, "allow_fp16": True,
+             "frame_generation_model": "mako-fg", "mako_fg_mode": "balanced",
              "adaptive": False, "target_fps": 120, "adaptive_max_multiplier": 3,
              "adaptive_auto_base_fps_cap": False, "base_fps_cap": 0,
              "adaptive_stable_cadence": True, "swapchain_image_count_compatibility": False},
@@ -35,6 +39,8 @@ ALLOWED_ENV = {*GATE_KEYS, "ENABLE_MAKO", "AFMF_ENABLE", "LSFGVK_CONFIG", "LSFGV
                "VK_LOADER_LAYERS_DISABLE", "VK_LOADER_LAYERS_ENABLE", "VK_LOADER_LAYERS_ALLOW", "AFMF_LOG",
                "AFMF_PERFORMANCE_MODE", "AFMF_SEARCH_MODE", "AFMF_FAST_MOTION_RESPONSE", "AFMF_PACING",
                "AFMF_GOVERNOR", "AFMF_MIN_FPS", "AFMF_HUD_DETECT", "AFMF_GAMESCOPE", "LSFGVK_ENV", "MAKO_ENV"}
+
+MAKO_APPLY_VERSION = "The installed MAKO version changed. Review the saved model and Apply frame generation again."
 
 
 @dataclass(frozen=True)
@@ -60,7 +66,12 @@ def load_profile(key, root=GAMES_CONFIG_DIR):
     path = profile_path(key, root)
     value = json.loads(path.read_text()) if path.is_file() else {"backend": "off", "settings": {}}
     if value.get("backend") not in {"off", *DEFAULTS}: raise ValueError("Invalid frame-generation backend")
-    return {**value, "settings": {k: {**v, **value.get("settings", {}).get(k, {})} for k, v in DEFAULTS.items()}}
+    stored = value.get("settings", {})
+    settings = {k: {**v, **stored.get(k, {})} for k, v in DEFAULTS.items()}
+    if "frame_generation_model" not in stored.get("mako", {}) and (
+            value["backend"] == "mako" or value.get("dlls", {}).get("mako")):
+        settings["mako"]["frame_generation_model"] = "lossless-scaling"
+    return {**value, "settings": settings}
 
 
 def checked_settings(backend, values):
@@ -83,16 +94,35 @@ def checked_settings(backend, values):
         else:
             choices = {"performance_mode": {"auto", "quality", "performance"},
                        "search_mode": {"auto", "standard", "high"}, "fast_motion_response": {"blend", "repeat"},
+                       "frame_generation_model": {"mako-fg", "lossless-scaling"},
+                       "mako_fg_mode": {"quality", "balanced", "performance", "extra-performance"},
                        "pacing": {"vsync"}}
-            if value not in choices[name]: raise ValueError(f"Invalid choice: {name}")
+            if not isinstance(value, str) or value not in choices[name]: raise ValueError(f"Invalid choice: {name}")
         result[name] = value
     return result
 
 
-def render_config(backend, key, executable, dll, settings, log_path):
+def uses_mako_model(component_version, settings):
+    return component_version == MAKO_VERSION and settings["frame_generation_model"] == "mako-fg"
+
+
+def validated_dll(state, backend, component_version):
+    dll = state.get("dlls", {}).get(backend, "")
+    receipt = state.get("validation", {}).get(backend, {})
+    if dll and receipt.get("componentVersion") == component_version:
+        try:
+            if Path(dll).is_file() and file_hash(dll) == receipt.get("sha256"):
+                return dll
+        except OSError:
+            pass
+    return ""
+
+
+def render_config(backend, key, executable, dll, settings, log_path, *, component_version=MAKO_LEGACY_VERSION):
     # JSON strings and booleans are valid TOML basic strings and booleans.
-    lines = ["version = 2", "[global]", "dll = " + json.dumps(dll),
-             "allow_fp16 = " + json.dumps(settings["allow_fp16"])]
+    lines = ["version = 2", "[global]", "allow_fp16 = " + json.dumps(settings["allow_fp16"])]
+    if backend != "mako" or not uses_mako_model(component_version, settings):
+        lines.append("dll = " + json.dumps(dll))
     if backend == "lsfg":
         lines += ['log_level = "info"', "log_file = " + json.dumps(str(log_path))]
     lines += ["[[profile]]", "name = " + json.dumps("gameopti-" + key),
@@ -101,7 +131,10 @@ def render_config(backend, key, executable, dll, settings, log_path):
         lines += ["frame_generation_provisioned = true", "frame_generation_enabled = true",
                   "scaling_enabled = false", 'pacing = "none"']
     for name, value in settings.items():
-        if name != "allow_fp16": lines.append(name + " = " + json.dumps(value))
+        if name == "allow_fp16" or (backend == "mako" and component_version != MAKO_VERSION
+                                      and name in {"frame_generation_model", "mako_fg_mode"}):
+            continue
+        lines.append(name + " = " + json.dumps(value))
     return "\n".join(lines) + "\n"
 
 
@@ -166,9 +199,13 @@ def resolve_launch(key, root=GAMES_CONFIG_DIR, *, inherited=None, gamescope=Fals
     opti = json.loads(opti_path.read_text()) if opti_path.is_file() else {}
     from .post_processing import load_profile as post_profile
     pp = post_profile(key, root)
+    status = components.status(backend)
     if backend == "afmf" and opti.get("installation_state") in {"installed", "modified", "missing"}:
         raise ValueError("afmf-linux upstream does not support OptiScaler injectors. Preserve OptiScaler and choose lsfg-vk/MAKO, or restore it explicitly on its own page")
     if backend == "mako":
+        launcher_flatpak = state.get("launcherFlatpak") or inherited.get("FLATPAK_ID") in LAUNCHERS.values()
+        if status.get("modelVersion") and launcher_flatpak:
+            raise ValueError(MAKO_FLATPAK_BLOCKER)
         optimization_path = Path(root) / key / "optimization.json"
         optimization = json.loads(optimization_path.read_text()) if optimization_path.is_file() else {}
         if optimization.get("gamescope_hdr") or str((inherited or {}).get("DXVK_HDR", "")) == "1":
@@ -177,22 +214,24 @@ def resolve_launch(key, root=GAMES_CONFIG_DIR, *, inherited=None, gamescope=Fals
             raise ValueError("MAKO + ReShade loader coexistence has not been verified; select Off on one page and Apply")
         hud_path = Path(root) / key / "mangohud.json"
         hud = json.loads(hud_path.read_text()) if hud_path.is_file() else {}
-        if hud.get("enabled") and state.get("launcherFlatpak"):
+        hud_enabled = hud.get("enabled") or inherited.get("MANGOHUD") == "1"
+        if hud_enabled and launcher_flatpak:
             raise ValueError("Standalone MAKO's host MangoHud integration is unavailable inside a launcher Flatpak. Disable the in-game HUD explicitly or select another generator")
-        if pp.get("backend") == "vkbasalt" and pp.get("effects") and hud.get("enabled"):
+        if pp.get("backend") == "vkbasalt" and pp.get("effects") and hud_enabled:
             raise ValueError("MAKO supports vkBasalt or MangoHud in the game, not both. Disable one in its page, or select lsfg-vk")
-        if hud.get("enabled") and (host_home_directory() / ".config/mako-render/mangohud.conf").is_file():
+        xdg_config = Path(inherited.get("XDG_CONFIG_HOME") or host_home_directory() / ".config")
+        if hud.get("enabled") and (xdg_config / "mako-render/mangohud.conf").is_file():
             raise ValueError("MAKO's launcher would select its independent MangoHud configuration. Preserve it and select another generator, or disable the in-game HUD explicitly")
     if str((inherited or {}).get("PROTON_USE_WINED3D", "")) == "1":
         raise ValueError("Selected frame generator requires Vulkan; PROTON_USE_WINED3D=1 selects OpenGL")
-    status = components.status(backend)
     if not status["installed"]: raise ValueError(status.get("error", "Selected frame generator is not installed"))
+    component_version = status["version"]
     directory = components.directory(backend)
     config = profile_path(key, root).parent / "frame-generation" / (backend + ".toml")
+    if backend == "mako" and state.get("makoConfigVersion", MAKO_LEGACY_VERSION) != component_version:
+        raise ValueError(MAKO_APPLY_VERSION)
     if backend in {"lsfg", "mako"}:
-        dll = Path(state.get("dlls", {}).get(backend, ""))
-        receipt = state.get("validation", {}).get(backend, {})
-        if not dll.is_file() or file_hash(dll) != receipt.get("sha256") or receipt.get("componentVersion") != status["version"]:
+        if (backend == "lsfg" or not uses_mako_model(component_version, state["settings"][backend])) and not validated_dll(state, backend, component_version):
             raise ValueError("Lossless Scaling files changed or were not validated for this backend")
         if not config.is_file(): raise ValueError("Per-game frame-generation configuration is missing")
     if backend == "lsfg":
@@ -205,7 +244,10 @@ def resolve_launch(key, root=GAMES_CONFIG_DIR, *, inherited=None, gamescope=Fals
         environment.update(ENABLE_MAKO="1", MAKO_CONFIG=str(config),
                            MAKO_LAUNCH_CONFIG=str(config.with_suffix(".launcher.conf")))
         prefix = ["env", "-u", "DISABLE_MAKO", "-u", "MAKO_ENV", "-u", "MAKO_PROFILE",
-                  "-u", "MAKO_PROFILE_FALLBACK", "-u", "MAKO_FOLLOW_CURRENT_PROFILE", str(directory / "bin/mako-launch")]
+                  "-u", "MAKO_PROFILE_FALLBACK", "-u", "MAKO_FOLLOW_CURRENT_PROFILE", "-u", "MAKO_ALLOW_COMPETING_LAYERS"]
+        if component_version == MAKO_VERSION:
+            prefix += ["-u", "MAKO_FG_PACKAGE"]
+        prefix.append(str(directory / "bin/mako-launch"))
     else:
         settings = checked_settings(backend, state["settings"][backend])
         environment.pop("DISABLE_AFMF", None)
@@ -291,7 +333,7 @@ class FrameGenerationService:
         self._save(game.profile_key, state)
         return self.status(game)
 
-    def compatibility(self, game, backend, executable, binary):
+    def compatibility(self, game, backend, executable, binary, component=None):
         errors = []
         if backend == "off": return errors
         if backend == "afmf" and binary.get("bits") != 64: errors.append("afmf-linux 1.3.1 has no published 32-bit layer")
@@ -302,6 +344,8 @@ class FrameGenerationService:
         if backend == "afmf" and opti.installation_state in {"installed", "modified", "missing"}:
             errors.append("afmf-linux upstream does not support OptiScaler injectors. Preserve OptiScaler and choose lsfg-vk/MAKO, or restore it explicitly on its own page")
         if backend == "mako":
+            if (component or {}).get("modelVersion") and game.launcher_variant == "flatpak":
+                errors.append(MAKO_FLATPAK_BLOCKER)
             optimization_path = Path(self.root) / game.profile_key / "optimization.json"
             optimization = json.loads(optimization_path.read_text()) if optimization_path.is_file() else {}
             if optimization.get("gamescope_hdr"):
@@ -324,7 +368,11 @@ class FrameGenerationService:
         state = load_profile(key, self.root)
         backend = values.get("backend", "off")
         if backend not in {"off", *DEFAULTS}: raise ValueError("Unknown frame generator")
-        settings = {b: checked_settings(b, values.get("settings", {}).get(b, state["settings"][b])) for b in DEFAULTS}
+        candidate = {**state["settings"], **values.get("settings", {})}
+        model = candidate["mako"]
+        if isinstance(model, dict):
+            candidate["mako"] = {**state["settings"]["mako"], **model}
+        settings = {b: checked_settings(b, candidate[b]) for b in DEFAULTS}
         if backend == "off":
             # Disabling must remain possible after a component/executable disappears.
             if self.post.optiscaler._process_detector(game.install_path): raise ValueError("The game is currently running")
@@ -333,7 +381,8 @@ class FrameGenerationService:
             return self.status(game)
         executable = self.post.executable(game)
         self.post._safe(game, executable)
-        errors = self.compatibility(game, backend, executable, inspect_binary(executable))
+        component = self.artifacts.status(backend)
+        errors = self.compatibility(game, backend, executable, inspect_binary(executable), component)
         api = values.get("api", state.get("api", "auto"))
         if api not in {"auto", "vulkan", "dxvk", "vkd3d"}: raise ValueError("Invalid Vulkan launch path")
         if backend != "off":
@@ -350,9 +399,8 @@ class FrameGenerationService:
             opti = self.post.optiscaler.profile_repository.load(key)
             if opti.installation_state == "installed" and not values.get("internalFgOff", False):
                 errors.append("Confirm internal/in-game frame generation is off before selecting an external generator; the upscaler is preserved")
-            component = self.artifacts.status(backend)
             if not component["installed"]: errors.append(component.get("error", "Download and install the selected backend first"))
-            elif not self.environment_check(game, backend).get("available"):
+            elif not self.environment_check(game, backend, component).get("available"):
                 errors.append("Component/dependencies are not available inside the selected launch environment; see diagnostics")
         if errors: raise ValueError("\n".join(errors))
         state.update(backend=backend, settings=settings, componentRoot=str(self.artifacts.root),
@@ -360,25 +408,34 @@ class FrameGenerationService:
                      internalFgOff=bool(values.get("internalFgOff", False)), launcherFlatpak=game.launcher_variant == "flatpak")
         directory = profile_path(key, self.root).parent / "frame-generation"
         if backend in {"lsfg", "mako"}:
-            dll = state.get("dlls", {}).get(backend, "")
-            receipt = state.get("validation", {}).get(backend, {})
-            if not dll or not Path(dll).is_file() or file_hash(dll) != receipt.get("sha256") or receipt.get("componentVersion") != self.artifacts.status(backend)["version"]:
-                raise ValueError("Discover/select and validate Lossless Scaling for this backend first")
+            component_version = component["version"]
+            if backend == "mako" and component_version != MAKO_VERSION:
+                settings[backend]["frame_generation_model"] = "lossless-scaling"
+            dll = ""
+            if backend == "lsfg" or not uses_mako_model(component_version, settings[backend]):
+                dll = validated_dll(state, backend, component_version)
+                if not dll:
+                    raise ValueError("Discover/select and validate Lossless Scaling for this backend first")
             config = directory / (backend + ".toml")
-            _atomic_write(config, render_config(backend, key, executable, dll, settings[backend], directory / "lsfg.log"))
+            _atomic_write(config, render_config(backend, key, executable, dll, settings[backend], directory / "lsfg.log",
+                                                component_version=component_version))
             if backend == "mako":
                 _atomic_write(config.with_suffix(".launcher.conf"), "version=1\nenable_zink=0\nforce_alsa_audio=0\ndisable_steam_overlay=1\ndisable_hdr_exposure=1\n")
+                state["makoConfigVersion"] = component_version
         self._save(key, state)
         return self.status(game)
 
-    def environment_check(self, game, backend):
+    def environment_check(self, game, backend, component):
         directory = self.artifacts.directory(backend)
         bits = inspect_binary(self.post.executable(game))["bits"]
         paths = ([directory / ("lib/liblsfg-vk-layer.x86.so" if bits == 32 else "lib/liblsfg-vk-layer.so")] if backend == "lsfg"
                  else [directory / ("lib32/libmako-render.so" if bits == 32 else "lib/libmako-render.so"), directory / "bin/mako-launch"]
                  if backend == "mako" else [directory / "libafmf-linux.so"])
-        app_id = {"Steam": "com.valvesoftware.Steam", "Heroic": "com.heroicgameslauncher.hgl",
-                  "Lutris": "net.lutris.Lutris"}.get(game.launcher.value, "") if game.launcher_variant == "flatpak" else ""
+        app_id = LAUNCHERS.get(game.launcher.value, "") if game.launcher_variant == "flatpak" else ""
+        if backend == "mako" and component.get("modelVersion"):
+            if app_id:
+                return {"available": False, "details": MAKO_FLATPAK_BLOCKER}
+            paths.extend(directory / file for file in MAKO_MODEL_FILES)
         if app_id: paths.append(profile_path(game.profile_key, self.root).parent / "frame-generation")
         return self.host.frame_generation_environment(app_id, [str(p) for p in paths]) if self.host else {"available": False}
 
@@ -390,7 +447,8 @@ class FrameGenerationService:
             binary = inspect_binary(executable)
         except (OSError, ValueError, RuntimeError) as error: errors.append(str(error))
         backend = state["backend"]
-        if executable: errors += self.compatibility(game, backend, executable, binary)
+        components = {b: self.artifacts.status(b) for b in DEFAULTS}
+        if executable: errors += self.compatibility(game, backend, executable, binary, components.get(backend))
         processes = self.host.game_process_modules(executable.name) if executable and self.host else ()
         # Match the full installation path, not merely a common/truncated exe name.
         def canonical(value):
@@ -401,24 +459,23 @@ class FrameGenerationService:
         loaded = [p["processId"] for p in processes if directory and any(modules[backend] in m and canonical(m).is_relative_to(directory) for m in p.get("modules", []))]
         foreign = sorted({m for p in processes for m in p.get("modules", []) if any(name in m for name in (*modules.values(), "liblsfg-vk.so"))
                           and (not directory or not canonical(m).is_relative_to(directory))})
-        components = {b: self.artifacts.status(b) for b in DEFAULTS}
         opti = self.post.optiscaler.profile_repository.load(game.profile_key)
         from ..providers.steam import steam_update_activity
         update = steam_update_activity(game)
         for b, component in components.items():
             if component["installed"]:
                 try:
-                    component["environmentCheck"] = self.environment_check(game, b) if executable else {"available": False, "details": "\n".join(errors)}
+                    component["environmentCheck"] = self.environment_check(game, b, component) if executable else {"available": False, "details": "\n".join(errors)}
                 except (OSError, ValueError, RuntimeError) as error:
                     component["environmentCheck"] = {"available": False, "details": str(error)}
-            component["blockers"] = self.compatibility(game, b, executable, binary) if executable else errors
+            component["blockers"] = self.compatibility(game, b, executable, binary, component) if executable else errors
             component["optiScalerConflict"] = b == "afmf" and opti.installation_state in {"installed", "modified", "missing"}
-            dll = Path(state.get("dlls", {}).get(b, ""))
-            receipt = state.get("validation", {}).get(b, {})
-            try:
-                component["modelsValidated"] = bool(b == "afmf" or (component["installed"] and dll.is_file()
-                    and receipt.get("componentVersion") == component["version"] and file_hash(dll) == receipt.get("sha256")))
-            except OSError: component["modelsValidated"] = False
+            version = component.get("version", "")
+            component["dllValidated"] = bool(component["installed"] and version and validated_dll(state, b, version))
+            component["modelsValidated"] = bool(b == "afmf" or component["dllValidated"]
+                or (b == "mako" and component.get("modelVersion") and uses_mako_model(version, state["settings"][b])))
+            if b == "mako" and backend == b and component["installed"]:
+                component["needsApply"] = state.get("makoConfigVersion", MAKO_LEGACY_VERSION) != version
         runner = {}
         if game.launcher.value == "Steam":
             from .runner_integration import RunnerIntegration

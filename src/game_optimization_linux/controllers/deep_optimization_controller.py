@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 from pathlib import Path
 from threading import Event, Lock
@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QTimer, QUrl
 
 from ..models.deep_optimization import DEEP_CATEGORIES, SAFETY_LEVELS, DeepOptimizationPlan
+from ..services.deep_classify import LANGUAGE_CODES
 from ..services.deep_optimization import (
     DeepAnalysisRepository,
     DeepOptimizationAnalyzer,
@@ -133,17 +134,19 @@ class DeepOptimizationController:
                 group.to_dict() for group in plan.groups if group.scope == "global"
             ] if plan is not None else [],
             "filter": safety_filter if safety_filter in SAFETY_LEVELS else "all",
+            "supportedLanguageCodes": sorted(LANGUAGE_CODES),
         }
 
     def set_language(self, game_id: str, language: str) -> dict[str, Any]:
         plan = self._plan(game_id)
         if plan is not None:
-            updated = apply_target_language(plan, language)
-            self._plans[game_id] = updated
+            updated = replace(apply_target_language(plan, language), target_language_source="manual")
             try:
                 self._repository.save(updated)
             except (OSError, ValueError) as error:
                 logger.warning("Could not store the deep analysis language: %s", error)
+            else:
+                self._plans[game_id] = updated
             self._app.deepAnalysisChanged.emit(game_id)
         return self.state(game_id)
 
@@ -188,7 +191,10 @@ class DeepOptimizationController:
             if loaded is None:
                 return None
             self._plans[game_id] = loaded
-        return self._plans[game_id]
+        plan = self._plans[game_id]
+        settings = getattr(self._app, "_settings_model", None)
+        return apply_target_language(plan, plan.target_language,
+                                     getattr(settings, "always_keep_languages", ()))
 
     def _poll(self) -> None:
         for game_id, job in tuple(self._jobs.items()):
@@ -206,6 +212,10 @@ class DeepOptimizationController:
                 self._status[game_id] = {"status": "failed", "error": str(error) or type(error).__name__}
             else:
                 if plan.status == "completed":
+                    previous = self._plans.get(game_id) or self._repository.load(game_id)
+                    if previous is not None and previous.target_language_source == "manual":
+                        plan = replace(apply_target_language(plan, previous.target_language),
+                                       target_language_source="manual")
                     self._plans[game_id] = plan
                     try:
                         self._repository.save(plan)

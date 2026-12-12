@@ -606,6 +606,11 @@ class MangoHudDetector:
         return replace(base, available=available, version=version, supported_keys=keys, message=message), {
             "environment": flatpak_id or "host / Steam Linux Runtime",
             "versionVerified": verified, "checked": bool(runtime.get("checked", bool(version))),
+            # pci_dev is documented at least as far back as MangoHud 0.6.9.
+            "pciMonitoring": available and bool(
+                (match and tuple(map(int, match.groups())) >= (0, 6, 9))
+                or re.search(r"(?m)^\s*#?\s*pci_dev\s*=", example)
+            ),
             "layer32": runtime.get("layer32", any(p.is_file() and p.name.endswith(".x86.json") for p in self.layer_paths)),
             "layer64": runtime.get("layer64", base.layer_available),
         }

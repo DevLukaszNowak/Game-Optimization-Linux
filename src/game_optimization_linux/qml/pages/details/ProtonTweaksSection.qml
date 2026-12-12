@@ -8,11 +8,16 @@ import "../.." as App
 SurfaceCard {
     id: section
     signal integrationRequested()
+    signal advancedRequested()
     property var controller
     property var gameData: ({})
-    property bool collapsible: false
-    property bool expanded: !collapsible
-    readonly property bool detailsOpen: !collapsible || expanded
+    property bool canShowAdvanced: false
+    readonly property bool detailsOpen: canShowAdvanced && advanced
+    readonly property var commonIds: ["wayland", "disable_hdr", "prefer_sdl", "proton_log"]
+    readonly property var commonEntries: entries.filter(entry => commonIds.indexOf(entry.id) >= 0)
+    readonly property var advancedEntries: detailsOpen
+        ? entries.filter(entry => category(entry) === categoryIndex && commonIds.indexOf(entry.id) < 0)
+        : []
     readonly property string gameId: String(gameData && gameData.id || "")
     property var entries: []
     property var states: ({})
@@ -28,6 +33,7 @@ SurfaceCard {
     readonly property int captionSize: 12
     readonly property var categories: [qsTr("Display and input"), qsTr("Latency"), qsTr("Diagnostics"), qsTr("Compatibility")]
     padding: 14
+    readonly property bool canSave: dirty && previewed && !(previewData.conflicts || []).length && !(previewData.unsupported || []).length
 
     function labelFor(id, fallback) {
         var labels = {
@@ -112,7 +118,7 @@ SurfaceCard {
     function reset(all) {
         var next = Object.assign({}, states)
         for (var i=0; i<entries.length; i++)
-            if (all || category(entries[i]) === categoryIndex) delete next[entries[i].id]
+            if (all || (category(entries[i]) === categoryIndex && commonIds.indexOf(entries[i].id) < 0)) delete next[entries[i].id]
         states = next; dirty = true; previewed = false; previewData = ({})
     }
     function preview() {
@@ -132,77 +138,175 @@ SurfaceCard {
         return Object.keys(env).sort().map(function(key) { return key+"="+env[key] }).join("\n") || qsTr("No GameOpti overrides")
     }
 
-    contentItem: ColumnLayout {
-        spacing: 12
+    component TweakControl: ColumnLayout {
+        id: field
+        required property var entry
+        readonly property string tweakId: String(entry.id)
+        property bool showHelp: false
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        spacing: 4
+
         RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth:true; text:qsTr("Proton Tweaks"); color:App.Theme.text; font.pixelSize:20; font.bold:true }
-            StatusBadge { text:section.dirty ? qsTr("Unsaved changes") : qsTr("Saved settings"); status:section.dirty ? "warning" : "neutral" }
-        }
-        AppButton {
-            objectName:"protonTweaksToggle"; visible:section.collapsible; Layout.fillWidth:true
-            kind:"secondary"; text:(section.detailsOpen ? "▾ " : "▸ ")+qsTr("Per-game tweaks")
-            onClicked:section.expanded=!section.expanded
-        }
-        ColumnLayout {
-            objectName:"protonTweaksBody"; visible:section.detailsOpen; Layout.fillWidth:true; spacing:12
-            Label { Layout.fillWidth:true; text:qsTr("Default removes only GameOpti's override. Every change requires a fresh game launch. Compatibility workarounds and diagnostics are not general FPS improvements."); color:App.Theme.textSecondary; font.pixelSize:section.bodySize; wrapMode:Text.WordWrap }
-            SurfaceCard {
-                Layout.fillWidth:true; padding:12
-                contentItem:ColumnLayout {
-                    spacing:6
-                    Label { Layout.fillWidth:true; text:((section.information.capabilities || {}).runner || qsTr("Selected runner unknown"))+" · "+((section.information.capabilities || {}).boundary === "flatpak" ? qsTr("Launcher Flatpak") : qsTr("Host / Steam runtime")); color:App.Theme.text; font.pixelSize:section.bodySize; font.bold:true; wrapMode:Text.WrapAnywhere }
-                    Label { Layout.fillWidth:true; text:qsTr("Components found in a runner do not prove that the game loaded them. Driver, architecture, game and sandbox requirements still apply."); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
-                    Label { Layout.fillWidth:true; text:(section.information.activation || {}).state === "active" ? qsTr("Launch integration configured · runtime not verified") : qsTr("Launch integration needs attention. Use Overview → Launch integration before testing."); color:(section.information.activation || {}).state === "active" ? App.Theme.textSecondary : App.Theme.warning; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
-                    Flow { Layout.fillWidth:true; spacing:8
-                        AppButton { text:qsTr("Refresh"); kind:"secondary"; compact:true; textPixelSize:section.bodySize; onClicked:section.load(false) }
-                        AppButton { text:qsTr("Launch integration"); kind:"ghost"; compact:true; textPixelSize:section.bodySize; onClicked:section.integrationRequested() }
-                    }
-                }
-            }
-            GridLayout {
-                Layout.fillWidth:true; columns:section.width<650 ? 2 : 4; columnSpacing:6; rowSpacing:6
-                Repeater { model:section.categories
-                    AppButton { required property int index; required property string modelData
-                        Layout.fillWidth:true; Layout.minimumWidth:0
-                        text:modelData; textPixelSize:section.bodySize; compact:true
-                        kind:section.categoryIndex===index ? "primary" : "secondary"
-                        onClicked:section.categoryIndex=index
-                    }
-                }
-            }
             Label {
-                Layout.fillWidth:true; visible:section.categoryIndex===1
-                text:qsTr("Game architecture: %1 · layer binaries: %2").arg(((section.information.capabilities || {}).components || {}).gameArchitecture || qsTr("Unknown")).arg((((section.information.capabilities || {}).components || {}).lowLatencyArchitectures || []).join(" / ") || qsTr("Unknown"))
-                color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: section.labelFor(field.tweakId, field.entry.label)
+                color: App.Theme.text
+                font.pixelSize: section.bodySize
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+                ToolTip.visible: labelHover.hovered
+                ToolTip.text: section.descriptionFor(field.tweakId)
+                HoverHandler { id: labelHover }
             }
-            AppButton { Layout.fillWidth:true; visible:section.categoryIndex===3; kind:"secondary"; text:(section.advanced ? "▾ " : "▸ ")+qsTr("Advanced compatibility options"); textPixelSize:section.bodySize; onClicked:section.advanced=!section.advanced }
-            Repeater {
-                model:section.entries
-                SurfaceCard {
-                    id:row
-                    required property var modelData
-                    readonly property string tweakId:String(modelData.id)
-                    Layout.fillWidth:true; padding:12
-                    visible:section.category(modelData)===section.categoryIndex && (section.categoryIndex!==3 || section.advanced)
-                    contentItem:ColumnLayout {
-                        spacing:7
-                        GridLayout { Layout.fillWidth:true; columns:section.width<560 ? 1 : 2; rowSpacing:7
-                            Label { Layout.fillWidth:true; Layout.minimumWidth:0; text:section.labelFor(row.tweakId,row.modelData.label); color:App.Theme.text; font.pixelSize:section.bodySize; font.bold:true; wrapMode:Text.WordWrap }
-                            AppComboBox {
-                                objectName:"tweak-"+row.tweakId
-                                Layout.preferredWidth:175; Layout.maximumWidth:section.width-60; textPixelSize:section.bodySize
-                                model:row.modelData.disabledValue===null ? [qsTr("Default"),qsTr("Enabled")] : [qsTr("Default"),qsTr("Enabled"),qsTr("Disabled")]
-                                currentIndex:section.states[row.tweakId]==="enabled" ? 1 : section.states[row.tweakId]==="disabled" ? 2 : 0
-                                Accessible.name:section.labelFor(row.tweakId,row.modelData.label)
-                                onActivated:function(index) {section.setState(row.tweakId,["default","enabled","disabled"][index])}
-                            }
-                        }
-                        Label { Layout.fillWidth:true; text:section.descriptionFor(row.tweakId); color:App.Theme.textSecondary; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
-                        Label { Layout.fillWidth:true; text:section.supportLabel(row.tweakId)+" · "+String(row.modelData.environmentKey); color:section.supported(row.tweakId)==="present" ? App.Theme.textMuted : App.Theme.warning; font.pixelSize:section.captionSize; wrapMode:Text.WrapAnywhere }
+            AppComboBox {
+                objectName: "tweak-" + field.tweakId
+                Layout.preferredWidth: 146
+                Layout.minimumWidth: 146
+                textPixelSize: section.bodySize
+                model: field.entry.disabledValue === null
+                       ? [qsTr("Default"), qsTr("Enabled")]
+                       : [qsTr("Default"), qsTr("Enabled"), qsTr("Disabled")]
+                currentIndex: section.states[field.tweakId] === "enabled" ? 1
+                              : section.states[field.tweakId] === "disabled" ? 2 : 0
+                Accessible.name: section.labelFor(field.tweakId, field.entry.label)
+                onActivated: function(index) { section.setState(field.tweakId, ["default", "enabled", "disabled"][index]) }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: field.showHelp
+            text: section.descriptionFor(field.tweakId)
+            color: App.Theme.textSecondary
+            font.pixelSize: section.captionSize
+            wrapMode: Text.WordWrap
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: field.showHelp
+            text: section.supportLabel(field.tweakId) + " · " + String(field.entry.environmentKey)
+            color: section.supported(field.tweakId) === "present" ? App.Theme.textSecondary : App.Theme.warning
+            font.pixelSize: section.captionSize
+            wrapMode: Text.Wrap
+        }
+    }
+
+    contentItem: ColumnLayout {
+        spacing: 9
+
+        RowLayout {
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("Proton Tweaks")
+                color: App.Theme.text
+                font.pixelSize: App.Theme.fontTitle
+                font.bold: true
+            }
+            AppButton {
+                objectName: "protonTweaksToggle"
+                compact: true
+                kind: "ghost"
+                text: section.detailsOpen ? qsTr("Hide advanced") : qsTr("Advanced Proton")
+                onClicked: {
+                    if (section.canShowAdvanced)
+                        section.advanced = !section.advanced
+                    else {
+                        section.advanced = true
+                        section.advancedRequested()
                     }
                 }
             }
+        }
+
+        GridLayout {
+            objectName: "commonProtonTweaks"
+            Layout.fillWidth: true
+            columns: section.availableWidth >= 650 ? 2 : 1
+            uniformCellWidths: true
+            columnSpacing: 18
+            rowSpacing: 7
+
+            Repeater {
+                model: section.commonEntries
+                delegate: TweakControl {
+                    required property var modelData
+                    entry: modelData
+                }
+            }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            active: section.detailsOpen
+            visible: active
+            sourceComponent: ColumnLayout {
+                spacing: 10
+
+                Label { Layout.fillWidth: true; text: qsTr("Default keeps the settings from Proton and your launcher."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: ((section.information.capabilities || {}).runner || qsTr("Selected runner unknown"))
+                          + " · " + ((section.information.capabilities || {}).boundary === "flatpak" ? qsTr("Launcher Flatpak") : qsTr("Host / Steam runtime"))
+                    color: App.Theme.text
+                    font.pixelSize: section.bodySize
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: (section.information.activation || {}).state === "active"
+                          ? qsTr("Launch integration configured · runtime not verified")
+                          : qsTr("Launch integration needs attention. Use Overview → Launch integration before testing.")
+                    color: (section.information.activation || {}).state === "active" ? App.Theme.textSecondary : App.Theme.warning
+                    font.pixelSize: section.captionSize
+                    wrapMode: Text.WordWrap
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    AppButton { text: qsTr("Refresh"); kind: "secondary"; compact: true; onClicked: section.load(false) }
+                    AppButton { text: qsTr("Launch integration"); kind: "ghost"; compact: true; onClicked: section.integrationRequested() }
+                    AppButton { text: qsTr("Proton Tweaks help"); kind: "ghost"; compact: true; onClicked: if (section.controller && section.controller.openHelp) section.controller.openHelp("proton-tweaks") }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: section.categories
+                        delegate: AppButton {
+                            required property int index
+                            required property string modelData
+                            text: modelData
+                            compact: true
+                            kind: section.categoryIndex === index ? "primary" : "secondary"
+                            onClicked: section.categoryIndex = index
+                        }
+                    }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: section.categoryIndex === 1
+                    text: qsTr("Game architecture: %1 · layer binaries: %2").arg(((section.information.capabilities || {}).components || {}).gameArchitecture || qsTr("Unknown")).arg((((section.information.capabilities || {}).components || {}).lowLatencyArchitectures || []).join(" / ") || qsTr("Unknown"))
+                    color: App.Theme.textSecondary
+                    font.pixelSize: section.captionSize
+                    wrapMode: Text.WordWrap
+                }
+
+                Repeater {
+                    model: section.advancedEntries
+                    delegate: TweakControl {
+                        required property var modelData
+                        entry: modelData
+                        showHelp: true
+                    }
+                }
+
             ColumnLayout { Layout.fillWidth:true; visible:section.categoryIndex===2; spacing:6
                 Label { Layout.fillWidth:true; text:qsTr("Proton log folder: %1").arg(section.information.logDirectory || "-"); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WrapAnywhere }
                 AppButton { text:qsTr("Open log folder"); kind:"secondary"; textPixelSize:section.bodySize; onClicked:if(section.controller && section.controller.openProtonLogs) section.controller.openProtonLogs(section.gameId) }
@@ -211,9 +315,11 @@ SurfaceCard {
                 AppButton { text:qsTr("Reset this section"); kind:"ghost"; textPixelSize:section.bodySize; onClicked:section.reset(false) }
                 AppButton { text:qsTr("Reset all tweaks"); kind:"ghost"; textPixelSize:section.bodySize; onClicked:section.reset(true) }
             }
-            Label { Layout.fillWidth:true; visible:section.dirty; text:qsTr("Resets change the editor first. Review and Apply to save. Other integrations and launcher-owned variables are preserved."); color:App.Theme.textMuted; font.pixelSize:section.captionSize; wrapMode:Text.WordWrap }
+            }
+        }
+
             SurfaceCard {
-                Layout.fillWidth:true; padding:12
+                Layout.fillWidth:true; padding:12; visible: section.previewed || section.detailsOpen
                 contentItem:ColumnLayout {
                     spacing:8
                     Label { Layout.fillWidth:true; text:section.previewed ? qsTr("Changes for the next launch") : qsTr("Saved GameOpti overrides"); color:App.Theme.text; font.bold:true; font.pixelSize:section.bodySize }
@@ -232,15 +338,36 @@ SurfaceCard {
                 }
             }
             Label { Layout.fillWidth:true; visible:section.errorMessage.length>0; text:section.errorMessage; color:App.Theme.danger; wrapMode:Text.WordWrap; font.pixelSize:section.bodySize }
-            Flow { Layout.fillWidth:true; spacing:8
-                AppButton { objectName:"previewTweaks"; text:qsTr("Preview changes"); kind:"secondary"; textPixelSize:section.bodySize; enabled:section.dirty; onClicked:section.preview() }
-                AppButton { objectName:"applyTweaks"; text:qsTr("Apply"); textPixelSize:section.bodySize; enabled:section.dirty && section.previewed && !(section.previewData.conflicts || []).length && !(section.previewData.unsupported || []).length; onClicked:section.save() }
+            Flow { Layout.fillWidth:true; visible: section.dirty; spacing:8
+                AppButton { objectName:"previewTweaks"; compact: true; text:qsTr("Review Proton changes"); kind:"secondary"; textPixelSize:section.bodySize; enabled:section.dirty; onClicked:section.preview() }
+                AppButton { objectName:"applyTweaks"; compact: true; text:qsTr("Save Proton changes"); textPixelSize:section.bodySize; enabled:section.canSave; onClicked:section.save() }
             }
+    }
+    function loadVisible() {
+        if (visible && entries.length === 0)
+            load(false)
+    }
+    Connections {
+        target: section.controller || null
+        ignoreUnknownSignals: true
+        function onProtonTweaksChanged(key) {
+            if (String(key) === String(section.information.appId || ""))
+                section.load(false)
         }
     }
-    Connections { target:section.controller || null; ignoreUnknownSignals:true
-        function onProtonTweaksChanged(key) { if(String(key)===String(section.information.appId || "")) section.load(false) }
+    onGameIdChanged: {
+        dirty = false
+        previewed = false
+        advanced = false
+        entries = []
+        states = ({})
+        savedStates = ({})
+        information = ({})
+        previewData = ({})
+        errorMessage = ""
+        Qt.callLater(section.loadVisible)
     }
-    onGameIdChanged:{dirty=false; previewed=false; entries=[]; states=({}); savedStates=({}); information=({}); previewData=({}); load(true)}
-    Component.onCompleted:load(true)
+    onControllerChanged: Qt.callLater(section.loadVisible)
+    onVisibleChanged: Qt.callLater(section.loadVisible)
+    Component.onCompleted: Qt.callLater(section.loadVisible)
 }

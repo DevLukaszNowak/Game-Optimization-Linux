@@ -638,7 +638,25 @@ class HostServiceClient:
         cache_key = "fg-environment:" + app_id + ":" + ":".join(paths)
         cached = self._tool_cache.get(cache_key)
         if cached and cached.get("_expires", 0) > datetime.now(UTC).timestamp(): return cached
-        probe = 'export LC_ALL=C; for p do if [ -r "$p" ]; then printf "read:%s\\n" "$p"; case "$p" in *.so) ldd "$p" 2>&1 || printf "dependency-failed:%s\\n" "$p";; */mako-launch) command -v bash >/dev/null || printf "missing:bash\\n";; esac; else printf "missing:%s\\n" "$p"; fi; done'
+        probe = '''export LC_ALL=C
+for p do
+    if [ ! -r "$p" ]; then
+        printf 'missing:%s\\n' "$p"
+        continue
+    fi
+    printf 'read:%s\\n' "$p"
+    case "$p" in
+        */mako-launch)
+            [ -x "$p" ] || printf 'missing:executable %s\\n' "$p"
+            command -v bash >/dev/null || printf 'missing:bash\\n'
+            ;;
+        */mako-fg-host)
+            [ -x "$p" ] || printf 'missing:executable %s\\n' "$p"
+            ldd "$p" 2>&1 || printf 'dependency-failed:%s\\n' "$p"
+            ;;
+        *.so) ldd "$p" 2>&1 || printf 'dependency-failed:%s\\n' "$p";;
+    esac
+done'''
         args = ("run", "--command=sh", app_id, "-c", probe, "sh", *paths) if app_id else ("-c", probe, "sh", *paths)
         result = self._run_fixed("flatpak" if app_id else "sh", args, timeout=20)
         output = (result.stdout + result.stderr) if result else ""
@@ -1369,6 +1387,8 @@ class HostServiceClient:
                         re.IGNORECASE,
                     )
                     in_gpu = match is not None
+                    if model:
+                        break
                     if in_gpu:
                         model = match.group(1).strip()
                         lowered = model.casefold()
@@ -1381,18 +1401,18 @@ class HostServiceClient:
                             if "intel" in lowered
                             else ""
                         )
-                    elif model:
-                        break
                 elif in_gpu:
                     match = re.match(
                         r"^\s*Kernel driver in use:\s*(.+)$", line, re.IGNORECASE
                     )
                     if match:
                         driver = match.group(1).strip()
+        pci = re.search(r"\[([\da-f]{4}:[\da-f]{4})\]", model, re.IGNORECASE)
         return {
             "vendor": vendor,
             "model": model,
             "driver": driver,
+            "pci_id": pci[1].casefold() if pci else "",
             "vulkan_device": "",
             "partial": not bool(model),
             "diagnostic_message": (

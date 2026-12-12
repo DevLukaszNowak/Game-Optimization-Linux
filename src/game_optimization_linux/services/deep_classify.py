@@ -35,7 +35,8 @@ LANGUAGE_NAMES: Mapping[str, str] = {
     "arabic": "ar", "thai": "th", "romanian": "ro", "greek": "el",
     "bulgarian": "bg", "vietnamese": "vi", "indonesian": "id", "latam": "es",
     "polski": "pl", "deutsch": "de", "francais": "fr", "espanol": "es",
-    "italiano": "it", "portugues": "pt",
+    "italiano": "it", "portugues": "pt", "croatian": "hr",
+    "ukenglish": "en", "sam-spanish": "es",
 }
 LANGUAGE_CODES = frozenset(LANGUAGE_NAMES.values())
 # Codes that are also ordinary words/abbreviations need a localization context.
@@ -142,6 +143,17 @@ def file_name_language(name: str, *, localized_context: bool) -> tuple[str, floa
         if last in LANGUAGE_CODES and (last not in AMBIGUOUS_CODES or localized_context):
             return last, 0.75 if localized_context else 0.7, "language_code", last
     return None
+
+
+def _psarc_languages(name: str) -> dict[str, str]:
+    """Require an explicit name; a conflicting short marker only adds doubt."""
+    tokens = _TOKEN_SPLIT.split(name[:-len(".psarc")].casefold())
+    markers = {LANGUAGE_NAMES[token]: token for token in tokens if token in LANGUAGE_NAMES}
+    if markers:
+        for token in tokens:
+            if token in LANGUAGE_CODES:
+                markers.setdefault(token, token)
+    return markers
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,6 +352,19 @@ def classify_file(
                                 "Backup copy inside a save/config folder; it may be the only copy of user data",
                                 evidence=("path", relative))
         return None
+    if extension == ".psarc":
+        markers = _psarc_languages(name)
+        # A folder alone is not enough to remove an opaque archive. A file
+        # naming a different language from its folder is also not safe to move.
+        if len(markers) != 1 or (context.language and context.language not in markers):
+            return FileDecision("textures", "packages_opaque", "unsupported", "keep", 0.95, False,
+                                "Archive without a single unambiguous language marker; always kept",
+                                evidence=("extension", extension))
+        language, token = next(iter(markers.items()))
+        return FileDecision("audio" if context.audio else "languages", f"lang:{language}",
+                            "review", "remove_candidate", 0.85, launcher_restores,
+                            "Language-specific archive by name; archive contents were not inspected",
+                            language=language, evidence=("language_token", token))
     if context.wwise is not None and extension in AUDIO_EXTENSIONS:
         language = context.wwise.lookup(relative, name)
         if language == "":

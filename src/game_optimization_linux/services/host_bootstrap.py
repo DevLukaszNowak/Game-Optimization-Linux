@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from configparser import ConfigParser, Error as ConfigError
 from dataclasses import dataclass
 import hashlib
 import os
 from pathlib import Path
 import pwd
+import re
+import shlex
 import shutil
 import stat
 import tempfile
@@ -73,7 +76,7 @@ def _digest(path: Path) -> str:
     return value.hexdigest()
 
 
-def _is_current(source: Path, target: Path) -> bool:
+def _is_current(data: bytes, target: Path) -> bool:
     try:
         target_info = target.lstat()
     except FileNotFoundError:
@@ -81,19 +84,27 @@ def _is_current(source: Path, target: Path) -> bool:
     if not stat.S_ISREG(target_info.st_mode) or stat.S_ISLNK(target_info.st_mode):
         return False
     try:
-        return bool(target_info.st_mode & 0o111) and _digest(source) == _digest(target)
+        return bool(target_info.st_mode & 0o111) and hashlib.sha256(data).hexdigest() == _digest(target)
     except OSError:
         return False
 
 
-def _atomic_install(source: Path, target: Path) -> bool:
+def _atomic_install(source: Path, target: Path, replacements: dict[bytes, bytes]) -> bool:
     try:
         source_info = source.lstat()
     except OSError as error:
         raise HostBootstrapError(f"Bundled host component is unavailable: {source}") from error
     if not stat.S_ISREG(source_info.st_mode) or stat.S_ISLNK(source_info.st_mode):
         raise HostBootstrapError(f"Bundled host component is not a regular file: {source}")
-    if _is_current(source, target):
+    try:
+        data = source.read_bytes()
+    except OSError as error:
+        raise HostBootstrapError(f"Could not read the bundled runner: {error}") from error
+    for marker, value in replacements.items():
+        if data.count(marker) != 1:
+            raise HostBootstrapError("The bundled runner cannot be bound to this Flatpak installation")
+        data = data.replace(marker, value)
+    if _is_current(data, target):
         return False
 
     target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
@@ -102,9 +113,8 @@ def _atomic_install(source: Path, target: Path) -> bool:
     )
     temporary = Path(temporary_name)
     try:
-        with source.open("rb") as input_stream, os.fdopen(descriptor, "wb") as output_stream:
-            for chunk in iter(lambda: input_stream.read(1024 * 1024), b""):
-                output_stream.write(chunk)
+        with os.fdopen(descriptor, "wb") as output_stream:
+            output_stream.write(data)
             output_stream.flush()
             os.fsync(output_stream.fileno())
         temporary.chmod(0o755)
@@ -125,11 +135,37 @@ def _atomic_install(source: Path, target: Path) -> bool:
     return True
 
 
+def _runner_binding(info_path: Path) -> dict[bytes, bytes]:
+    info = ConfigParser(interpolation=None)
+    try:
+        with info_path.open(encoding="utf-8") as stream:
+            info.read_file(stream)
+        app_id = info["Application"]["name"]
+        instance = info["Instance"]
+        arch, branch, commit = (instance[key] for key in ("arch", "branch", "app-commit"))
+        app_path = Path(instance.get("original-app-path") or instance["app-path"])
+    except (OSError, KeyError, ConfigError, ValueError) as error:
+        raise HostBootstrapError("Could not read the running Flatpak installation") from error
+    if (
+        app_id != APP_ID
+        or not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value) for value in (arch, branch))
+        or not re.fullmatch(r"[0-9a-f]{64}", commit)
+        or not app_path.is_absolute()
+        or app_path.parts[-6:] != ("app", app_id, arch, branch, commit, "files")
+    ):
+        raise HostBootstrapError("The active Flatpak has no supported deployment path")
+    return {
+        b'app_ref=""': f"app_ref={shlex.quote(f'app/{app_id}/{arch}/{branch}')}".encode(),
+        b'app_deployment=""': f"app_deployment={shlex.quote(str(app_path.parents[1]))}".encode(),
+    }
+
+
 def bootstrap_flatpak_host_components(
     environment: Mapping[str, str] | None = None,
     *,
     app_prefix: Path = Path("/app"),
     target_home: Path | None = None,
+    info_path: Path = Path("/.flatpak-info"),
 ) -> HostBootstrapResult:
     """Install or refresh the Python-free host-side runner shim."""
 
@@ -138,14 +174,10 @@ def bootstrap_flatpak_host_components(
         return HostBootstrapResult(False, (), None)
     home = Path(target_home) if target_home is not None else host_home_directory(values)
     target_directory = home / HOST_COMPONENT_DIRECTORY
-    sources = {
-        "game-optimization-run": Path(app_prefix) / "libexec/game-optimization-run-host",
-    }
-    changed = tuple(
-        name
-        for name, source in sources.items()
-        if _atomic_install(source, target_directory / name)
-    )
+    name = "game-optimization-run"
+    source = Path(app_prefix) / "libexec/game-optimization-run-host"
+    updated = _atomic_install(source, target_directory / name, _runner_binding(info_path))
+    changed = (name,) if updated else ()
     return HostBootstrapResult(True, changed, target_directory)
 
 

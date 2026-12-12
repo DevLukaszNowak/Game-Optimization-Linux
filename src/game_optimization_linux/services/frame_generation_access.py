@@ -7,6 +7,7 @@ from .host_bootstrap import host_home_directory
 from .mangohud import _atomic_write
 
 LAUNCHERS = {"Steam": "com.valvesoftware.Steam", "Heroic": "com.heroicgameslauncher.hgl", "Lutris": "net.lutris.Lutris"}
+MAKO_FLATPAK_BLOCKER = "Managed MAKO 5.5 requires a native launcher. Flatpak games need MAKO's matching Vulkan extension."
 
 
 def prepare(game, service, backend="off", *, restore=False):
@@ -37,6 +38,8 @@ def prepare(game, service, backend="off", *, restore=False):
         records[app_id] = record
         _atomic_write(record_path, json.dumps(records, indent=2))
         return
+    if backend == "mako" and service.artifacts.status(backend).get("modelVersion"):
+        raise ValueError(MAKO_FLATPAK_BLOCKER)
     config.mkdir(parents=True, exist_ok=True)
     paths = [str(service.artifacts.directory(backend)) + ":ro", str(config)]
     if game.launcher.value == "Steam":

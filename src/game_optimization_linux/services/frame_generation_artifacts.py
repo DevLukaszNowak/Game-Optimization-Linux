@@ -5,8 +5,11 @@ owned by a distribution, GOverlay, Decky or the user.
 """
 from __future__ import annotations
 
-from hashlib import sha256
+from contextlib import contextmanager
+from fcntl import LOCK_EX, LOCK_NB, flock
+from hashlib import file_digest, sha256
 import json
+import os
 from pathlib import Path
 import shutil
 import tarfile
@@ -18,20 +21,33 @@ from .fsr_variants import PinnedArchive
 from .host_bootstrap import host_home_directory
 from .mangohud import _atomic_write
 
+MAKO_LEGACY_VERSION = "4.6.0"
+MAKO_VERSION = "5.5.0"
+MAKO_MODEL_VERSION = "1.30"
+MAKO_LEGACY_PACKAGE = PinnedArchive(
+    "mako-4.6.0", "https://github.com/eugeniosegala/MAKO/releases/download/render-v4.6.0/MAKO-Renderer-v4.6.0-linux.tar.xz",
+    2890224, "66224414e2d94f7cb019226735b3b6d26b9be7103c5334250522f7260213be56",
+)
+MAKO_MODEL_FILES = (
+    "lib/mako-fg/mako-fg-host", "lib/mako-fg/version.json", "lib/mako-fg/model/weights.bin",
+    "lib/mako-fg/model/ops.spv", "lib/mako-fg/model/transport.spv", "lib/mako-fg/model/mixture.spv",
+)
+
 PACKAGES = {
     "lsfg": PinnedArchive("lsfg-vk-2.0.0", "https://builds.lsfg-vk.dev/lsfg-vk-2.0.0.tar.xz", 561348,
                           "08bdbdf373a111022df87dac7aa87e3b564bb841f961552e3ca85fea12b5aa74"),
-    "mako": PinnedArchive("mako-4.6.0", "https://github.com/eugeniosegala/MAKO/releases/download/render-v4.6.0/MAKO-Renderer-v4.6.0-linux.tar.xz", 2890224,
-                          "66224414e2d94f7cb019226735b3b6d26b9be7103c5334250522f7260213be56"),
+    "mako": PinnedArchive(f"mako-{MAKO_VERSION}", "https://github.com/eugeniosegala/MAKO/releases/download/render-v5.5.0/MAKO-Renderer-v5.5.0-linux.tar.xz",
+                          9711516, "4f6d8a170738d4b5297fe76f254689ffc8128a6e36306af59a44a55c45737db2"),
     "afmf": PinnedArchive("afmf-1.3.1", "https://github.com/serialexperimentslainnnn/afmf-linux/releases/download/v1.3.1/afmf-linux-1.3.1-x86_64.tar.xz", 91064,
                           "7fafa09021ee94dc5ec8da694cb02fe298b54c114b486611bb24b1e1500edb18"),
 }
-VERSIONS = {"lsfg": "2.0.0", "mako": "4.6.0", "afmf": "1.3.1"}
+VERSIONS = {"lsfg": "2.0.0", "mako": MAKO_VERSION, "afmf": "1.3.1"}
 LAYER_NAMES = {"lsfg": "VK_LAYER_LSFGVK_frame_generation", "mako": "VK_LAYER_MAKO_render", "afmf": "VK_LAYER_AFMF"}
 
 
 def file_hash(path):
-    return sha256(Path(path).read_bytes()).hexdigest()
+    with Path(path).open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
 
 
 class Cancelled(RuntimeError):
@@ -72,8 +88,25 @@ class FrameGenerationArtifacts:
         actual = {str(p.relative_to(directory)) for p in directory.rglob("*") if p.is_file() or p.is_symlink()}
         if actual != set(record["hashes"]) | {"gameopti-install.json"}:
             return {**result, "managed": True, "error": "Unknown files in component directory; update/removal stopped"}
-        return {**result, "installed": True, "managed": True, "version": record["version"],
-                "updateAvailable": record["version"] != VERSIONS[backend]}
+        result.update(installed=True, managed=True, version=record["version"],
+                      updateAvailable=record["version"] != VERSIONS[backend])
+        if backend == "mako" and record["version"] == MAKO_VERSION:
+            if not set(MAKO_MODEL_FILES).issubset(record["hashes"]) or not os.access(directory / MAKO_MODEL_FILES[0], os.X_OK):
+                return {**result, "installed": False, "error": "MAKO FG runtime or model files are missing"}
+            result.update(modelVersion=MAKO_MODEL_VERSION, rollbackVersion=MAKO_LEGACY_VERSION,
+                          rollbackSource=MAKO_LEGACY_PACKAGE.url, rollbackDownloadSize=MAKO_LEGACY_PACKAGE.size)
+        return result
+
+    @contextmanager
+    def _locked(self, backend):
+        self.directory(backend)  # Validate the backend before making a lock path.
+        self.root.mkdir(parents=True, exist_ok=True)
+        with (self.root / (".lock-" + backend)).open("ab") as lock:
+            try:
+                flock(lock, LOCK_EX | LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("A frame-generation component operation is already running") from None
+            yield
 
     def _recover(self, backend):
         journal = self.root / (".transaction-" + backend + ".json")
@@ -101,8 +134,7 @@ class FrameGenerationArtifacts:
         if staging.exists(): shutil.rmtree(staging)
         journal.unlink()
 
-    def _download(self, backend, cancel, progress):
-        pinned = PACKAGES[backend]
+    def _download(self, pinned, cancel, progress):
         cache = self.root / "downloads"
         cache.mkdir(parents=True, exist_ok=True)
         target = cache / Path(pinned.url).name
@@ -129,14 +161,31 @@ class FrameGenerationArtifacts:
         finally:
             temporary.unlink(missing_ok=True)
 
-    def install(self, backend, cancel=None, progress=None):
+    def install(self, backend, cancel=None, progress=None, *, version=None):
+        with self._locked(backend):
+            return self._install(backend, version or VERSIONS[backend], cancel, progress)
+
+    def rollback(self, backend, cancel=None, progress=None):
+        with self._locked(backend):
+            self._recover(backend)
+            if not self.status(backend).get("rollbackVersion"):
+                raise ValueError("No verified MAKO rollback is available")
+            return self._install(backend, MAKO_LEGACY_VERSION, cancel, progress)
+
+    def _install(self, backend, version, cancel, progress):
+        if version == VERSIONS[backend]:
+            pinned = PACKAGES[backend]
+        elif backend == "mako" and version == MAKO_LEGACY_VERSION:
+            pinned = MAKO_LEGACY_PACKAGE
+        else:
+            raise ValueError("Unknown frame-generation component version")
         cancel = cancel or Event()
         progress = progress or (lambda *_: None)
-        self.directory(backend)  # Validate before constructing recovery paths.
         self._recover(backend)
         before = self.status(backend)
         if before.get("error"): raise ValueError(before["error"])
-        archive = self._download(backend, cancel, progress)
+        if cancel.is_set(): raise Cancelled("Installation cancelled; previous component preserved")
+        archive = self._download(pinned, cancel, progress)
         directory = self.directory(backend)
         staging = self.root / (".stage-" + backend + "-" + uuid4().hex)
         backup = self.root / (".previous-" + backend + "-" + uuid4().hex)
@@ -173,9 +222,14 @@ class FrameGenerationArtifacts:
             hashes = {str(p.relative_to(staging)): file_hash(p) for p in staging.rglob("*") if p.is_file()}
             if not any(p.suffix == ".so" for p in staging.rglob("*")):
                 raise ValueError("Package does not contain a Vulkan layer")
+            if backend == "mako" and version == MAKO_VERSION:
+                if (not set(MAKO_MODEL_FILES).issubset(hashes)
+                        or not os.access(staging / MAKO_MODEL_FILES[0], os.X_OK)
+                        or json.loads((staging / "lib/mako-fg/version.json").read_text()).get("version") != MAKO_MODEL_VERSION):
+                    raise ValueError("MAKO FG runtime or model files are missing")
             _atomic_write(staging / "gameopti-install.json", json.dumps({"owner": "gameopti-frame-generation",
-                "backend": backend, "version": VERSIONS[backend], "source": PACKAGES[backend].url,
-                "archiveSha256": PACKAGES[backend].sha256, "hashes": hashes}, indent=2))
+                "backend": backend, "version": version, "source": pinned.url,
+                "archiveSha256": pinned.sha256, "hashes": hashes}, indent=2))
             if cancel.is_set(): raise Cancelled("Installation cancelled; previous component preserved")
             progress("install", 0.95)
             _atomic_write(journal, json.dumps({"staging": staging.name, "backup": backup.name}))
@@ -193,6 +247,10 @@ class FrameGenerationArtifacts:
             if staging.exists(): shutil.rmtree(staging)
 
     def remove(self, backend):
+        with self._locked(backend):
+            self._remove(backend)
+
+    def _remove(self, backend):
         state = self.status(backend)
         if state.get("error"): raise ValueError(state["error"])
         if state["managed"]:

@@ -59,10 +59,15 @@ class LinuxSystemProvider:
         host = self._host_diagnostics()
         host_gpu = host.get("gpu") if isinstance(host.get("gpu"), Mapping) else {}
         tools = host.get("tools") if isinstance(host.get("tools"), Mapping) else {}
-        gpu_name, gpu_driver, vulkan_available = self._gpu_info()
+        gpu_name, gpu_driver, vulkan_available, gpu_pci_id = self._gpu_info()
         if host_gpu:
-            gpu_name = str(host_gpu.get("model") or gpu_name)
-            gpu_driver = str(host_gpu.get("driver") or gpu_driver)
+            # Keep the name and PCI ID from the same observation. Prefer an
+            # identified Vulkan device over the host's first PCI display device.
+            if not (vulkan_available and gpu_pci_id) and host_gpu.get("model"):
+                gpu_name = str(host_gpu["model"])
+                gpu_driver = str(host_gpu.get("driver") or UNKNOWN)
+                # Older host bridges only send the model from lspci -nnk.
+                gpu_pci_id = str(host_gpu.get("pci_id") or self._pci_id_from_model(gpu_name))
             vulkan_tool = tools.get("vulkan")
             vulkan_available = bool(
                 isinstance(vulkan_tool, Mapping)
@@ -87,6 +92,7 @@ class LinuxSystemProvider:
             demo=False,
             capability_details=details,
             gpu_vendor=str(host_gpu.get("vendor") or ""),
+            gpu_pci_id=gpu_pci_id,
             vulkan_device=str(host_gpu.get("vulkan_device") or ""),
             diagnostics_source="host" if host else "local",
             steam_executable_detected=bool(steam.get("available") is True),
@@ -257,18 +263,21 @@ class LinuxSystemProvider:
             return 0.0
         return round(max(totals) / (1024 ** 3), 1)
 
-    def _gpu_info(self) -> tuple[str, str, bool]:
+    def _gpu_info(self) -> tuple[str, str, bool, str]:
         vulkan_available = False
         if self._which("vulkaninfo"):
             result = self._run(("vulkaninfo", "--summary"))
             if result is not None and result.returncode == 0:
                 vulkan_available = True
+                # Do not combine a name from GPU0 with IDs from GPU1.
+                blocks = re.split(r"^\s*GPU\d+\s*:\s*$", result.stdout, flags=re.MULTILINE)
+                summary = blocks[1] if len(blocks) > 1 else result.stdout
                 name = self._match_value(
-                    result.stdout,
+                    summary,
                     (r"^\s*deviceName\s*=\s*(.+)$", r"^\s*GPU\d+\s*:\s*(.+)$"),
                 )
                 driver = self._match_value(
-                    result.stdout,
+                    summary,
                     (
                         r"^\s*driverName\s*=\s*(.+)$",
                         r"^\s*driverInfo\s*=\s*(.+)$",
@@ -276,7 +285,10 @@ class LinuxSystemProvider:
                     ),
                 )
                 if name:
-                    return name, driver or UNKNOWN, vulkan_available
+                    vendor = self._match_value(summary, (r"^\s*vendorID\s*=\s*0x([\da-f]{4})\s*$",))
+                    device = self._match_value(summary, (r"^\s*deviceID\s*=\s*0x([\da-f]{4})\s*$",))
+                    pci_id = f"{vendor}:{device}".casefold() if vendor and device else ""
+                    return name, driver or UNKNOWN, vulkan_available, pci_id
 
         if self._which("glxinfo"):
             result = self._run(("glxinfo", "-B"))
@@ -296,15 +308,23 @@ class LinuxSystemProvider:
                     ),
                 )
                 if name:
-                    return name, driver or UNKNOWN, vulkan_available
+                    vendor = self._match_value(result.stdout, (r"^\s*Vendor:.*\(0x([\da-f]{4})\)\s*$",))
+                    device = self._match_value(result.stdout, (r"^\s*Device:.*\(0x([\da-f]{4})\)\s*$",))
+                    pci_id = f"{vendor}:{device}".casefold() if vendor and device else ""
+                    return name, driver or UNKNOWN, vulkan_available, pci_id
 
         if self._which("lspci"):
             result = self._run(("lspci", "-nnk"))
             if result is not None and result.returncode == 0:
                 name, driver = self._lspci_gpu(result.stdout)
                 if name:
-                    return name, driver or UNKNOWN, vulkan_available
-        return UNKNOWN, UNKNOWN, vulkan_available
+                    return name, driver or UNKNOWN, vulkan_available, self._pci_id_from_model(name)
+        return UNKNOWN, UNKNOWN, vulkan_available, ""
+
+    @staticmethod
+    def _pci_id_from_model(model: str) -> str:
+        match = re.search(r"\[([\da-f]{4}:[\da-f]{4})\]", model, re.IGNORECASE)
+        return match[1].casefold() if match else ""
 
     def _capabilities(self, vulkan_available: bool) -> dict[str, CapabilityStatus]:
         capability_commands = {
@@ -422,15 +442,16 @@ class LinuxSystemProvider:
         for line in text.splitlines():
             if line and not line[0].isspace():
                 match = re.match(
-                    r"^.+?(?:VGA compatible controller|3D controller|Display controller):\s*(.+)$",
+                    r"^.+?(?:VGA compatible controller|3D controller|Display controller)"
+                    r"(?:\s*\[[^]]+\])?:\s*(.+)$",
                     line,
                     re.IGNORECASE,
                 )
                 in_gpu_block = match is not None
+                if name:
+                    break
                 if in_gpu_block:
                     name = match.group(1).strip()
-                elif name:
-                    break
                 continue
             if in_gpu_block:
                 match = re.match(

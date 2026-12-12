@@ -9,6 +9,7 @@ ColumnLayout {
     property string label: qsTr("Label")
     property string value: "-"
     property bool mono: false
+    property bool wrap: false
 
     spacing: 4
 
@@ -17,7 +18,8 @@ ColumnLayout {
         color: App.Theme.textMuted
         font.pixelSize: App.Theme.fontCaption
         Layout.fillWidth: true
-        elide: Text.ElideRight
+        wrapMode: field.wrap ? Text.WordWrap : Text.NoWrap
+        elide: field.wrap ? Text.ElideNone : Text.ElideRight
     }
 
     Label {
@@ -27,7 +29,8 @@ ColumnLayout {
         font.weight: Font.DemiBold
         font.family: field.mono ? "monospace" : Application.font.family
         Layout.fillWidth: true
-        elide: Text.ElideMiddle
+        wrapMode: field.wrap ? Text.Wrap : Text.NoWrap
+        elide: field.wrap ? Text.ElideNone : Text.ElideMiddle
         ToolTip.visible: hovered && truncated
         ToolTip.text: text
 

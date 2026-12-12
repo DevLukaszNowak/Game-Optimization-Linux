@@ -28,6 +28,26 @@
 <context>
     <name>CustomLaunchSection</name>
     <message>
+        <source>Enter the variable name and value in separate fields. Do not paste NAME=value into Name.</source>
+        <translation>Introduce el nombre de la variable y su valor en campos separados. No pegues NOMBRE=valor en Nombre.</translation>
+    </message>
+    <message>
+        <source>Example: enter WINEDLLOVERRIDES in Name and winmm,version=n,b in Value. Do not add quotes or %command%.</source>
+        <translation>Ejemplo: introduce WINEDLLOVERRIDES en Nombre y winmm,version=n,b en Valor. No añadas comillas ni %command%.</translation>
+    </message>
+    <message>
+        <source>Example: enter --label in one field and two words in another, without quotes.</source>
+        <translation>Ejemplo: introduce --label en un campo y dos palabras en otro, sin comillas.</translation>
+    </message>
+    <message>
+        <source>Enter one program, for example /home/you/bin/game-wrapper, and put any wrapper options in separate argument fields. GameOpti appends the game command automatically: do not add %command%. A script can use exec "$@" to forward the command and its exit status.</source>
+        <translation>Introduce un solo programa, por ejemplo /home/you/bin/game-wrapper, y pon sus opciones en campos de argumentos separados. GameOpti añade el comando del juego automáticamente: no añadas %command%. Un script puede usar exec "$@" para ejecutar el comando y conservar su código de salida.</translation>
+    </message>
+    <message>
+        <source>The wrapper runs inside the selected compositor and GameMode, before frame generation and the game. Configure Gamescope, Aqueous, GameMode, MangoHud and MAKO in their own sections.</source>
+        <translation>El wrapper se ejecuta dentro del compositor seleccionado y de GameMode, antes de la generación de fotogramas y del juego. Configura Gamescope, Aqueous, GameMode, MangoHud y MAKO en sus propias secciones.</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/details/CustomLaunchSection.qml" line="+54" />
         <source>Custom launch settings are unavailable</source>
         <translation>La configuración de inicio personalizado no está disponible</translation>
@@ -536,9 +556,21 @@
         <source>The host runner of the GameOpti Flatpak accepts only Steam AppIDs, so Local games cannot start through it yet.</source>
         <translation>El runner del host del Flatpak de GameOpti solo acepta AppID de Steam, así que los juegos locales aún no pueden iniciarse con él.</translation>
     </message>
+    <message>
+        <source>Save commands</source>
+        <translation>Guardar comandos</translation>
+    </message>
 </context>
 <context>
     <name>DeepAnalysisSection</name>
+    <message><source>Always keep these languages</source><translation>Conservar siempre estos idiomas</translation></message>
+    <message><source>No additional languages selected</source><translation>No se han seleccionado idiomas adicionales</translation></message>
+    <message><source>Add to keep list</source><translation>Añadir a la lista de idiomas que se conservan</translation></message>
+    <message><source>Remove from keep list</source><translation>Quitar de la lista de idiomas que se conservan</translation></message>
+    <message><source>Protected by the always-keep language list.</source><translation>Protegido por la lista de idiomas que se conservan siempre.</translation></message>
+    <message><source>Croatian</source><translation>Croata</translation></message>
+    <message><source>always kept</source><translation>se conserva siempre</translation></message>
+    <message><source>your selection</source><translation>tu selección</translation></message>
     <message>
         <location filename="../qml/pages/details/DeepAnalysisSection.qml" line="+613" />
         <source> (confidence %1%)</source>
@@ -2902,6 +2934,58 @@
     <source>Use Steam Library &gt; Properties &gt; General &gt; Launch Options. Preserve existing arguments.</source>
     <translation>Abre Steam: Biblioteca &gt; Propiedades &gt; General &gt; Opciones de lanzamiento. Conserva los argumentos existentes.</translation>
 </message>
+    <message>
+        <source>MAKO FG mode</source>
+        <translation>Modo MAKO FG</translation>
+    </message>
+    <message>
+        <source>Extra performance</source>
+        <translation>Máximo rendimiento</translation>
+    </message>
+    <message>
+        <source>Faster modes reuse motion estimates more often to reduce GPU work.</source>
+        <translation>Los modos rápidos reutilizan las estimaciones de movimiento para reducir el trabajo de la GPU.</translation>
+    </message>
+    <message>
+        <source>Fixed / adaptive · MAKO FG or Lossless Scaling</source>
+        <translation>Fijo / adaptativo · MAKO FG o Lossless Scaling</translation>
+    </message>
+    <message>
+        <source>Installed: %1 · Update available: %2</source>
+        <translation>Instalado: %1 · Actualización disponible: %2</translation>
+    </message>
+    <message>
+        <source>Installed: %1</source>
+        <translation>Instalado: %1</translation>
+    </message>
+    <message>
+        <source>Update to %1</source>
+        <translation>Actualizar a %1</translation>
+    </message>
+    <message>
+        <source>Roll back to %1</source>
+        <translation>Volver a %1</translation>
+    </message>
+    <message>
+        <source>Frame generation model</source>
+        <translation>Modelo de generación de fotogramas</translation>
+    </message>
+    <message>
+        <source>MAKO FG by Eugenio Segala is for non-commercial use under CC BY-NC 4.0. It runs without Lossless.dll.</source>
+        <translation>MAKO FG de Eugenio Segala es para uso no comercial bajo CC BY-NC 4.0. Funciona sin Lossless.dll.</translation>
+    </message>
+    <message>
+        <source>This model requires a separate purchase of Lossless Scaling on Steam.</source>
+        <translation>Este modelo requiere comprar Lossless Scaling por separado en Steam.</translation>
+    </message>
+    <message>
+        <source>Install verified MAKO %1 (%2 MiB)? Saved profiles are kept. This version requires Lossless.dll.</source>
+        <translation>¿Instalar MAKO %1 verificado (%2 MiB)? Se conservan los perfiles guardados. Esta versión requiere Lossless.dll.</translation>
+    </message>
+    <message>
+        <source>MAKO FG license · non-commercial use</source>
+        <translation>Licencia MAKO FG · uso no comercial</translation>
+    </message>
 </context>
 <context>
     <name>GameArtwork</name>
@@ -6947,6 +7031,10 @@ Errores: %7</translation></message></context>
         <source>Save FPS limit</source>
         <translation>Guardar límite de FPS</translation>
     </message>
+    <message>
+        <source>Enable MangoHud for this game to use its limiter.</source>
+        <translation>Activa MangoHud para este juego para usar su limitador.</translation>
+    </message>
 </context>
 <context>
     <name>MangoHudPreview</name>
@@ -10260,6 +10348,14 @@ Errores: %7</translation></message></context>
         <source>Runtime: the log contains no FSR evidence yet.</source>
         <translation>En el juego: el registro aún no contiene información de FSR.</translation>
     </message>
+    <message>
+        <source>Writes OptiScaler.log next to the game (LogToFile, LogLevel). GameOpti reads it for upscaler and frame generation evidence. Debug may cost performance.</source>
+        <translation>Escribe OptiScaler.log junto al juego (LogToFile, LogLevel). GameOpti lo lee para comprobar el escalador y la generación de fotogramas. Debug puede reducir el rendimiento.</translation>
+    </message>
+    <message>
+        <source>Runtime: the log reports an available FSR 4 version (%1). Confirm with the watermark in game.</source>
+        <translation>En el juego: el registro indica una versión disponible de FSR 4 (%1). Confirma el modelo con la marca de agua del juego.</translation>
+    </message>
 </context>
 <context>
     <name>OptiScalerSection</name>
@@ -11151,6 +11247,42 @@ Current: %2</source>
     <message>
         <source>Only one proxy backend can be active for this game.</source>
         <translation>Solo puede haber un backend proxy activo para este juego.</translation>
+    </message>
+    <message>
+        <source>Saved selection</source>
+        <translation>Selección guardada</translation>
+    </message>
+    <message>
+        <source>Started in last session</source>
+        <translation>Iniciado en la última sesión</translation>
+    </message>
+    <message>
+        <source>Upscaler</source>
+        <translation>Escalador</translation>
+    </message>
+    <message>
+        <source>No confirmation in log</source>
+        <translation>Sin confirmación en el registro</translation>
+    </message>
+    <message>
+        <source>Frame generation</source>
+        <translation>Generación de fotogramas</translation>
+    </message>
+    <message>
+        <source>Log saved %1 · Before current settings</source>
+        <translation>Registro guardado %1 · Anterior a los ajustes actuales</translation>
+    </message>
+    <message>
+        <source>Log saved %1</source>
+        <translation>Registro guardado %1</translation>
+    </message>
+    <message>
+        <source>Upscaler fallback in log: %1</source>
+        <translation>Alternativa del escalador en el registro: %1</translation>
+    </message>
+    <message>
+        <source>Frame generation fallback in log: %1</source>
+        <translation>Alternativa de generación de fotogramas en el registro: %1</translation>
     </message>
 </context>
 <context>
@@ -13413,6 +13545,142 @@ Current: %2</source>
     <message><source>Hide proposal</source><translation>Ocultar propuesta</translation></message>
     <message><source>Preview proposed optimization</source><translation>Vista previa de la optimización propuesta</translation></message>
     <message><source>Advanced diagnostics</source><translation>Diagnóstico avanzado</translation></message>
+    <message>
+        <source>Profile</source>
+        <translation>Perfil</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Comandos</translation>
+    </message>
+    <message>
+        <source>All changes saved</source>
+        <translation>Todos los cambios guardados</translation>
+    </message>
+    <message>
+        <source>Save profile</source>
+        <translation>Guardar perfil</translation>
+    </message>
+    <message>
+        <source>Monitor and frame rate</source>
+        <translation>Monitor y tasa de fotogramas</translation>
+    </message>
+    <message>
+        <source>Reference monitor</source>
+        <translation>Monitor de referencia</translation>
+    </message>
+    <message>
+        <source>Sets the screen size and refresh rate used for recommendations and Gamescope defaults.</source>
+        <translation>La resolución y la frecuencia del monitor guían las recomendaciones y los valores de Gamescope.</translation>
+    </message>
+    <message>
+        <source>Gamescope uses the target as its default virtual refresh rate. The FPS limit is under Compositor.</source>
+        <translation>El objetivo fija la frecuencia virtual predeterminada de Gamescope. Ajusta el límite en Compositor.</translation>
+    </message>
+    <message>
+        <source>Guides automatic recommendations and presets.</source>
+        <translation>Guía las recomendaciones y los preajustes automáticos.</translation>
+    </message>
+    <message>
+        <source>Gamescope FPS limit</source>
+        <translation>Límite de FPS de Gamescope</translation>
+    </message>
+    <message>
+        <source>Aqueous could not start the game</source>
+        <translation>Aqueous no pudo iniciar el juego</translation>
+    </message>
+    <message>
+        <source>Aqueous was skipped for the last launch</source>
+        <translation>Se omitió Aqueous en el último inicio</translation>
+    </message>
+    <message>
+        <source>The game could not start without Aqueous</source>
+        <translation>El juego no pudo iniciarse sin Aqueous</translation>
+    </message>
+    <message>
+        <source>Aqueous launch interrupted</source>
+        <translation>Se interrumpió el inicio con Aqueous</translation>
+    </message>
+    <message>
+        <source>Aqueous stopped with an error</source>
+        <translation>Aqueous terminó con un error</translation>
+    </message>
+    <message>
+        <source>Aqueous session ended</source>
+        <translation>Terminó la sesión de Aqueous</translation>
+    </message>
+    <message>
+        <source>No Aqueous launch recorded</source>
+        <translation>No hay registros de inicio de Aqueous</translation>
+    </message>
+    <message>
+        <source>Unsaved changes (%1)</source>
+        <translation>Cambios sin guardar (%1)</translation>
+    </message>
+    <message>
+        <source>A target for performance analysis. Set a limit in MangoHud or the game.</source>
+        <translation>Objetivo para el análisis de rendimiento. Ajusta el límite en MangoHud o en el juego.</translation>
+    </message>
+    <message>
+        <source>Compositor ready</source>
+        <translation>Compositor listo</translation>
+    </message>
+    <message>
+        <source>Compositor started but did not become ready</source>
+        <translation>El compositor se inició, pero no quedó listo</translation>
+    </message>
+    <message>
+        <source>Compositor did not start</source>
+        <translation>El compositor no se inició</translation>
+    </message>
+    <message>
+        <source>%1 · exit code %2</source>
+        <translation>%1 · código de salida %2</translation>
+    </message>
+    <message>
+        <source>%1 · stopped by GameOpti</source>
+        <translation>%1 · detenido por GameOpti</translation>
+    </message>
+    <message>
+        <source>Game launch requested</source>
+        <translation>Se solicitó iniciar el juego</translation>
+    </message>
+    <message>
+        <source>Game launch was not requested</source>
+        <translation>No se solicitó iniciar el juego</translation>
+    </message>
+    <message>
+        <source>Hide launch details</source>
+        <translation>Ocultar detalles del inicio</translation>
+    </message>
+    <message>
+        <source>Show launch details</source>
+        <translation>Mostrar detalles del inicio</translation>
+    </message>
+    <message>
+        <source>Aqueous and child process stderr (last lines)</source>
+        <translation>Stderr de Aqueous y sus procesos hijos (últimas líneas)</translation>
+    </message>
+    <message>
+        <source>Aqueous and child process stderr</source>
+        <translation>Stderr de Aqueous y sus procesos hijos</translation>
+    </message>
+    <message>
+        <source>Aqueous is starting</source>
+        <translation>Iniciando Aqueous</translation>
+    </message>
+    <message>
+        <source>Aqueous session is running</source>
+        <translation>Sesión de Aqueous en curso</translation>
+    </message>
+    <message>
+        <source>Game command ended with an error</source>
+        <translation>El comando del juego terminó con un error</translation>
+    </message>
+    <message>
+        <source>Waiting for the compositor</source>
+        <translation>Esperando al compositor</translation>
+    </message>
 </context>
 <context>
     <name>OverviewTab</name>
@@ -14443,6 +14711,30 @@ Current: %2</source>
         <source>Proton Tweaks</source>
         <translation>Ajustes de Proton</translation>
     </message>
+    <message>
+        <source>Hide advanced</source>
+        <translation>Ocultar opciones avanzadas</translation>
+    </message>
+    <message>
+        <source>Advanced Proton</source>
+        <translation>Opciones avanzadas de Proton</translation>
+    </message>
+    <message>
+        <source>Default keeps the settings from Proton and your launcher.</source>
+        <translation>Predeterminado conserva los ajustes de Proton y del lanzador.</translation>
+    </message>
+    <message>
+        <source>Review Proton changes</source>
+        <translation>Revisar cambios de Proton</translation>
+    </message>
+    <message>
+        <source>Save Proton changes</source>
+        <translation>Guardar cambios de Proton</translation>
+    </message>
+    <message>
+        <source>Proton Tweaks help</source>
+        <translation>Ayuda sobre ajustes de Proton</translation>
+    </message>
 </context>
 <context>
     <name>ScalingEffectsTab</name>
@@ -14888,6 +15180,50 @@ Current: %2</source>
         <source>Not implemented yet: deep cleanup moves files to a quarantine folder on the same drive as the game, so they can be restored without copying. This path is not used.</source>
         <translation>Aún no implementado: la limpieza profunda mueve los archivos a una carpeta de cuarentena en la misma unidad que el juego para poder restaurarlos sin copiarlos. Esta ruta no se usa.</translation>
     </message>
+    <message>
+        <source>Compression tools</source>
+        <translation>Herramientas de compresión</translation>
+    </message>
+    <message>
+        <source>Checking compression tools…</source>
+        <translation>Comprobando las herramientas de compresión…</translation>
+    </message>
+    <message>
+        <source>Included in Flatpak</source>
+        <translation>Incluida en Flatpak</translation>
+    </message>
+    <message>
+        <source>Detected on host · %1</source>
+        <translation>Detectada en el anfitrión · %1</translation>
+    </message>
+    <message>
+        <source>Missing on host · %1</source>
+        <translation>Falta en el anfitrión · %1</translation>
+    </message>
+    <message>
+        <source>Missing on host</source>
+        <translation>Falta en el anfitrión</translation>
+    </message>
+    <message>
+        <source>The host user cannot access /dev/fuse.</source>
+        <translation>El usuario del anfitrión no puede acceder a /dev/fuse.</translation>
+    </message>
+    <message>
+        <source>Run on the host to install missing tools</source>
+        <translation>Ejecuta en el anfitrión para instalar las herramientas que faltan</translation>
+    </message>
+    <message>
+        <source>Install command</source>
+        <translation>Comando de instalación</translation>
+    </message>
+    <message>
+        <source>Copy install command</source>
+        <translation>Copiar comando de instalación</translation>
+    </message>
+    <message>
+        <source>Refresh tool check</source>
+        <translation>Volver a comprobar las herramientas</translation>
+    </message>
 </context>
 <context>
     <name>Sidebar</name>
@@ -14949,6 +15285,19 @@ Current: %2</source>
 </context>
 <context>
     <name>StorageTab</name>
+    <message><source>Native Btrfs compression</source><translation>Compresión nativa de Btrfs</translation></message>
+    <message><source>SquashFS with a writable layer</source><translation>SquashFS con capa de escritura</translation></message>
+    <message><source>No supported method</source><translation>No hay un método compatible</translation></message>
+    <message><source>Compression analysis</source><translation>Análisis de compresión</translation></message>
+    <message><source>Detected filesystem</source><translation>Sistema de archivos detectado</translation></message>
+    <message><source>Compression method</source><translation>Método de compresión</translation></message>
+    <message><source>Automatic (filesystem)</source><translation>Automático (sistema de archivos)</translation></message>
+    <message><source>Selected method</source><translation>Método seleccionado</translation></message>
+    <message><source>Experimental on XFS.</source><translation>Experimental en XFS.</translation></message>
+    <message><source>Checking Steam library support…</source><translation>Comprobando la compatibilidad de la biblioteca de Steam…</translation></message>
+    <message><source>SquashFS requires a supported native Steam library.</source><translation>SquashFS requiere una biblioteca compatible de Steam nativo.</translation></message>
+    <message><source>No verified manual method for this game directory.</source><translation>No hay un método manual verificado para este directorio de juego.</translation></message>
+    <message><source>Btrfs compression level</source><translation>Nivel de compresión de Btrfs</translation></message>
     <message>
         <location filename="../qml/pages/details/StorageTab.qml" line="+212" />
         <source>automatic</source>
@@ -15958,6 +16307,86 @@ Current: %2</source>
         <source>Verification: %1</source>
         <translation>Verificación: %1</translation>
     </message>
+    <message>
+        <source>Auto selects</source>
+        <translation>Auto selecciona</translation>
+    </message>
+    <message>
+        <source>%1 (unavailable)</source>
+        <translation>%1 (no disponible)</translation>
+    </message>
+    <message>
+        <source>Requires a Btrfs game directory.</source>
+        <translation>Requiere que el directorio del juego esté en Btrfs.</translation>
+    </message>
+    <message>
+        <source>btrfs is missing. Install btrfs-progs or reinstall the Flatpak.</source>
+        <translation>Falta btrfs. Instala btrfs-progs o vuelve a instalar el Flatpak.</translation>
+    </message>
+    <message>
+        <source>Restore the regular Steam library before using native Btrfs compression.</source>
+        <translation>Restaura la biblioteca normal de Steam antes de usar la compresión nativa de Btrfs.</translation>
+    </message>
+    <message>
+        <source>Steam Flatpak cannot use this host-managed library mount.</source>
+        <translation>Steam en Flatpak no puede usar esta biblioteca montada en el sistema anfitrión.</translation>
+    </message>
+    <message>
+        <source>Requires a native Steam library.</source>
+        <translation>Requiere una biblioteca de Steam nativo.</translation>
+    </message>
+    <message>
+        <source>SquashFS requires a regular steamapps directory.</source>
+        <translation>SquashFS requiere un directorio steamapps normal.</translation>
+    </message>
+    <message>
+        <source>The game is on a different mount or subvolume from its Steam library.</source>
+        <translation>El juego está en un montaje o subvolumen distinto al de su biblioteca de Steam.</translation>
+    </message>
+    <message>
+        <source>SquashFS requires a regular game directory.</source>
+        <translation>SquashFS requiere un directorio de juego normal.</translation>
+    </message>
+    <message>
+        <source>Missing host tools: %1</source>
+        <translation>Faltan herramientas en el anfitrión: %1</translation>
+    </message>
+    <message>
+        <source>The host user cannot access /dev/fuse.</source>
+        <translation>El usuario del anfitrión no puede acceder a /dev/fuse.</translation>
+    </message>
+    <message>
+        <source>Recovery data remains in this Steam library.</source>
+        <translation>Quedan datos de recuperación en esta biblioteca de Steam.</translation>
+    </message>
+    <message>
+        <source>The writable library workflow is unverified on XFS.</source>
+        <translation>El funcionamiento de la biblioteca con capa de escritura en XFS está pendiente de verificación.</translation>
+    </message>
+    <message>
+        <source>The writable library workflow is unverified on Btrfs.</source>
+        <translation>El funcionamiento de la biblioteca con capa de escritura en Btrfs está pendiente de verificación.</translation>
+    </message>
+    <message>
+        <source>SquashFS libraries are unsupported on %1.</source>
+        <translation>Las bibliotecas SquashFS no son compatibles con %1.</translation>
+    </message>
+    <message>
+        <source>Steam library support has not been verified.</source>
+        <translation>La compatibilidad con esta biblioteca de Steam está pendiente de verificación.</translation>
+    </message>
+    <message>
+        <source>The game directory and Steam library must be on the same supported filesystem.</source>
+        <translation>El directorio del juego y la biblioteca de Steam deben estar en el mismo sistema de archivos compatible.</translation>
+    </message>
+    <message>
+        <source>Refresh library check</source>
+        <translation>Volver a comprobar la biblioteca</translation>
+    </message>
+    <message>
+        <source>Analysis complete.</source>
+        <translation>Análisis completado.</translation>
+    </message>
 </context>
 <context>
     <name>SystemPage</name>
@@ -16873,9 +17302,24 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
 </context>
 <context>
     <name>SteamConnectionPanel</name>
+    <message><source>Choose the Steam account before applying Launch Options.</source><translation>Elige la cuenta de Steam antes de aplicar las opciones de lanzamiento.</translation></message>
+    <message><source>Choose a Steam account</source><translation>Elige una cuenta de Steam</translation></message>
+    <message><source>Steam account %1</source><translation>Cuenta de Steam %1</translation></message>
     <message>
-        <source>Checking or updating Steam…</source>
-        <translation>Comprobando o actualizando Steam…</translation>
+        <source>Opening Steam…</source>
+        <translation>Abriendo Steam…</translation>
+    </message>
+    <message>
+        <source>Updating Steam Launch Options…</source>
+        <translation>Guardando las opciones de lanzamiento de Steam…</translation>
+    </message>
+    <message>
+        <source>Checking Steam Launch Options…</source>
+        <translation>Comprobando las opciones de lanzamiento de Steam…</translation>
+    </message>
+    <message>
+        <source>Open Steam</source>
+        <translation>Abrir Steam</translation>
     </message>
     <message>
         <source>Previous Steam Launch Options restored</source>
@@ -16916,6 +17360,10 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
     <message>
         <source>Restore</source>
         <translation>Restaurar</translation>
+    </message>
+    <message>
+        <source>Steam uses a different GameOpti runner. Apply to switch to this installation.</source>
+        <translation>Steam usa otro ejecutor de GameOpti. Aplica la configuración para cambiar a esta instalación.</translation>
     </message>
 </context>
 <context>
@@ -17207,6 +17655,146 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
     <message>
         <source>Steam needs the configured GameOpti runner. Close Heroic before recording so GameOpti can start it for the test. Supported manual games use their own launch command. For Lutris, use Import MangoHud log. MangoHud must be available where the game runs.</source>
         <translation>Steam requiere que el ejecutor de GameOpti esté configurado. Cierra Heroic antes de grabar para que GameOpti pueda abrirlo durante la prueba. Los juegos añadidos manualmente que sean compatibles usan su propio comando de inicio. En Lutris, usa Importar registro de MangoHud. MangoHud debe estar disponible en el entorno que ejecuta el juego.</translation>
+    </message>
+</context>
+<context>
+    <name>SquashfsPanel</name>
+    <message>
+        <source>SquashFS with a writable layer</source>
+        <translation>SquashFS con una capa de escritura</translation>
+    </message>
+</context>
+<context>
+    <name>FrametimeChart</name>
+    <message>
+        <source>Frametime (ms)</source>
+        <translation>Tiempo de fotograma (ms)</translation>
+    </message>
+    <message>
+        <source>Session A</source>
+        <translation>Sesión A</translation>
+    </message>
+    <message>
+        <source>Session B</source>
+        <translation>Sesión B</translation>
+    </message>
+    <message>
+        <source>Frametime plot</source>
+        <translation>Gráfico del tiempo de fotograma</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to inspect samples.</source>
+        <translation>Usa las flechas para inspeccionar las muestras.</translation>
+    </message>
+    <message>
+        <source>Time from first logged sample (s)</source>
+        <translation>Tiempo desde la primera muestra registrada (s)</translation>
+    </message>
+    <message>
+        <source>Logged sample number</source>
+        <translation>Número de muestra registrada</translation>
+    </message>
+    <message>
+        <source>Click a point to inspect its frametime.</source>
+        <translation>Haz clic en un punto para ver su tiempo de fotograma.</translation>
+    </message>
+    <message>
+        <source>Sample %1 · No recorded timestamp</source>
+        <translation>Muestra %1 · Sin marca de tiempo</translation>
+    </message>
+    <message>
+        <source>%1 s from start</source>
+        <translation>%1 s desde el inicio</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+</context>
+<context>
+    <name>FrametimeHistory</name>
+    <message>
+        <source>Automatic</source>
+        <translation>Automático</translation>
+    </message>
+    <message>
+        <source>%1 (unavailable)</source>
+        <translation>%1 (no disponible)</translation>
+    </message>
+    <message>
+        <source>Compare saved frametime sessions</source>
+        <translation>Comparar sesiones guardadas de tiempo de fotograma</translation>
+    </message>
+    <message>
+        <source>Frametime comparison</source>
+        <translation>Comparación de tiempos de fotograma</translation>
+    </message>
+    <message>
+        <source>Session A</source>
+        <translation>Sesión A</translation>
+    </message>
+    <message>
+        <source>Session B</source>
+        <translation>Sesión B</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>%1 · Imported CSV</source>
+        <translation>%1 · CSV importado</translation>
+    </message>
+    <message>
+        <source>Record or import two MangoHud sessions for this game.</source>
+        <translation>Registra o importa dos sesiones de MangoHud para este juego.</translation>
+    </message>
+    <message>
+        <source>Select two different sessions.</source>
+        <translation>Selecciona dos sesiones distintas.</translation>
+    </message>
+    <message>
+        <source>Select two available sessions.</source>
+        <translation>Selecciona dos sesiones disponibles.</translation>
+    </message>
+    <message>
+        <source>Could not read the recorded MangoHud data.</source>
+        <translation>No se pudieron leer los datos registrados por MangoHud.</translation>
+    </message>
+    <message>
+        <source>Reading saved sessions…</source>
+        <translation>Leyendo las sesiones guardadas…</translation>
+    </message>
+    <message>
+        <source>Logged samples only. GameOpti recordings use a 100 ms interval. Imported CSV files may use a different interval.</source>
+        <translation>El gráfico solo muestra muestras registradas. GameOpti registra cada 100 ms. Los CSV importados pueden tener otro intervalo.</translation>
+    </message>
+    <message>
+        <source>Dense sections are reduced with their lowest and highest samples retained.</source>
+        <translation>Los tramos densos se simplifican conservando las muestras más bajas y más altas.</translation>
+    </message>
+    <message>
+        <source>GPU monitored by MangoHud</source>
+        <translation>GPU supervisada por MangoHud</translation>
+    </message>
+    <message>
+        <source>Used only for GameOpti recordings. The game keeps its rendering GPU.</source>
+        <translation>Solo para las grabaciones de GameOpti. El juego conserva su GPU de renderizado.</translation>
+    </message>
+    <message>
+        <source>Refresh saved sessions</source>
+        <translation>Actualizar sesiones guardadas</translation>
+    </message>
+</context>
+<context>
+    <name>FrameGenerationMessages</name>
+    <message>
+        <source>The installed MAKO version changed. Review the saved model and Apply frame generation again.</source>
+        <translation>La versión instalada de MAKO ha cambiado. Revisa el modelo guardado y vuelve a aplicar la generación de fotogramas.</translation>
+    </message>
+    <message>
+        <source>Managed MAKO 5.5 requires a native launcher. Flatpak games need MAKO's matching Vulkan extension.</source>
+        <translation>MAKO 5.5 gestionado requiere un lanzador nativo. Los juegos Flatpak necesitan la extensión Vulkan correspondiente de MAKO.</translation>
     </message>
 </context>
 </TS>

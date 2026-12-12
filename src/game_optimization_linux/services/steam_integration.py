@@ -38,6 +38,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import lru_cache
 import hashlib
 import json
 import logging
@@ -65,6 +66,12 @@ _BACKUP_KEEP = 10
 
 class SteamIntegrationError(RuntimeError):
     """A user-readable reason the change was not made."""
+
+
+class SteamAccountChoiceRequired(SteamIntegrationError):
+    def __init__(self, accounts):
+        super().__init__("Which Steam account this game belongs to could not be determined")
+        self.accounts = accounts
 
 
 # -- the text format -----------------------------------------------------------
@@ -103,7 +110,8 @@ def _tokens(text: str) -> list[_Token]:
             out: list[str] = []
             while index < length and text[index] != '"':
                 if text[index] == "\\" and index + 1 < length:
-                    out.append({"n": "\n", "t": "\t", "\\": "\\", '"': '"'}.get(text[index + 1], text[index + 1]))
+                    escaped = text[index + 1]
+                    out.append({"n": "\n", "r": "\r", "t": "\t", "\\": "\\", '"': '"'}.get(escaped, "\\" + escaped))
                     index += 2
                 else:
                     out.append(text[index])
@@ -217,6 +225,11 @@ def read_launch_options(text: str, app_id: str) -> str | None:
 
     _tokens_, location = locate_app(text, app_id)
     return location.value.value if location.value is not None else None
+
+
+@lru_cache(maxsize=32)
+def _read_options_at_version(path: Path, app_id: str, version: tuple[int, ...]) -> str | None:
+    return read_launch_options(path.read_text(encoding="utf-8"), app_id)
 
 
 def write_launch_options(text: str, app_id: str, value: str | None) -> str:
@@ -337,6 +350,9 @@ def compose_options(raw: str | None, runner: Path, app_id: str, *, take_over: bo
         raise SteamIntegrationError("Ambiguous Launch Options quoting") from error
     if any(c in text for c in (";", "|", "&", "`", "\n", "\r", "<", ">", "$", "\\")) or text.count("%command%") > 1:
         raise SteamIntegrationError("Complex shell Launch Options are preserved; automatic setup refused")
+    # shlex also returns %command% for a quoted token; inserting inside it breaks the command.
+    if "%command%" in text and ("%command%" not in tokens or not re.search(r"(?<!\S)%command%(?!\S)", text)):
+        raise SteamIntegrationError("Ambiguous Launch Options quoting")
     from .runner_integration import RunnerIntegration, is_gameopti_appimage
     images = [token for token in tokens[:tokens.index("%command%") if "%command%" in tokens else len(tokens)]
               if is_gameopti_appimage(token)]
@@ -403,38 +419,58 @@ def steam_root_for(game_library: Path | None, data_source: str, home: Path | Non
     raise SteamIntegrationError("The Steam installation of this game was not found")
 
 
-def account_for(root: Path) -> str:
+def account_for(root: Path, selected: str = "") -> str:
     users_file = root / "config" / "loginusers.vdf"
     userdata = root / "userdata"
-    known = sorted(child.name for child in userdata.iterdir() if child.name.isdecimal()) if userdata.is_dir() else []
+    # Steam also creates userdata/0 and may leave numbered cache directories.
+    # Neither is a candidate for writing per-account Launch Options.
+    known = {
+        child.name for child in userdata.iterdir()
+        if re.fullmatch(r"[1-9][0-9]{0,9}", child.name)
+        and int(child.name) <= 0xFFFFFFFF
+        and (child / "config" / "localconfig.vdf").is_file()
+    } if userdata.is_dir() else set()
     try:
         users = parse_keyvalues(users_file.read_text(encoding="utf-8", errors="replace"))
     except (OSError, ValueError):
         users = {}
     table = next((value for key, value in users.items() if str(key).casefold() == "users"), {}) \
         if isinstance(users, dict) else {}
-    accounts: list[tuple[bool, int, str]] = []
+    recent_accounts = set()
+    labels = {}
     for steam_id, record in (table.items() if isinstance(table, dict) else ()):
-        if not str(steam_id).isdecimal() or not isinstance(record, dict):
+        if not re.fullmatch(r"[0-9]{17}", str(steam_id)) or not isinstance(record, dict):
             continue
         account = str(int(steam_id) - STEAM_ID64_BASE)
         lowered = {str(k).casefold(): v for k, v in record.items()}
-        recent = str(lowered.get("mostrecent", "0")) == "1"
-        stamp = int(lowered.get("timestamp", "0") or 0) if str(lowered.get("timestamp", "0")).isdecimal() else 0
-        accounts.append((recent, stamp, account))
-    recent_accounts = [account for recent, _stamp, account in accounts if recent and account in known]
+        names = [name.strip() for key in ("personaname", "accountname")
+                 if isinstance(name := lowered.get(key), str) and name.strip()]
+        labels[account] = " / ".join(dict.fromkeys(names))
+        if str(lowered.get("mostrecent", "0")) == "1":
+            recent_accounts.add(account)
+    if selected:
+        if selected not in known:
+            raise SteamIntegrationError("The selected Steam account is no longer available")
+        return selected
     if len(recent_accounts) == 1:
-        return recent_accounts[0]
-    if len(recent_accounts) > 1:
-        raise SteamIntegrationError("Multiple MostRecent Steam accounts; nothing was changed")
-    if len(known) == 1:
-        return known[0]
-    raise SteamIntegrationError("Which Steam account this game belongs to could not be determined")
+        recent = next(iter(recent_accounts))
+        if recent not in known:
+            raise SteamIntegrationError("Steam's per-account settings file was not found; start Steam once")
+        return recent
+    if len(known) == 1 and not recent_accounts:
+        return next(iter(known))
+    if len(known) > 1:
+        raise SteamAccountChoiceRequired([
+            {"id": account, "name": f"{labels[account]} ({account})" if labels.get(account) else ""}
+            for account in sorted(known, key=int)
+        ])
+    raise SteamIntegrationError("Steam's per-account settings file was not found; start Steam once")
 
 
-def resolve_target(game_library: Path | None, data_source: str, home: Path | None = None) -> SteamTarget:
+def resolve_target(game_library: Path | None, data_source: str, home: Path | None = None,
+                   *, account_id: str = "") -> SteamTarget:
     root, flatpak = steam_root_for(game_library, data_source, home)
-    account = account_for(root)
+    account = account_for(root, account_id)
     localconfig = root / "userdata" / account / "config" / "localconfig.vdf"
     if not localconfig.is_file():
         raise SteamIntegrationError("Steam's per-account settings file was not found; start Steam once")
@@ -649,24 +685,33 @@ class SteamIntegration:
 
     # -- state ----------------------------------------------------------------------------
 
-    def status(self, app_id: str, library: Path | None, data_source: str, runner: Path) -> dict:
+    def status(self, app_id: str, library: Path | None, data_source: str, runner: Path,
+               *, target: SteamTarget | None = None, account_id: str = "") -> dict:
         try:
-            target = resolve_target(library, data_source, self.home)
-            text = target.localconfig.read_text(encoding="utf-8")
-            raw = read_launch_options(text, app_id)
+            target = target or resolve_target(library, data_source, self.home, account_id=account_id)
+            file = target.localconfig.stat()
+            if file.st_size > 32 * 1024 * 1024:
+                raise SteamIntegrationError("Steam configuration exceeds the safety size limit")
+            version = file.st_dev, file.st_ino, file.st_size, file.st_mtime_ns, file.st_ctime_ns
+            raw = _read_options_at_version(target.localconfig, app_id, version)
+        except SteamAccountChoiceRequired as error:
+            return {"kind": "choose_account", "accounts": error.accounts, "raw": "", "record": self.record(app_id)}
         except (OSError, UnicodeError, SteamIntegrationError, ValueError) as error:
             return {"kind": "unknown", "error": str(error), "raw": "", "record": self.record(app_id)}
         analysis = analyse_options(raw or "", runner)
         if raw:
             try:
                 from .runner_integration import RunnerIntegration
-                configured = RunnerIntegration._parse_launch_options(raw, app_id).configured
+                parsed = RunnerIntegration._parse_launch_options(raw, app_id)
+                configured = parsed.configured
             except ValueError:
                 configured = False
         else:
             configured = False
         if configured:
-            kind = "lxb"
+            executable = Path(parsed.executable)
+            different_runner = executable.is_absolute() and executable.name == RUNNER_NAME and executable != runner
+            kind = "other_gameopti" if different_runner else "lxb"
         elif analysis.lxb:
             kind = "unknown"
         elif analysis.beta:
@@ -723,9 +768,11 @@ class SteamIntegration:
             self._sleep(1.0)
         raise SteamIntegrationError("Steam did not quit within a minute; nothing was changed")
 
-    def start_steam(self, data_source: str) -> None:
+    def start_steam(self, data_source: str, *, silent: bool = True) -> None:
         flatpak = data_source.casefold() == "steam flatpak"
-        command = ["flatpak", "run", "com.valvesoftware.Steam", "-silent"] if flatpak else ["steam", "-silent"]
+        command = ["flatpak", "run", "com.valvesoftware.Steam"] if flatpak else ["steam"]
+        if silent:
+            command.append("-silent")
         try:
             self._popen([*_host_prefix(), *command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL, close_fds=True, start_new_session=True)
@@ -800,10 +847,10 @@ class SteamIntegration:
         return previous, updated, backup
 
     def apply(self, app_id: str, library: Path | None, data_source: str, runner: Path, *, take_over: bool,
-              libraries: Iterable[Path] = ()) -> Applied:
+              libraries: Iterable[Path] = (), target: SteamTarget | None = None) -> Applied:
         if not runner.is_file() or not os.access(runner, os.X_OK):
             raise SteamIntegrationError(f"GameOpti's runner is missing: {runner}")
-        target = resolve_target(library, data_source, self.home)
+        target = target or resolve_target(library, data_source, self.home)
         if steam_running(self._commands(), target.flatpak):
             raise SteamIntegrationError("steam_running")
         original_bytes = target.localconfig.read_bytes()
@@ -813,7 +860,8 @@ class SteamIntegration:
         if analysis.beta and not take_over:
             raise SteamIntegrationError("GameOpti LXB's runner stays in charge of this game; nothing was changed")
         record = self.record(app_id)
-        original = record.original if record is not None and analyse_options(current or "", runner).lxb else current
+        original = (record.original if record is not None and record.account_id == target.account_id
+                    and record.localconfig == str(target.localconfig) and current == record.applied else current)
         value = compose_options(current, runner, app_id, take_over=take_over)
         _previous, _text, backup = self._write(target, app_id, value, expected=original_bytes)
         applied = Applied(app_id, str(target.localconfig), target.account_id, original, value, str(backup),
@@ -827,10 +875,11 @@ class SteamIntegration:
         logger.info("Steam launch options of %s: %r -> %r", app_id, current, value)
         return applied
 
-    def restore(self, app_id: str, library: Path | None, data_source: str, *, mode: str = "original") -> str | None:
+    def restore(self, app_id: str, library: Path | None, data_source: str, *, mode: str = "original",
+                target: SteamTarget | None = None) -> str | None:
         """``original``: put back the text from before Apply; ``strip``: remove only LXB's runner."""
 
-        target = resolve_target(library, data_source, self.home)
+        target = target or resolve_target(library, data_source, self.home)
         if steam_running(self._commands(), target.flatpak):
             raise SteamIntegrationError("steam_running")
         record = self.record(app_id)

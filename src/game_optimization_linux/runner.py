@@ -890,6 +890,14 @@ def main(
                 "the installed host runner is outdated; reopen Game Optimization Linux "
                 "to refresh it before launching the game"
             )
+        if scope["selected"] == "aqueous" and not scope["active"]:
+            try:
+                aqueous.record_history(
+                    app_id, {"scope": "aqueous", "launchState": "fallback",
+                             "error": scope["unavailableReason"]}, root=profiles.root,
+                )
+            except OSError as error:
+                print(f"Aqueous history unavailable: {error}", file=sys.stderr)
         environment = steam_environment.copy()
         environment.update(plan.environment)
         process_environment = plan.process_environment(environment)

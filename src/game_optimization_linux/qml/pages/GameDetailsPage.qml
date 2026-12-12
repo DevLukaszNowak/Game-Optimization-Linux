@@ -16,6 +16,7 @@ Item {
     readonly property bool demoMode: Boolean(controller && controller.demoMode)
     readonly property string gameId: String(value(["id"], ""))
     readonly property bool hasSelection: gameId.length > 0
+    readonly property bool compactSettingsHeader: tabBar.currentIndex === 2 || tabBar.currentIndex === 3
     readonly property bool launchAllowed: Boolean(value(["launchAllowed"], false))
     readonly property bool analysisAllowed: Boolean(value(["analysisAllowed"], false))
     readonly property bool customManualGame: Boolean(value(["customManualGame"], false))
@@ -107,7 +108,7 @@ Item {
         visible: page.hasSelection
         anchors.fill: parent
         anchors.margins: App.Theme.contentPadding
-        spacing: 16
+        spacing: page.compactSettingsHeader ? 10 : 16
 
         RowLayout {
             Layout.fillWidth: true
@@ -123,7 +124,8 @@ Item {
             GameCover {
                 id: headerArtwork
                 objectName: "detailsGameArtwork"
-                Layout.preferredWidth: page.width < 980 ? 280 : 420
+                Layout.preferredWidth: page.compactSettingsHeader ? (page.width < 850 ? 120 : 168)
+                                                                       : (page.width < 980 ? 280 : 420)
                 Layout.preferredHeight: Layout.preferredWidth / (artworkAspectRatio >= 1.4 ? artworkAspectRatio : 16 / 9)
                 gameId: page.gameId
                 diagnosticViewKind: "details"
@@ -139,6 +141,7 @@ Item {
                 ], "")
                 artworkFillMode: Image.PreserveAspectFit
                 wideBackdrop: true
+                compact: page.compactSettingsHeader
 
                 // Cover only the four corner cutouts. Unlike an offscreen shader
                 // mask, this also renders with Qt's software backend.
@@ -184,8 +187,11 @@ Item {
                         Layout.fillWidth: true
                         text: page.value(["name", "title"], qsTr("Untitled game"))
                         color: App.Theme.text
-                        font.pixelSize: page.width < 980 ? 24 : App.Theme.fontDisplay
+                        font.pixelSize: page.compactSettingsHeader ? 24
+                                                                       : (page.width < 980 ? 24 : App.Theme.fontDisplay)
                         font.weight: Font.Bold
+                        wrapMode: page.compactSettingsHeader ? Text.Wrap : Text.NoWrap
+                        maximumLineCount: page.compactSettingsHeader ? 2 : 1
                         elide: Text.ElideRight
                         ToolTip.visible: nameHover.hovered && truncated
                         ToolTip.text: text
@@ -236,36 +242,44 @@ Item {
                 }
 
                 RowLayout {
-                    visible: page.width >= 850
+                    visible: page.width >= (page.compactSettingsHeader ? 650 : 850)
                     Layout.fillWidth: true
-                    Layout.topMargin: 6
-                    spacing: 22
+                    Layout.topMargin: page.compactSettingsHeader ? 2 : 6
+                    spacing: page.compactSettingsHeader ? 16 : 22
 
                     LabeledValue {
                         objectName: "detailsHeaderScannerSize"
-                        Layout.preferredWidth: 105
+                        Layout.preferredWidth: page.compactSettingsHeader ? 135 : 105
+                        Layout.alignment: Qt.AlignTop
+                        wrap: true
                         label: qsTr("Scanner file size")
                         value: page.value(["logicalSize", "size"], "-")
                     }
 
                     LabeledValue {
                         objectName: "detailsHeaderPhysicalSize"
-                        Layout.preferredWidth: 105
+                        Layout.preferredWidth: page.compactSettingsHeader ? 165 : 105
+                        Layout.alignment: Qt.AlignTop
+                        wrap: true
                         label: qsTr("Current physical usage")
                         value: App.I18n.status(page.value(["physicalSize"], "-"))
                     }
 
                     LabeledValue {
                         objectName: "detailsHeaderSavedSpace"
-                        visible: page.width >= 1080
-                        Layout.preferredWidth: 115
+                        visible: page.width >= (page.compactSettingsHeader ? 820 : 1080)
+                        Layout.preferredWidth: page.compactSettingsHeader ? 145 : 115
+                        Layout.alignment: Qt.AlignTop
+                        wrap: true
                         label: qsTr("Current saving")
                         value: App.I18n.status(page.value(["savedSpace"], "0 GB"))
                     }
 
                     LabeledValue {
-                        visible: page.width >= 1180
-                        Layout.preferredWidth: 150
+                        visible: page.width >= (page.compactSettingsHeader ? 950 : 1180)
+                        Layout.preferredWidth: page.compactSettingsHeader ? 150 : 150
+                        Layout.alignment: Qt.AlignTop
+                        wrap: true
                         label: qsTr("Optimization profile")
                         value: App.I18n.profile(
                                    page.value(["optimizationStatus"], qsTr("Not configured")))
@@ -428,6 +442,7 @@ Item {
         id: performanceComponent
         OptimizationTab {
             section: "performance"
+            workspaceLayout: true
             controller: page.controller
             gameData: page.gameData
             onToastRequested: function(message, tone) { page.toastRequested(message, tone) }
@@ -451,6 +466,7 @@ Item {
     Component {
         id: optiScalerComponent
         ScalingEffectsTab {
+            workspaceLayout: true
             controller: page.controller
             gameData: page.gameData
             onToastRequested: function(message, tone) { page.toastRequested(message, tone) }

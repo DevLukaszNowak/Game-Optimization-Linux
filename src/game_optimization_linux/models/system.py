@@ -75,6 +75,7 @@ class SystemInfo:
     steam_executable_detected: bool = False
     steam_type: str = "unavailable"
     host_launch_available: bool = False
+    gpu_pci_id: str = ""
 
     def __post_init__(self) -> None:
         memory_sizes = (self.ram_gb, self.vram_gb)
@@ -116,6 +117,7 @@ class SystemInfo:
                 for name, details in self.capability_details.items()
             },
             "gpu_vendor": self.gpu_vendor,
+            "gpu_pci_id": self.gpu_pci_id,
             "vulkan_device": self.vulkan_device,
             "diagnostics_source": self.diagnostics_source,
             "steam_library_detected": self.steam_library_detected,

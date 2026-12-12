@@ -39,9 +39,11 @@ ScrollView {
     readonly property var component: (statusData.components || {})[backend] || ({})
     readonly property var currentSettings: settings[backend] || ({})
     readonly property var blockers: component.blockers || []
-    readonly property bool needsLossless: backend === "lsfg" || backend === "mako"
+    readonly property bool hasMakoModel: backend === "mako" && (!component.installed || Boolean(component.modelVersion))
+    readonly property bool needsLossless: backend === "lsfg" || (backend === "mako"
+        && (!hasMakoModel || currentSettings.frame_generation_model === "lossless-scaling"))
     readonly property bool optiConflict: backend === "afmf" && Boolean(component.optiScalerConflict)
-    readonly property bool modelsReady: !needsLossless || (Boolean(component.modelsValidated)
+    readonly property bool modelsReady: !needsLossless || (Boolean(component.dllValidated)
         && localPath(dllPath) === localPath(String((statusData.dlls || {})[backend] || "")))
     readonly property bool apiReady: api !== "auto" || ["unknown", "opengl", ""].indexOf(String((statusData.binary || {}).api || "")) < 0
     readonly property bool environmentReady: Boolean((component.environmentCheck || {}).available)
@@ -53,7 +55,8 @@ ScrollView {
     readonly property var otherBlockers: blockers.filter(function(value) { return !(panel.optiConflict && String(value).indexOf("OptiScaler") >= 0) })
     readonly property bool dependenciesReady: backend === "off" || (component.installed && modelsReady && apiReady && environmentReady && hardwareReady && !optiConflict && !otherBlockers.length)
     readonly property bool canApply: loaded && !statusData.busy && (backend === "off" || dependenciesReady && !(statusData.steamUpdate || {}).blocked)
-    readonly property bool applyAllowed: canApply && (!needsLossless || !statusData.optiScalerPresent || internalFgOff)
+    readonly property bool needsInternalFgOff: (backend === "lsfg" || backend === "mako") && Boolean(statusData.optiScalerPresent)
+    readonly property bool applyAllowed: canApply && (!needsInternalFgOff || internalFgOff)
     function savedBackendName() { return backendNames[Math.max(0, backendIds.indexOf(String(statusData.backend || "off")))] }
     // The launch plan is always built from the saved profile, never from this draft.
     function draftStateText() {
@@ -81,7 +84,7 @@ ScrollView {
     function localPath(value) { try { return decodeURIComponent(String(value).replace(/^file:\/\//, "")) } catch (_) { return String(value) } }
     function message(value) { return String(value || "").split("\n").map(function(line) { return qsTranslate("FrameGenerationMessages", line) }).join("\n") }
     function phase(value) {
-        if (value === "download" || value === "install") return qsTr("Download and install")
+        if (value === "download" || value === "install" || value === "rollback") return qsTr("Download and install")
         if (value === "apply") return qsTr("Apply")
         if (value === "validate") return qsTr("Validate models")
         if (value === "remove") return qsTr("Remove component")
@@ -90,7 +93,8 @@ ScrollView {
         return value === "complete" ? "100%" : String(value || "")
     }
     function edit(key, value) {
-        var copy = JSON.parse(JSON.stringify(settings)); copy[backend][key] = value; settings = copy; touch()
+        var copy = JSON.parse(JSON.stringify(settings)); if (!copy[backend]) copy[backend] = ({});
+        copy[backend][key] = value; settings = copy; touch()
     }
     function loadEditor(result) {
         backend = String(result.backend || "off"); api = String(result.api || "auto")
@@ -141,7 +145,7 @@ ScrollView {
         } else error = qsTr("The operation could not be started")
     }
     function chooseBackend(index) {
-        var paths = Object.assign({}, draftPaths); if (needsLossless) paths[backend] = dllPath
+        var paths = Object.assign({}, draftPaths); if (backend === "lsfg" || backend === "mako") paths[backend] = dllPath
         draftPaths = paths; backend = backendIds[index]
         dllPath = String(paths[backend] || (statusData.dlls || {})[backend] || ((statusData.dllCandidates || {})[backend] || [""])[0] || "")
         advanced = false; touch()
@@ -163,8 +167,15 @@ ScrollView {
         if (backend === "lsfg" || backend === "mako") {
             fields.push({key:"multiplier", title:qsTr("Output multiplier"), type:"number", min:2, max:5, step:1, unit:"×",
                 description:qsTr("Start at 2×. Extra generated frames do not improve the game's input rate.")})
-            fields.push({key:"performance_mode", title:qsTr("Performance model"), type:"bool",
-                description:qsTr("Lighter interpolation model; lower GPU cost with possible image-quality loss.")})
+            if (needsLossless) {
+                fields.push({key:"performance_mode", title:qsTr("Performance model"), type:"bool",
+                    description:qsTr("Lighter interpolation model; lower GPU cost with possible image-quality loss.")})
+            } else {
+                fields.push({key:"mako_fg_mode", title:qsTr("MAKO FG mode"), type:"choice",
+                    choices:["quality", "balanced", "performance", "extra-performance"],
+                    labels:[qsTr("Quality"), qsTr("Balanced"), qsTr("Performance"), qsTr("Extra performance")],
+                    description:qsTr("Faster modes reuse motion estimates more often to reduce GPU work.")})
+            }
             fields.push({key:"flow_scale", title:qsTr("Motion-estimation scale"), type:"number", min:0.25, max:1, step:0.05, displayScale:100, unit:"%",
                 description:qsTr("Lower values reduce cost and may increase motion artifacts.")})
             if (backend === "mako") {
@@ -240,7 +251,7 @@ ScrollView {
                                 id: backendContent
                                 spacing: 4
                                 Label { Layout.fillWidth: true; text: panel.backendNames[backendCard.index]; color: App.Theme.text; font.bold: true; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
-                                Label { Layout.fillWidth: true; text: backendCard.modelData === "off" ? qsTr("No managed generator") : backendCard.modelData === "lsfg" ? qsTr("Fixed multiplier · Lossless Scaling") : backendCard.modelData === "mako" ? qsTr("Fixed / adaptive · Lossless Scaling") : qsTr("Independent Vulkan layer · no purchase"); color: App.Theme.textSecondary; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap }
+                                Label { Layout.fillWidth: true; text: backendCard.modelData === "off" ? qsTr("No managed generator") : backendCard.modelData === "lsfg" ? qsTr("Fixed multiplier · Lossless Scaling") : backendCard.modelData === "mako" ? qsTr("Fixed / adaptive · MAKO FG or Lossless Scaling") : qsTr("Independent Vulkan layer · no purchase"); color: App.Theme.textSecondary; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap }
                                 Label { id: backendState; Layout.fillWidth: true; text: backendCard.modelData === "off" ? qsTr("Off") : !panel.loaded ? qsTr("Checking…") : !((panel.statusData.components || {})[backendCard.modelData] || {}).installed ? qsTr("Component missing") : ((panel.statusData.components || {})[backendCard.modelData] || {}).optiScalerConflict ? qsTr("OptiScaler conflict") : backendCard.modelData !== "afmf" && !((panel.statusData.components || {})[backendCard.modelData] || {}).modelsValidated ? qsTr("Lossless Scaling required") : String(panel.statusData.backend || "off") === backendCard.modelData ? qsTr("Installed · saved for this game") : qsTr("Installed · not applied to this game"); color: App.Theme.textMuted; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap }
                             }
                             onClicked: panel.chooseBackend(index)
@@ -263,10 +274,17 @@ ScrollView {
             contentItem: ColumnLayout {
                 spacing: 8
                 Label { Layout.fillWidth: true; text: qsTr("2 · Install the shared component"); color: App.Theme.text; font.bold: true; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
-                Label { Layout.fillWidth: true; objectName: "fgComponentState"; text: panel.component.installed ? (String(panel.statusData.backend || "off") === panel.backend ? qsTr("Already installed: %1. Nothing to download. This game's saved profile uses it.").arg(String(panel.component.version)) : qsTr("Already installed: %1. Nothing to download; use Apply below to use it for this game.").arg(String(panel.component.version))) : qsTr("Available version: %1 · Download: %2 MiB. Installation does not activate any game or global layer.").arg(String(panel.component.availableVersion || "-")).arg((Number(panel.component.downloadSize || 0) / 1048576).toFixed(2)); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
+                Label { Layout.fillWidth: true; objectName: "fgComponentState";
+                    text: panel.component.installed
+                        ? panel.component.updateAvailable
+                            ? qsTr("Installed: %1 · Update available: %2").arg(String(panel.component.version)).arg(String(panel.component.availableVersion))
+                            : qsTr("Installed: %1").arg(String(panel.component.version))
+                        : qsTr("Available version: %1 · Download: %2 MiB. Installation does not activate any game or global layer.").arg(String(panel.component.availableVersion || "-")).arg((Number(panel.component.downloadSize || 0) / 1048576).toFixed(2));
+                    color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                 Flow { Layout.fillWidth: true; spacing: 8
-                    AppButton { width: Math.min(implicitWidth, panel.availableWidth - 32); visible: !panel.component.installed; text: qsTr("Download and install"); textPixelSize: panel.bodySize; enabled: !panel.statusData.busy; onClicked: panel.ask("install") }
-                    AppButton { width: Math.min(implicitWidth, panel.availableWidth - 32); visible: Boolean(panel.statusData.busy) && ["install", "download"].indexOf(String((panel.statusData.progress || {}).phase || "")) >= 0; text: qsTr("Cancel download"); textPixelSize: panel.bodySize; onClicked: panel.controller.cancelFrameGeneration() }
+                    AppButton { width: Math.min(implicitWidth, panel.availableWidth - 32); visible: !panel.component.installed || Boolean(panel.component.updateAvailable); text: panel.component.updateAvailable ? qsTr("Update to %1").arg(String(panel.component.availableVersion)) : qsTr("Download and install"); textPixelSize: panel.bodySize; enabled: !panel.statusData.busy; onClicked: panel.ask("install") }
+                    AppButton { width: Math.min(implicitWidth, panel.availableWidth - 32); visible: Boolean(panel.component.rollbackVersion); text: qsTr("Roll back to %1").arg(String(panel.component.rollbackVersion)); textPixelSize: panel.bodySize; kind: "secondary"; enabled: !panel.statusData.busy; onClicked: panel.ask("rollback") }
+                    AppButton { width: Math.min(implicitWidth, panel.availableWidth - 32); visible: Boolean(panel.statusData.busy) && ["install", "download", "rollback"].indexOf(String((panel.statusData.progress || {}).phase || "")) >= 0; text: qsTr("Cancel download"); textPixelSize: panel.bodySize; onClicked: panel.controller.cancelFrameGeneration() }
                 }
                 Label { visible: Boolean(panel.statusData.busy); Layout.fillWidth: true; text: qsTr("Operation: %1 · %2% ").arg(panel.phase((panel.statusData.progress || {}).phase)).arg(Math.round(Number((panel.statusData.progress || {}).value || 0) * 100)); color: App.Theme.accent; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
                 ProgressBar { visible: Boolean(panel.statusData.busy); Layout.fillWidth: true; value: Number((panel.statusData.progress || {}).value || 0) }
@@ -286,9 +304,21 @@ ScrollView {
                     AppButton { Layout.maximumWidth: panel.availableWidth - 32; objectName: "fgOpenOptiScaler"; text: qsTr("Open OptiScaler"); textPixelSize: panel.bodySize; onClicked: { panel.publishDraft(); panel.optiScalerRequested() } }
                 }
                 ColumnLayout {
+                    visible: panel.hasMakoModel; Layout.fillWidth: true; spacing: 8
+                    FrameGenerationSetting {
+                        Layout.fillWidth: true
+                        enabled: panel.loaded && !panel.statusData.busy
+                        specification: ({key:"frame_generation_model", title:qsTr("Frame generation model"), type:"choice",
+                            choices:["mako-fg", "lossless-scaling"], labels:["MAKO FG", "Lossless Scaling"], description:""})
+                        value: panel.currentSettings.frame_generation_model || "mako-fg"
+                        onEdited: function(newValue) { panel.edit("frame_generation_model", newValue) }
+                    }
+                    Label { visible: !panel.needsLossless; Layout.fillWidth: true; text: qsTr("MAKO FG by Eugenio Segala is for non-commercial use under CC BY-NC 4.0. It runs without Lossless.dll."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
+                }
+                ColumnLayout {
                     visible: panel.needsLossless; Layout.fillWidth: true; spacing: 8
-                    Label { objectName: "fgPurchaseRequirement"; Layout.fillWidth: true; text: qsTr("Frame generation requires separately purchased Lossless Scaling. The free backend download does not include it. Generation with lsfg-vk / MAKO has not been tested here."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
-                    Label { Layout.fillWidth: true; text: panel.backend === "lsfg" ? qsTr("lsfg-vk 2.0 needs lsfg-vk.dll from Lossless Scaling's lsfg-vk Steam branch. Only VSync pacing is supported.") : qsTr("MAKO Renderer 4.6 needs Lossless.dll from the public Lossless Scaling release. Decky is not required."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
+                    Label { objectName: "fgPurchaseRequirement"; Layout.fillWidth: true; text: qsTr("This model requires a separate purchase of Lossless Scaling on Steam."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
+                    Label { Layout.fillWidth: true; text: panel.backend === "lsfg" ? qsTr("lsfg-vk 2.0 needs lsfg-vk.dll from Lossless Scaling's lsfg-vk Steam branch. Only VSync pacing is supported.") : qsTr("Select Lossless.dll from the public Steam release of Lossless Scaling."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                     Label { Layout.fillWidth: true; text: qsTr("GameOpti never changes the Steam branch. File validation is separate for each backend and is not proof of generated frames."); color: App.Theme.textMuted; wrapMode: Text.WordWrap; font.pixelSize: App.Theme.fontCaption }
                     TextField { objectName: "fgLosslessFile"; Layout.fillWidth: true; text: panel.dllPath; placeholderText: panel.backend === "lsfg" ? "lsfg-vk.dll" : "Lossless.dll"; color: App.Theme.text; font.pixelSize: panel.bodySize; selectByMouse: true; onTextEdited: { panel.dllPath = text; panel.touch() } }
                     Flow { Layout.fillWidth: true; spacing: 8
@@ -299,7 +329,7 @@ ScrollView {
                     }
                     Label { Layout.fillWidth: true; text: panel.modelsReady ? qsTr("Models validated · file version: %1 · component: %2").arg(String(((panel.statusData.validation || {})[panel.backend] || {}).fileVersion || "unknown")).arg(String(panel.component.version || "-")) : qsTr("Models not validated for this backend"); color: App.Theme.textMuted; wrapMode: Text.WordWrap; font.pixelSize: App.Theme.fontCaption }
                 }
-                Label { visible: !panel.needsLossless && !panel.optiConflict; Layout.fillWidth: true; text: qsTr("afmf-linux needs no Lossless Scaling purchase. It is an independent project: fixed 2×, 64-bit applications using Vulkan 1.1 or newer."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
+                Label { visible: panel.backend === "afmf" && !panel.optiConflict; Layout.fillWidth: true; text: qsTr("afmf-linux needs no Lossless Scaling purchase. It is an independent project: fixed 2×, 64-bit applications using Vulkan 1.1 or newer."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                 Label { Layout.fillWidth: true; text: qsTr("Executable: %1 · %2-bit · detected API: %3").arg(String(panel.statusData.executable || "-").split("/").pop()).arg(Number((panel.statusData.binary || {}).bits || 0)).arg(String((panel.statusData.binary || {}).api || "unknown")); color: App.Theme.textMuted; wrapMode: Text.WrapAnywhere; font.pixelSize: App.Theme.fontCaption }
                 AppComboBox { objectName: "fgGraphicsPath"; Layout.fillWidth: true; textPixelSize: panel.bodySize
                     model: [qsTr("Detect graphics path"), "Vulkan", "DXVK (D3D9/10/11)", "VKD3D-Proton (D3D12)"]
@@ -349,12 +379,13 @@ ScrollView {
                 spacing: 10
                 Label { Layout.fillWidth: true; text: qsTr("5 · Apply saved settings"); color: App.Theme.text; font.bold: true; font.pixelSize: panel.bodySize }
                 Label { Layout.fillWidth: true; text: qsTr("Close the game before Apply. Saving does not start frame generation. Restart through the configured runner to test it."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
-                RowLayout { visible: panel.needsLossless && Boolean(panel.statusData.optiScalerPresent); Layout.fillWidth: true
+                RowLayout { visible: panel.needsInternalFgOff; Layout.fillWidth: true
                     AppSwitch { checked: panel.internalFgOff; onToggled: { panel.internalFgOff = checked; panel.touch() } }
                     Label { Layout.fillWidth: true; text: qsTr("I disabled in-game / OptiScaler / DLSS Enabler frame generation. Keep the working upscaler."); color: App.Theme.textSecondary; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
                 }
                 Label { visible: panel.backend === "afmf" && !panel.optiConflict; Layout.fillWidth: true; text: qsTr("Before testing afmf-linux, turn off the game's own frame generation."); color: App.Theme.textSecondary; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
                 AppButton { Layout.maximumWidth: panel.availableWidth - 32; objectName: "applyFrameGeneration"; text: panel.dirty ? qsTr("Apply changes") : qsTr("Apply"); textPixelSize: panel.bodySize; kind: "primary"; enabled: panel.applyAllowed; onClicked: panel.run("apply") }
+                Label { visible: Boolean(panel.component.needsApply); Layout.fillWidth: true; text: qsTranslate("FrameGenerationMessages", "The installed MAKO version changed. Review the saved model and Apply frame generation again."); color: App.Theme.warning; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                 Label { objectName: "fgDraftState"; visible: panel.dirty; Layout.fillWidth: true; text: panel.draftStateText(); color: App.Theme.warning; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                 Label { visible: panel.backend !== "off" && !panel.dependenciesReady; Layout.fillWidth: true; text: qsTr("Resolve the requirements in step 3 before Apply."); color: App.Theme.textMuted; wrapMode: Text.WordWrap; font.pixelSize: App.Theme.fontCaption }
                 Label { visible: panel.backend === "off"; Layout.fillWidth: true; text: qsTr("Off requests no generator. A guard is added only when the inherited environment concretely activates a generator. Installed components and each backend's saved values are kept."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
@@ -367,10 +398,12 @@ ScrollView {
             visible: !!panel.confirmation; Layout.fillWidth: true; padding: 16
             contentItem: ColumnLayout {
                 Label { Layout.fillWidth: true; text: panel.confirmation === "install" ? qsTr("Download and install %1 %2 (%3 MiB) from the official source? Only this shared component is installed; no game is activated.").arg(panel.backendNames[panel.backendIds.indexOf(panel.backend)]).arg(String(panel.component.availableVersion || "")).arg((Number(panel.component.downloadSize || 0) / 1048576).toFixed(2))
+                        : panel.confirmation === "rollback" ? qsTr("Install verified MAKO %1 (%2 MiB)? Saved profiles are kept. This version requires Lossless.dll.").arg(String(panel.component.rollbackVersion)).arg((Number(panel.component.rollbackDownloadSize || 0) / 1048576).toFixed(2))
                         : panel.confirmation === "remove" ? qsTr("Remove this shared component? Games selecting it will require reinstallation or Off. Per-game settings and Lossless Scaling files are kept.")
                         : panel.confirmation === "setup-runner" ? qsTr("Set up the existing GameOpti runner for this game? Close Steam/Heroic/Lutris first. Existing launch arguments are preserved with a reversible backup.")
                         : qsTr("Restore the launch settings saved before GameOpti runner setup? Independent later changes stop automatic restoration."); color: App.Theme.text; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
-                Label { visible: panel.confirmation === "install"; Layout.fillWidth: true; text: String(panel.component.source || ""); color: App.Theme.textMuted; wrapMode: Text.WrapAnywhere; font.pixelSize: App.Theme.fontCaption }
+                Label { visible: panel.confirmation === "install" || panel.confirmation === "rollback"; Layout.fillWidth: true; text: String((panel.confirmation === "rollback" ? panel.component.rollbackSource : panel.component.source) || ""); color: App.Theme.textMuted; wrapMode: Text.WrapAnywhere; font.pixelSize: App.Theme.fontCaption }
+                AppButton { visible: panel.confirmation === "install" && panel.backend === "mako"; Layout.maximumWidth: panel.availableWidth - 32; text: qsTr("MAKO FG license · non-commercial use"); textPixelSize: panel.bodySize; kind: "ghost"; onClicked: Qt.openUrlExternally("https://creativecommons.org/licenses/by-nc/4.0/") }
                 Label { visible: panel.confirmation === "setup-runner" && Boolean(panel.statusData.launcherFlatpak); Layout.fillWidth: true; text: qsTr("Runner setup also grants this launcher Flatpak read-only access to the selected component and access to this game's private configuration/log folder. Restore removes only GameOpti's grants; shared grants remain while another game needs them."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                 Label { visible: panel.confirmation === "setup-runner" && Boolean(panel.statusData.launcherFlatpak) && String(panel.gameData.launcher || "") === "Steam"; Layout.fillWidth: true; text: qsTr("Steam Flatpak also needs the existing GameOpti runner folder and the org.freedesktop.Flatpak host bridge. Setup adds these per-user permissions only after confirmation; Restore preserves prior independent permissions."); color: App.Theme.warning; wrapMode: Text.WordWrap; font.pixelSize: panel.bodySize }
                 Flow { Layout.fillWidth: true; spacing: 8

@@ -1,5 +1,5 @@
 pkgname=gameopti
-pkgver=2.4.0
+pkgver=2.5.0
 pkgrel=1
 pkgdesc='Per-game Linux launch profiles and storage tools'
 arch=('x86_64')
@@ -18,8 +18,8 @@ optdepends=(
   'gamemode: optional performance integration'
   'compsize: Btrfs physical size measurement'
 )
-source=("gameopti-${pkgver}.tar.gz::${url}/releases/download/v${pkgver}/gameopti-${pkgver}.tar.gz")
-sha256sums=('e83569e225c05b0da3b8eb97ecec11950f964f6d0e005c552117da2b97037581')
+source=("gameopti-${pkgver}.tar.gz")
+sha256sums=('1e7435b674dc312dd043be6973617a0c678a8c256bcb40ab14085bff4c43e6ae')
 
 build() {
   cd "gameopti-${pkgver}"

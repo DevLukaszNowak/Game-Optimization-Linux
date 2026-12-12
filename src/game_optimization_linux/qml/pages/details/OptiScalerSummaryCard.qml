@@ -30,6 +30,10 @@ SurfaceCard {
     function stateLabel() {
         var state = String(statusData.snapshotState || "unknown")
         if (state === "installed") return qsTr("Installed")
+        if (state === "missing") return qsTr("Installation missing")
+        if (state === "parked") return qsTr("Parked by DLSS Enabler")
+        if (state === "displaced") return qsTr("Loader replaced by another integration")
+        if (state === "inconsistent") return qsTr("Inconsistent installation")
         if (state === "corrupt") return qsTr("Damaged")
         if (state === "partial") return qsTr("Partial")
         if (state === "not_installed") return qsTr("Not installed")

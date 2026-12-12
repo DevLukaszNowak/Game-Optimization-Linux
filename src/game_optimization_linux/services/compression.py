@@ -202,14 +202,17 @@ class CompressionService:
                 final_result = result
             if (
                 result.status in {"completed", "completed_with_warning"}
-                and result.verification_state == "verified"
+                # The provider reaches measurement_unavailable only after all
+                # writes, sync and final safety checks pass. Savings and the
+                # file baseline are independent; do not infer savings here.
+                and result.verification_state in {"verified", "measurement_unavailable"}
                 and self._verified_callback is not None
             ):
                 try:
                     self._verified_callback(game, result)
                 except Exception:
                     logger.exception(
-                        "Could not update the verified compression fingerprint"
+                        "Could not save the post-compression file fingerprint"
                     )
             with self._lock:
                 if result.error:

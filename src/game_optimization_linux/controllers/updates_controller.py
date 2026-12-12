@@ -28,6 +28,7 @@ _TERMINAL_STATUSES = {
     TaskStatus.CANCELLED.value,
     TaskStatus.INTERRUPTED.value,
 }
+_SAFETY_SKIP_PREFIX = "safety-skip:"
 
 logger = logging.getLogger(__name__)
 
@@ -727,10 +728,7 @@ class UpdatesController:
                 continue
             game = self._app._domain_games.get(record.game_id)
             if self._automatic_event_already_handled(record, game):
-                # Automatic compression was already queued for this exact
-                # update event. A warning, failure or cancellation leaves the
-                # record in "analysis required"; never compress it again
-                # unattended. A new build/change is a new event.
+                # Already attempted or declined by unattended safety policy.
                 continue
             if (
                 game is None
@@ -742,11 +740,8 @@ class UpdatesController:
             ):
                 continue
             self._app._pending_automatic_games.add(game.id)
-            report = self._app._analysis_reports.get(game.id)
-            if isinstance(report, Mapping):
-                if self._app._start_automatic_compression(record):
-                    available_slots -= 1
-                    continue
+            # The task service can reuse a validated cache entry. A report
+            # retained for display may instead belong to a previous update.
             try:
                 task = self._app._task_service.enqueue_analysis(game)
             except Exception as error:
@@ -778,13 +773,41 @@ class UpdatesController:
         identity = self._app._update_event_identity(record, game)
         persisted = str(getattr(record, "automatic_attempt_event", "") or "")
         in_memory = self._app._automatic_handled_events.get(record.game_id, "")
-        return identity in {persisted, in_memory} - {""}
+        handled = {persisted, in_memory} - {""}
+        return identity in handled or (
+            bool(record.current_signature)
+            and _SAFETY_SKIP_PREFIX + record.current_signature in handled
+        )
+
+    def _skip_automatic_compression(
+        self, record: GameUpdateRecord, game: Game, reason: str
+    ) -> bool:
+        self._app._pending_automatic_games.discard(game.id)
+        if record.current_signature:
+            # Keep the update actionable manually. Match the observed file
+            # state, not just Steam's build ID, so a later change can retry.
+            marker = _SAFETY_SKIP_PREFIX + record.current_signature
+            self._app._automatic_handled_events[game.id] = marker
+            try:
+                self._app._update_tracker.record_automatic_attempt(game.id, marker)
+            except Exception as error:
+                logger.warning("Could not persist automatic safety skip for %s: %s", game.id, error)
+        logger.info("Automatic compression skipped for %s: %s", game.id, reason)
+        if self._app._settings_model.automatic_compression_notify:
+            self._app._emit_toast(
+                f"Automatic compression skipped for {game.name}: {reason}", "warning"
+            )
+        return False
 
     def _start_automatic_compression(self, record: GameUpdateRecord) -> bool:
         game = self._app._domain_games.get(record.game_id)
         if (
             game is None
+            or record.status is not GameUpdateStatus.ANALYSIS_REQUIRED
             or not self._app._automatic_mode_allows(record)
+            or record.app_id in self._app._settings_model.automatic_compression_skipped_app_ids
+            or not self._app._automatic_library_allowed(game)
+            or self._automatic_event_already_handled(record, game)
             or not self._app._game_actions_allowed(game)
             or game.update_in_progress
             or game.filesystem is not FilesystemType.BTRFS
@@ -812,14 +835,9 @@ class UpdatesController:
         ):
             # Breaking snapshot/reflink sharing requires a human to review the
             # measured growth warning.  Generic automatic opt-in is not enough.
-            self._app._pending_automatic_games.discard(game.id)
-            if self._app._settings_model.automatic_compression_notify:
-                self._app._emit_toast(
-                    f"Automatic compression skipped for {game.name}: "
-                    "shared extents require manual confirmation",
-                    "warning",
-                )
-            return False
+            return self._skip_automatic_compression(
+                record, game, "shared extents require manual confirmation"
+            )
         current_measurement = self._app._current_authoritative_compsize(game.id)
         current_classification = classify_compression_effect(
             current_measurement.get("compsize_uncompressed_bytes"),
@@ -829,14 +847,9 @@ class UpdatesController:
             # A zero-effect installation may be a special/snapshot-backed
             # layout.  It remains available manually, but is never selected by
             # the unattended policy without a human reviewing the plan.
-            self._app._pending_automatic_games.discard(game.id)
-            if self._app._settings_model.automatic_compression_notify:
-                self._app._emit_toast(
-                    f"Automatic compression skipped for {game.name}: "
-                    "the current measurement requires manual review",
-                    "warning",
-                )
-            return False
+            return self._skip_automatic_compression(
+                record, game, "the current measurement requires manual review"
+            )
         presented = self._app.prepareCompression(
             game.id,
             self._app._settings_model.automatic_compression_profile.value,
@@ -847,14 +860,9 @@ class UpdatesController:
             self._app._pending_automatic_games.discard(game.id)
             return False
         if presented.get("additionalConfirmationRequired") is True:
-            self._app._pending_automatic_games.discard(game.id)
-            if self._app._settings_model.automatic_compression_notify:
-                self._app._emit_toast(
-                    f"Automatic compression skipped for {game.name}: "
-                    "the estimated additional benefit requires manual confirmation",
-                    "warning",
-                )
-            return False
+            return self._skip_automatic_compression(
+                record, game, "the estimated additional benefit requires manual confirmation"
+            )
         return self._app._start_compression_plan(
             plan_id,
             confirmed=False,

@@ -32,7 +32,7 @@ Rectangle {
         { "page": "tasks", "label": qsTr("Tasks"), "icon": App.UiIcons.sidebarTasks },
         { "page": "system", "label": qsTr("System"), "icon": App.UiIcons.sidebarSystem },
         { "page": "settings", "label": qsTr("Settings"), "icon": App.UiIcons.sidebarSettings },
-        { "page": "help", "label": qsTr("Help"), "icon": App.UiIcons.statusInformation }
+        { "page": "help", "label": qsTr("Help"), "icon": App.UiIcons.sidebarHelp }
     ]
 
     function isSelected(page) {

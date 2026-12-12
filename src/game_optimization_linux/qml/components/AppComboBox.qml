@@ -7,6 +7,7 @@ import ".." as App
 ComboBox {
     id: control
     property real textPixelSize: App.Theme.fontBody
+    property var optionEnabled: null
 
     property string menuObjectName: "appComboBoxPopup"
     readonly property bool menuVisible: menuPopup.visible
@@ -41,10 +42,12 @@ ComboBox {
         required property var modelData
         width: control.width
         height: 38
+        enabled: !control.optionEnabled || control.optionEnabled(index)
         highlighted: control.highlightedIndex === optionDelegate.index
         contentItem: Label {
             text: String(optionDelegate.modelData)
-            color: optionDelegate.highlighted ? App.Theme.text : App.Theme.textSecondary
+            color: !optionDelegate.enabled ? App.Theme.textMuted
+                   : optionDelegate.highlighted ? App.Theme.text : App.Theme.textSecondary
             font.pixelSize: control.textPixelSize
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -111,7 +114,8 @@ ComboBox {
         padding: 5
         modal: false
         dim: false
-        focus: true
+        // The ComboBox handles keyboard selection when options have their own availability.
+        focus: !control.optionEnabled
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
                      | Popup.CloseOnReleaseOutside
 

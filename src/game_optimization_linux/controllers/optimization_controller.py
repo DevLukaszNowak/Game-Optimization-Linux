@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import replace
+import csv
 from datetime import UTC, datetime, timedelta
 import hashlib
 import json
@@ -47,6 +48,7 @@ from ..models.optimization_profile import (
     sharpness_percent_to_cli,
 )
 from ..services.host_bootstrap import host_home_directory
+from ..services.runner_integration import SteamLaunchOptionStatus
 from ..services.game_capabilities import game_capabilities
 from ..services.launcher_mangohud import (
     LauncherMangoHudError,
@@ -198,6 +200,7 @@ class OptimizationController:
         home = host_home_directory()
         caps = runner_capabilities(game, home)
         inherited = {}
+        steam_status = None
         if game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}:
             try:
                 config = locate_config(game, home)
@@ -205,10 +208,10 @@ class OptimizationController:
             except (LauncherSyncError, OSError):
                 pass
         elif game.launcher is Launcher.STEAM:
-            status = self._app._runner_integration.steam_launch_option_status(game)
+            steam_status = self._app._runner_integration.steam_launch_option_status(game)
             # Parse only leading environment assignments; never execute shell text.
             try:
-                for part in shlex.split(status.raw_launch_options):
+                for part in shlex.split(steam_status.raw_launch_options):
                     key, sep, value = part.partition("=")
                     if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
                         break
@@ -224,7 +227,7 @@ class OptimizationController:
         environment = profile.environment()
         if profile.states.get("proton_log") == "enabled":
             environment["PROTON_LOG_DIR"] = str(directory)
-        result.update({"capabilities": caps, "activation": self._launch_activation(game),
+        result.update({"capabilities": caps, "activation": self._launch_activation(game, steam_status=steam_status),
                        "logDirectory": str(directory), "inheritedEnvironment": {k: v for k, v in inherited.items() if k in {d.environment_key for d in PROTON_TWEAK_REGISTRY} | {"PROTON_LOG_DIR", "DISABLE_LOW_LATENCY_LAYER"}},
                        "environment": merge_tweak_environment(inherited, environment),
                        "conflicts": conflicts(profile.states, inherited, gamescope=scope["effective"] == "gamescope", frame_generation=bool(fg.get("backend", "off") != "off")),
@@ -319,6 +322,13 @@ class OptimizationController:
         except (OSError, ValueError) as error:
             return {"success": False, "error": str(error)}
 
+    def aqueousLastLaunch(self, game_id: str) -> dict[str, Any]:
+        game = self._app._resolve_game(game_id, show_error=False)
+        key = self._profile_key(game)
+        if not key:
+            return {}
+        return aqueous.last_history(key, root=self._app._optimization_profile_repository.root) or {}
+
     def _scope_details(self, game: Game | None, key: str, value: Mapping[str, Any],
                        available: bool) -> dict[str, Any]:
         runner_supported = aqueous.runner_supported()
@@ -339,7 +349,7 @@ class OptimizationController:
         return aqueous.update_selection(selection, values.get("compositor", state["selected"]),
                                         values.get("aqueousOptions"))
 
-    def getOptimizationProfile(self, game_id: str) -> dict[str, Any]:
+    def getOptimizationProfile(self, game_id: str, include_launch_activation: bool = True) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
         app_id = self._profile_key(game)
         if not app_id:
@@ -349,14 +359,17 @@ class OptimizationController:
             profile = previous_profile
             result = self._optimization_profile_to_qml(profile, game=game)
             result["gameAnalysis"] = self.getGameOptimizationAnalysis(game_id)
-            result["launchActivation"] = self._launch_activation(game)
+            if include_launch_activation:
+                result["launchActivation"] = self._launch_activation(game)
             result["launcherPreview"] = self._launcher_preview(game)
             return result
         except Exception as error:
             logger.warning("Could not load optimization profile for %s: %s", game.id, error)
             return {"success": False, "error": str(error)}
 
-    def _launch_activation(self, game: Game) -> dict[str, Any]:
+    def _launch_activation(
+        self, game: Game, *, steam_status: SteamLaunchOptionStatus | None = None,
+    ) -> dict[str, Any]:
         """Report whether the real launch path applies GameOpti wrappers.
 
         Steam games only get wrappers when Steam starts them through the
@@ -376,8 +389,10 @@ class OptimizationController:
                 "state": "unsupported",
                 "message": f"{game.launcher.value} launches do not use the GameOpti runner",
             }
-        status_method = getattr(self._app._runner_integration, "steam_launch_option_status", None)
-        status = status_method(game) if callable(status_method) else None
+        status = steam_status
+        if status is None:
+            status_method = getattr(self._app._runner_integration, "steam_launch_option_status", None)
+            status = status_method(game) if callable(status_method) else None
         if status is None or status.configured is None:
             return {
                 "state": "unknown",
@@ -1478,6 +1493,100 @@ class OptimizationController:
             "baselineLog": str(selected_log or ""),
         }
 
+    def _measurement_devices(self) -> list[dict[str, str]]:
+        from ..services.performance_session import PCI_ADDRESS
+
+        devices = {}
+        drivers = {"amdgpu": "AMD", "nvidia": "NVIDIA", "i915": "Intel", "xe": "Intel"}
+        for link in Path("/sys/class/drm").glob("renderD[0-9]*/device"):
+            address = link.resolve().name.casefold()
+            driver = (link / "driver").resolve().name
+            if PCI_ADDRESS.fullmatch(address) and driver in drivers:
+                devices[address] = {"id": address, "label": f"{drivers[driver]} · {address}", "driver": driver}
+        return [devices[address] for address in sorted(devices)]
+
+    def _monitoring_info(self, game: Game, key: str) -> dict[str, Any]:
+        selected = self._app._baseline_sessions.monitor_pci(key)
+        devices = self._measurement_devices()
+        if devices:
+            availability, capabilities = self._app._mangohud_detector.for_game(game)
+            if not capabilities.get("pciMonitoring"):
+                devices = []
+            else:
+                version = re.search(r"(\d+)\.(\d+)\.(\d+)", availability.version)
+                if not version or tuple(map(int, version.groups())) < (0, 8, 2):
+                    devices = [device for device in devices if device["driver"] in {"amdgpu", "nvidia"}]
+        return {"devices": devices, "selected": selected}
+
+    def _measurement_pci(self, game: Game, key: str) -> str:
+        selected = self._app._baseline_sessions.monitor_pci(key)
+        if not selected:
+            return ""
+        monitor = self._monitoring_info(game, key)
+        if not any(device["id"] == selected for device in monitor["devices"]):
+            raise ValueError("The selected monitoring GPU is unavailable in this MangoHud runtime")
+        return selected
+
+    def save_measurement_pci(self, game_id: str, choice: str) -> bool:
+        game = self._app._resolve_game(game_id, show_error=False)
+        key = self._profile_key(game)
+        if not key:
+            return False
+        if choice and not any(device["id"] == choice for device in self._measurement_devices()):
+            return False
+        try:
+            self._app._baseline_sessions.set_monitor_pci(key, choice)
+        except (OSError, ValueError):
+            return False
+        return True
+
+    def request_frametime(self, game_id: str, request_id: str, before: str, after: str) -> bool:
+        game = self._app._resolve_game(game_id, show_error=False)
+        key = self._profile_key(game)
+        if not key:
+            return False
+
+        def load() -> dict[str, Any]:
+            repo = self._app._baseline_sessions
+            output = self._launcher_measurement_root(game) if game.launcher is Launcher.HEROIC else None
+            logs = repo.saved_logs(key, output)
+            if not before and not after:
+                sessions = []
+                for identifier, path in logs.items():
+                    try:
+                        date = datetime.strptime(identifier.split("-", 1)[0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+                        written_at = path.stat().st_mtime_ns
+                    except (OSError, ValueError):
+                        continue
+                    sessions.append({
+                        "id": identifier, "recordedAt": date.isoformat(),
+                        "filename": repo.saved_log_name(path), "writtenAt": written_at,
+                    })
+                sessions.sort(key=lambda row: (row["recordedAt"], row["writtenAt"]), reverse=True)
+                for row in sessions:
+                    del row["writtenAt"]
+                return {"sessions": sessions, "monitor": self._monitoring_info(game, key)}
+            if before == after or before not in logs or after not in logs:
+                return {"error": "Select two available sessions."}
+            traces = []
+            for identifier in (before, after):
+                path = logs[identifier]
+                traces.append(self._app._mangohud_log_parser.frametime_trace(path))
+            return {"traces": traces}
+
+        def complete(future: Future) -> None:
+            try:
+                result = future.result()
+            except (OSError, ValueError, csv.Error):
+                result = {"error": "Could not read the recorded MangoHud data."}
+            self._app.frametimeHistoryReady.emit(game_id, request_id, result)
+
+        try:
+            self._app._optimization_executor.submit(load).add_done_callback(complete)
+        except RuntimeError:
+            return False
+        return True
+
     def recordOptimizationBaseline(self, game_id: str) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
         app_id = self._profile_key(game)
@@ -1583,6 +1692,7 @@ class OptimizationController:
             session = self._app._baseline_sessions.create(
                 app_id, game_id, kind=kind, launcher=launcher,
                 output_root=self._launcher_measurement_root(game),
+                monitor_pci=self._measurement_pci(game, app_id),
             )
             service.begin_measurement(game, self._app._baseline_sessions.environment(session))
             if kind == "baseline":
@@ -1716,7 +1826,10 @@ class OptimizationController:
             return self._measurement_rejection(game_id, app_id, kind, "game_running", "The game is running")
         session = None
         try:
-            session = self._app._baseline_sessions.create(app_id, game_id, kind=kind, launcher="Manual")
+            session = self._app._baseline_sessions.create(
+                app_id, game_id, kind=kind, launcher="Manual",
+                monitor_pci=self._measurement_pci(game, app_id),
+            )
             if kind == "baseline":
                 self._app._optimization_comparisons.pop(game_id, None)
             plan = self._app._manual_launch_plan(
@@ -1957,6 +2070,7 @@ class OptimizationController:
                 kind=kind,
                 expected_runner_path=str(runner_status.path),
                 expected_runner_hash=runner_status.sha256,
+                monitor_pci=self._measurement_pci(game, app_id),
             )
             if kind == "baseline":
                 self._app._optimization_comparisons.pop(game.id, None)
@@ -3387,6 +3501,8 @@ class OptimizationController:
             measurements,
             system_info=self._app._system_info,
         )
+        if draft and profile.target_fps_mode == "automatic":
+            profile = replace(profile, target_fps=recommendation.target_fps)
         gamemode, gamescope = self._app._runtime_tool_detector.detect()
         if game is None:
             game = next((item for item in self._app._domain_games.values()

@@ -570,6 +570,102 @@ Item {
                         }
                     }
 
+                    ColumnLayout {
+                        id: toolsPanel
+                        objectName: "compressionToolsPanel"
+                        Layout.fillWidth: true
+                        spacing: 6
+                        property var status: ({})
+
+                        function readStatus() {
+                            if (page.controller && typeof page.controller.compressionToolsState === "function")
+                                status = page.controller.compressionToolsState()
+                        }
+
+                        function refresh() {
+                            if (page.controller && typeof page.controller.refreshCompressionTools === "function")
+                                page.controller.refreshCompressionTools()
+                        }
+
+                        Component.onCompleted: if (visible) refresh()
+                        onVisibleChanged: if (visible) refresh()
+                        Connections {
+                            target: page.controller || null
+                            ignoreUnknownSignals: true
+                            function onCompressionToolsChanged() { toolsPanel.readStatus() }
+                        }
+
+                        Label {
+                            Layout.topMargin: 12
+                            text: qsTr("Compression tools")
+                            font.bold: true
+                            color: App.Theme.text
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: toolsPanel.status.busy || Boolean(toolsPanel.status.error)
+                            text: toolsPanel.status.busy ? qsTr("Checking compression tools…")
+                                : String(toolsPanel.status.error || "")
+                            color: App.Theme.textSecondary
+                            wrapMode: Text.Wrap
+                        }
+                        Repeater {
+                            model: toolsPanel.status.rows || []
+                            delegate: LabeledValue {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                wrap: true
+                                label: modelData.name
+                                value: modelData.source === "bundled" ? qsTr("Included in Flatpak")
+                                    : modelData.source === "host" ? qsTr("Detected on host · %1").arg(modelData.path)
+                                    : modelData.package ? qsTr("Missing on host · %1").arg(modelData.package)
+                                    : qsTr("Missing on host")
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: toolsPanel.status.fuseAccess === false
+                            text: qsTr("The host user cannot access /dev/fuse.")
+                            color: App.Theme.textSecondary
+                            wrapMode: Text.Wrap
+                        }
+                        Label {
+                            visible: installTools.visible
+                            Layout.fillWidth: true
+                            text: qsTr("Run on the host to install missing tools")
+                            wrapMode: Text.Wrap
+                            color: App.Theme.textSecondary
+                        }
+                        TextEdit {
+                            id: installTools
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            text: toolsPanel.status.install || ""
+                            textFormat: TextEdit.PlainText
+                            readOnly: true
+                            selectByMouse: true
+                            wrapMode: TextEdit.Wrap
+                            color: App.Theme.text
+                            font.family: "monospace"
+                            Accessible.name: qsTr("Install command")
+                        }
+                        RowLayout {
+                            AppButton {
+                                visible: installTools.visible
+                                text: qsTr("Copy install command")
+                                onClicked: {
+                                    installTools.selectAll()
+                                    installTools.copy()
+                                    installTools.deselect()
+                                }
+                            }
+                            AppButton {
+                                text: qsTr("Refresh tool check")
+                                enabled: !toolsPanel.status.busy
+                                onClicked: toolsPanel.refresh()
+                            }
+                        }
+                    }
                 }
             }
 

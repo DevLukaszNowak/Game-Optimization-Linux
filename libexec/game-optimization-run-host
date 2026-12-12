@@ -2,6 +2,8 @@
 set -eu
 
 app_id="io.github.DevVoidPL.GameOptimizationLinux"
+app_ref=""
+app_deployment=""
 run_directory="${HOME}/.local/share/game-optimization-linux/run-env"
 planner_pid=""
 child_pid=""
@@ -175,31 +177,69 @@ run_flatpak() {
         "$@"
 }
 
-if [ -n "${FLATPAK_ID-}" ] && [ -n "$flatpak_spawn" ]; then
-    run_flatpak "$flatpak_spawn" --host flatpak run \
-        "--env=GAME_OPTIMIZATION_STEAM_ENV_FILE=$snapshot" \
-        --command=game-optimization-run "$app_id" \
-        --appid "$steam_app_id" \
-        --prepare-host-launch "$launch_directory" \
-        -- "$@" &
-elif [ -n "$flatpak_executable" ]; then
-    run_flatpak "$flatpak_executable" run \
-        "--env=GAME_OPTIMIZATION_STEAM_ENV_FILE=$snapshot" \
-        --command=game-optimization-run "$app_id" \
-        --appid "$steam_app_id" \
-        --prepare-host-launch "$launch_directory" \
-        -- "$@" &
-elif [ -n "$flatpak_spawn" ]; then
-    run_flatpak "$flatpak_spawn" --host flatpak run \
-        "--env=GAME_OPTIMIZATION_STEAM_ENV_FILE=$snapshot" \
-        --command=game-optimization-run "$app_id" \
-        --appid "$steam_app_id" \
-        --prepare-host-launch "$launch_directory" \
-        -- "$@" &
-else
-    echo "game-optimization-run: flatpak and flatpak-spawn are unavailable" >&2
-    exit 127
+host_flatpak() {
+    if [ -n "${FLATPAK_ID-}" ] && [ -n "$flatpak_spawn" ]; then
+        run_flatpak "$flatpak_spawn" --host flatpak "$@"
+    elif [ -n "$flatpak_executable" ]; then
+        run_flatpak "$flatpak_executable" "$@"
+    elif [ -n "$flatpak_spawn" ]; then
+        run_flatpak "$flatpak_spawn" --host flatpak "$@"
+    else
+        echo "game-optimization-run: flatpak and flatpak-spawn are unavailable" >&2
+        return 127
+    fi
+}
+
+deployment_matches() {
+    location="$(host_flatpak info "$1" --show-location "$app_ref" 2>/dev/null)" || return 1
+    case "$location" in
+        "$app_deployment/"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+if [ -z "$app_ref" ]; then
+    app_ref="$app_id//stable"
 fi
+
+flatpak_scope=""
+if [ -n "$app_deployment" ]; then
+    for candidate in --user --system; do
+        if deployment_matches "$candidate"; then
+            flatpak_scope="$candidate"
+            break
+        fi
+    done
+    if [ -z "$flatpak_scope" ]; then
+        installations="$(host_flatpak list --app --columns=ref,installation 2>/dev/null || true)"
+        tab="$(printf '\t')"
+        while IFS="$tab" read -r installed_ref installation; do
+            [ "$installed_ref" = "${app_ref#app/}" ] || continue
+            case "$installation" in
+                ""|user|system|*[!A-Za-z0-9._-]*) continue ;;
+            esac
+            candidate="--installation=$installation"
+            if deployment_matches "$candidate"; then
+                flatpak_scope="$candidate"
+                break
+            fi
+        done <<EOF
+$installations
+EOF
+    fi
+    if [ -z "$flatpak_scope" ]; then
+        echo "game-optimization-run: GameOpti deployment $app_ref is unavailable. Open the installed GameOpti and apply its Steam Launch Options." >&2
+        exit 1
+    fi
+fi
+
+printf 'game-optimization-run: using Flatpak %s %s\n' "$app_ref" "$flatpak_scope" >&2
+host_flatpak run ${flatpak_scope:+"$flatpak_scope"} \
+    "--env=GAME_OPTIMIZATION_STEAM_ENV_FILE=$snapshot" \
+    --command=game-optimization-run "$app_ref" \
+    --appid "$steam_app_id" \
+    --prepare-host-launch "$launch_directory" \
+    -- "$@" &
 planner_pid=$!
 
 attempt=0

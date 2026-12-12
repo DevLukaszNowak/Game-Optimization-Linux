@@ -301,6 +301,9 @@ class AppController(QObject):
     deepAnalysisChanged = Signal(str)
     deepCleanupChanged = Signal(str)
     deepRecompressionChanged = Signal(str)
+    frametimeHistoryReady = Signal(str, str, "QVariantMap")
+    squashfsChanged = Signal(str)
+    compressionToolsChanged = Signal()
     optiScalerChanged = Signal(str)
     # QVariantMap (not ``object``): QML must be able to read the result.
     optiScalerStatusChanged = Signal(str, "QVariantMap")
@@ -621,6 +624,10 @@ class AppController(QObject):
         self._runner_integration = runner_integration or RunnerIntegration()
         from .steam_integration_controller import SteamIntegrationController
         self._steam_integration_controller = SteamIntegrationController(self)
+        from .squashfs_controller import SquashfsController
+        self._squashfs_controller = SquashfsController(self)
+        self._squashfs_controller.changed.connect(self.squashfsChanged.emit)
+        self._squashfs_controller.toolsChanged.connect(self.compressionToolsChanged.emit)
         self._optimization_launch_planner = OptimizationLaunchPlanner()
         self._optiscaler_service = optiscaler_service or OptiScalerService(
             executable_resolver=self._mangohud_launch_integration.executable_resolver
@@ -1888,6 +1895,10 @@ class AppController(QObject):
         return self._optiscaler_controller.removeOptiScaler(game_id)
 
     @Slot(str, result=bool)
+    def forgetOptiScaler(self, game_id: str) -> bool:
+        return self._optiscaler_controller.forgetOptiScaler(game_id)
+
+    @Slot(str, result=bool)
     def restoreOptiScalerFiles(self, game_id: str) -> bool:
         return self._optiscaler_controller.restoreOptiScalerFiles(game_id)
 
@@ -1970,8 +1981,9 @@ class AppController(QObject):
         return self._steam_integration_controller.status(game_id)
 
     @Slot(str, str, bool, result=bool)
-    def changeSteamIntegration(self, game_id: str, action: str, confirmed: bool) -> bool:
-        return self._steam_integration_controller.submit(game_id, action, confirmed)
+    @Slot(str, str, bool, str, result=bool)
+    def changeSteamIntegration(self, game_id: str, action: str, confirmed: bool, account_id: str = "") -> bool:
+        return self._steam_integration_controller.submit(game_id, action, confirmed, account_id)
 
     @Slot(str, result="QVariantMap")
     def getLauncherIntegration(self, game_id: str) -> dict[str, Any]:
@@ -1986,12 +1998,17 @@ class AppController(QObject):
         return self._optimization_controller.restoreLauncherIntegration(game_id)
 
     @Slot(str, result="QVariantMap")
-    def getOptimizationProfile(self, game_id: str) -> dict[str, Any]:
-        return self._optimization_controller.getOptimizationProfile(game_id)
+    @Slot(str, bool, result="QVariantMap")
+    def getOptimizationProfile(self, game_id: str, include_launch_activation: bool = True) -> dict[str, Any]:
+        return self._optimization_controller.getOptimizationProfile(game_id, include_launch_activation)
 
     @Slot(str, result="QVariantMap")
     def getScopeProfile(self, game_id: str) -> dict[str, Any]:
         return self._optimization_controller.getScopeProfile(game_id)
+
+    @Slot(str, result="QVariantMap")
+    def aqueousLastLaunch(self, game_id: str) -> dict[str, Any]:
+        return self._optimization_controller.aqueousLastLaunch(game_id)
 
     @Slot(str, "QVariantMap", result="QVariantMap")
     def saveScopeProfile(self, game_id: str, values: dict[str, Any]) -> dict[str, Any]:
@@ -2047,6 +2064,26 @@ class AppController(QObject):
     @Slot(str, result="QVariantMap")
     def getDeepRecompression(self, game_id: str) -> dict[str, Any]:
         return self._deep_recompression_controller.state(game_id)
+
+    @Slot(result=bool)
+    def btrfsCompressionToolAvailable(self) -> bool:
+        return bool(self._demo_mode or shutil.which("btrfs"))
+
+    @Slot(result="QVariantMap")
+    def compressionToolsState(self) -> dict[str, Any]:
+        return self._squashfs_controller.tools
+
+    @Slot()
+    def refreshCompressionTools(self) -> None:
+        self._squashfs_controller.refresh_tools()
+
+    @Slot(str, result="QVariantMap")
+    def squashfsState(self, game_id: str) -> dict[str, Any]:
+        return self._squashfs_controller.state(game_id)
+
+    @Slot(str, str, result=bool)
+    def runSquashfs(self, game_id: str, action: str) -> bool:
+        return self._squashfs_controller.start(game_id, action)
 
     @Slot(str, int, result="QVariantMap")
     def analyzeDeepRecompression(self, game_id: str, level: int) -> dict[str, Any]:
@@ -2150,6 +2187,14 @@ class AppController(QObject):
         return self._optimization_controller.analyzeGameOptimization(
             game_id, log_path
         )
+
+    @Slot(str, str, str, str, result=bool)
+    def requestFrametimeHistory(self, game_id: str, request_id: str, before: str, after: str) -> bool:
+        return self._optimization_controller.request_frametime(game_id, request_id, before, after)
+
+    @Slot(str, str, result=bool)
+    def saveMeasurementMonitor(self, game_id: str, pci: str) -> bool:
+        return self._optimization_controller.save_measurement_pci(game_id, pci)
 
     @Slot(str, result="QVariantMap")
     def recordOptimizationBaseline(self, game_id: str) -> dict[str, Any]:
@@ -2293,6 +2338,9 @@ class AppController(QObject):
 
     @Slot()
     def shutdown(self) -> None:
+        squashfs = getattr(self, "_squashfs_controller", None)
+        if squashfs is not None:
+            squashfs.shutdown()
         steam_integration = getattr(self, "_steam_integration_controller", None)
         if steam_integration is not None:
             steam_integration.shutdown()

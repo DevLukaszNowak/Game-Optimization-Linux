@@ -1,6 +1,6 @@
 pkgbase = gameopti
 	pkgdesc = Per-game Linux launch profiles and storage tools
-	pkgver = 2.4.0
+	pkgver = 2.5.0
 	pkgrel = 1
 	url = https://github.com/DevLukaszNowak/Game-Optimization-Linux
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = gameopti
 	optdepends = gamemode: optional performance integration
 	optdepends = compsize: Btrfs physical size measurement
 	options = !debug
-	source = gameopti-2.4.0.tar.gz::https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/gameopti-2.4.0.tar.gz
-	sha256sums = e83569e225c05b0da3b8eb97ecec11950f964f6d0e005c552117da2b97037581
+	source = gameopti-2.5.0.tar.gz
+	sha256sums = 1e7435b674dc312dd043be6973617a0c678a8c256bcb40ab14085bff4c43e6ae
 
 pkgname = gameopti

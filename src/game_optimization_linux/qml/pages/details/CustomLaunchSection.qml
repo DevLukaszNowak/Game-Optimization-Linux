@@ -100,6 +100,8 @@ SurfaceCard {
         return ""
     }
     function errorText(message) {
+        if (message.indexOf("Invalid environment variable name") >= 0 && message.indexOf("=") >= 0)
+            return qsTr("Enter the variable name and value in separate fields. Do not paste NAME=value into Name.")
         if (message.indexOf("Invalid environment variable name") >= 0) return qsTr("Use letters, digits and _; the name cannot start with a digit")
         if (message.indexOf("NUL") >= 0) return qsTr("NUL characters are not allowed")
         if (message.indexOf("listed twice") >= 0) return qsTr("This variable is listed twice")
@@ -281,10 +283,9 @@ SurfaceCard {
         RowLayout {
             Layout.fillWidth: true
             Label { Layout.fillWidth: true; text: qsTr("Custom launch"); color: App.Theme.text; font.pixelSize: 20; font.bold: true; wrapMode: Text.WordWrap }
-            StatusBadge { objectName: "customLaunchState"; text: section.dirty ? qsTr("Unsaved changes") : qsTr("Saved settings"); status: section.dirty ? "warning" : "neutral" }
         }
         PadButton {
-            objectName: "customLaunchToggle"; visible: section.collapsible; Layout.fillWidth: true; compact: false
+            objectName: "customLaunchToggle"; visible: section.collapsible; compact: true
             kind: "secondary"; text: (section.detailsOpen ? "▾ " : "▸ ") + qsTr("Environment, arguments, wrapper and commands")
             onClicked: section.expanded = !section.expanded
         }
@@ -302,6 +303,7 @@ SurfaceCard {
             SurfaceCard { Layout.fillWidth: true; padding: 12
                 contentItem: ColumnLayout { spacing: 8
                     SectionTitle { text: qsTr("Environment") }
+                    Label { Layout.fillWidth: true; text: qsTr("Example: enter WINEDLLOVERRIDES in Name and winmm,version=n,b in Value. Do not add quotes or %command%."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     SupportLine { feature: "environment" }
                     Repeater {
                         model: section.draft.environment || []
@@ -335,6 +337,7 @@ SurfaceCard {
                 contentItem: ColumnLayout { spacing: 8
                     SectionTitle { text: qsTr("Arguments") }
                     Label { Layout.fillWidth: true; text: qsTr("Each field is one argument, passed exactly as typed after the game's own arguments. Quotes, $ and ; are ordinary characters."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { Layout.fillWidth: true; text: qsTr("Example: enter --label in one field and two words in another, without quotes."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     SupportLine { feature: "arguments" }
                     Repeater {
                         model: section.draft.arguments || []
@@ -359,7 +362,8 @@ SurfaceCard {
             SurfaceCard { Layout.fillWidth: true; padding: 12
                 contentItem: ColumnLayout { spacing: 8
                     SectionTitle { text: qsTr("Wrapper") }
-                    Label { Layout.fillWidth: true; text: qsTr("Runs the game through your program. Order: Gamescope → GameMode → your wrapper → frame generation → game. Gamescope, GameMode, MangoHud and MAKO are set in their own sections and are refused here."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { Layout.fillWidth: true; text: qsTr("Enter one program, for example /home/you/bin/game-wrapper, and put any wrapper options in separate argument fields. GameOpti appends the game command automatically: do not add %command%. A script can use exec \"$@\" to forward the command and its exit status."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { Layout.fillWidth: true; text: qsTr("The wrapper runs inside the selected compositor and GameMode, before frame generation and the game. Configure Gamescope, Aqueous, GameMode, MangoHud and MAKO in their own sections."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     SupportLine { feature: "wrapper" }
                     CommandEditor { visible: section.draft.wrapper !== null && section.draft.wrapper !== undefined; sectionName: "wrapper"; entry: section.draft.wrapper || ({}) }
                     PadButton { objectName: "customAddWrapper"; visible: !section.draft.wrapper; text: qsTr("Add wrapper"); kind: "secondary"; onClicked: section.change(function(next) { next.wrapper = {"argv": [""], "enabled": true} }) }
@@ -449,10 +453,25 @@ SurfaceCard {
             Flow { Layout.fillWidth: true; spacing: 8
                 PadButton { objectName: "customLaunchReset"; text: qsTr("Reset changes"); kind: "ghost"; enabled: section.dirty; onClicked: section.resetDraft() }
                 PadButton { objectName: "customLaunchRefresh"; text: qsTr("Refresh"); kind: "secondary"; onClicked: section.load(false) }
-                PadButton { objectName: "customLaunchApply"; text: qsTr("Apply"); kind: "primary"; enabled: section.dirty && !section.errors.length; onClicked: section.apply(false) }
+                PadButton { objectName: "customLaunchApply"; text: qsTr("Save commands"); kind: "primary"; enabled: section.dirty && !section.errors.length; onClicked: section.apply(false) }
             }
         }
     }
-    onGameIdChanged: { dirty = false; previewData = ({}); information = ({}); draft = emptyDraft(); confirmOpen = false; technicalOpen = false; statusMessage = ""; load(true) }
-    Component.onCompleted: load(true)
+    function loadVisible() {
+        if (visible && detailsOpen)
+            load(false)
+    }
+    onGameIdChanged: {
+        dirty = false
+        previewData = ({})
+        information = ({})
+        draft = emptyDraft()
+        confirmOpen = false
+        technicalOpen = false
+        statusMessage = ""
+        Qt.callLater(section.loadVisible)
+    }
+    onDetailsOpenChanged: Qt.callLater(section.loadVisible)
+    onVisibleChanged: Qt.callLater(section.loadVisible)
+    Component.onCompleted: Qt.callLater(section.loadVisible)
 }

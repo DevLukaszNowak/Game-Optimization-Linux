@@ -177,6 +177,9 @@ class OptiScalerIniState:
     sharpness: str = ""
     log_mode: str = ""
     overlay_shortcut: str = ""
+    frame_generation_enabled: str = ""
+    frame_generation_input: str = ""
+    frame_generation_output: str = ""
 
     def to_dict(self) -> dict[str, str]:
         return {
@@ -190,6 +193,9 @@ class OptiScalerIniState:
             "sharpness": self.sharpness,
             "logMode": self.log_mode,
             "overlayShortcut": self.overlay_shortcut,
+            "frameGenerationEnabled": self.frame_generation_enabled,
+            "frameGenerationInput": self.frame_generation_input,
+            "frameGenerationOutput": self.frame_generation_output,
         }
 
 
@@ -344,6 +350,9 @@ def inspect_optiscaler_ini_state(text: str) -> OptiScalerIniState:
         log_mode = ""
     return OptiScalerIniState(
         fsr4_mode=mode,
+        frame_generation_enabled=value("framegen", "Enabled"),
+        frame_generation_input=value("framegen", "FGInput"),
+        frame_generation_output=value("framegen", "FGOutput"),
         watermark=tri_state("Fsr4EnableWatermark"),
         agility_sdk_upgrade=tri_state("FsrAgilitySDKUpgrade"),
         dx11_upscaler=value(upscalers, "Dx11Upscaler"),
@@ -624,6 +633,8 @@ def recommend_fsr4(
     gpu_name: str,
     graphics_api: str,
     capabilities: OptiScalerIniCapabilities,
+    *,
+    gpu_pci_id: str = "",
 ) -> Fsr4Recommendation:
     """Return an explainable, deliberately conservative FSR4 recommendation."""
 
@@ -651,6 +662,15 @@ def recommend_fsr4(
 
     gpu = " ".join(str(gpu_name or "").casefold().split())
     force_available = capabilities.supports_force_int8
+    # pci.ids lists 1002:1586 for multiple Strix Halo SKUs, including 8060S.
+    # This identifies the architecture, not the SDK/driver's FSR4 support.
+    if gpu_pci_id.strip().casefold() == "1002:1586":
+        return Fsr4Recommendation(
+            "unknown", "automatic", "AMD Strix Halo (RDNA 3.5)",
+            "Detected AMD Strix Halo (gfx1151 / RDNA 3.5). OptiScaler will choose the model; "
+            "FSR4 support must be verified in the game.",
+            force_available,
+        )
     if re.search(r"(?:radeon\s+)?rx\s*9\d{3}\b", gpu) or "rdna4" in gpu:
         if api_unknown:
             return Fsr4Recommendation(

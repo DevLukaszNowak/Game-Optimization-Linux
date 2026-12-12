@@ -60,4 +60,10 @@ MESSAGES = (
     QT_TRANSLATE_NOOP("FrameGenerationMessages", "MAKO's launcher would select its independent MangoHud configuration. Preserve it and select another generator, or disable the in-game HUD explicitly"),
     QT_TRANSLATE_NOOP("FrameGenerationMessages", "Standalone MAKO's host MangoHud integration is unavailable inside a launcher Flatpak. Disable the in-game HUD explicitly or select another generator"),
     QT_TRANSLATE_NOOP("FrameGenerationMessages", "A Steam update is currently active"),
+    QT_TRANSLATE_NOOP("FrameGenerationMessages", "A frame-generation component operation is already running"),
+    QT_TRANSLATE_NOOP("FrameGenerationMessages", "MAKO FG runtime or model files are missing"),
+    QT_TRANSLATE_NOOP("FrameGenerationMessages", "Managed MAKO 5.5 requires a native launcher. Flatpak games need MAKO's matching Vulkan extension."),
+    QT_TRANSLATE_NOOP("FrameGenerationMessages", "No verified MAKO rollback is available"),
+    QT_TRANSLATE_NOOP("FrameGenerationMessages", "The installed MAKO version changed. Review the saved model and Apply frame generation again."),
+    QT_TRANSLATE_NOOP("FrameGenerationMessages", "Unknown frame-generation component version"),
 )

@@ -210,7 +210,9 @@ def _fallback(languages: set[str], target: str) -> set[str]:
     return set(languages)
 
 
-def apply_target_language(plan: DeepOptimizationPlan, language: str) -> DeepOptimizationPlan:
+def apply_target_language(
+    plan: DeepOptimizationPlan, language: str, always_keep: Iterable[str] = ()
+) -> DeepOptimizationPlan:
     """Assign target/fallback/other/shared roles; only "other" may be Review.
 
     Audio and text are separate: Polish subtitles never imply Polish voice
@@ -220,6 +222,7 @@ def apply_target_language(plan: DeepOptimizationPlan, language: str) -> DeepOpti
     """
 
     target = str(language or "").strip().casefold()
+    protected = set(always_keep)
     game_groups = [group for group in plan.groups if group.scope == "game"]
     audio = {group.language for group in game_groups if group.category == "audio" and group.language}
     text = {group.language for group in game_groups if group.category == "languages" and group.language}
@@ -243,6 +246,9 @@ def apply_target_language(plan: DeepOptimizationPlan, language: str) -> DeepOpti
         if group.language == target:
             groups.append(replace(group, role="target", safety="unsupported", action="keep",
                                   reason="Selected target language; always kept"))
+        elif group.language in protected:
+            groups.append(replace(group, role="always_keep", safety="unsupported", action="keep",
+                                  reason="Language protected by the global keep list"))
         elif group.language in fallback:
             groups.append(replace(group, role="fallback", safety="unsupported", action="keep",
                                   reason="Fallback/default language for the target; always kept"))
@@ -800,7 +806,8 @@ def _evidence(raw: Any) -> tuple[DeepEvidence, ...]:
 
 
 def plan_from_dict(raw: Mapping[str, Any]) -> DeepOptimizationPlan:
-    if raw.get("schemaVersion") != DEEP_PLAN_SCHEMA_VERSION:
+    legacy = raw.get("schemaVersion") == 1
+    if not legacy and raw.get("schemaVersion") != DEEP_PLAN_SCHEMA_VERSION:
         raise ValueError("unsupported deep analysis schema")
     groups = tuple(
         DeepGroup(
@@ -845,11 +852,14 @@ def plan_from_dict(raw: Mapping[str, Any]) -> DeepOptimizationPlan:
         file_count=int(raw.get("fileCount", 0)), groups=groups,
         languages={str(k): int(v) for k, v in (raw.get("languages") or {}).items()},
         target_language=str(raw.get("targetLanguage", "")),
-        target_language_source=str(raw.get("targetLanguageSource", "")),
+        # Older plans did not distinguish an explicit selection from an
+        # inferred one; retain their saved selection on the next scan.
+        target_language_source="manual" if legacy and raw.get("targetLanguage")
+        else str(raw.get("targetLanguageSource", "")),
         warnings=tuple(raw.get("warnings", ())), blockers=tuple(raw.get("blockers", ())),
         notes=tuple(raw.get("notes", ())),
         complete=bool(raw.get("complete", False)),
-        stale=bool(raw.get("stale", False)),
+        stale=legacy or bool(raw.get("stale", False)),
         created_at=datetime.fromisoformat(str(raw["createdAt"])) if raw.get("createdAt") else datetime.now(UTC),
     )
 
@@ -910,6 +920,8 @@ class DeepAnalysisRepository:
             plan = plan_from_dict(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError, KeyError, TypeError):
             return None
+        if plan.stale:
+            return plan  # Never reload executable paths for an obsolete plan.
         try:
             raw = json.loads(self.items_path(game_id).read_text(encoding="utf-8"))
             items = {

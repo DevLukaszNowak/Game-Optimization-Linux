@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum, auto
 from pathlib import Path
+import re
 from typing import TextIO, TypeAlias
 
 
@@ -43,6 +44,8 @@ KVValue: TypeAlias = "str | dict[str, KVValue]"
 KeyValues: TypeAlias = dict[str, KVValue]
 KeyValueToken: TypeAlias = tuple[str, str]
 
+
+_PLAIN_QUOTED_VALUE = re.compile(r'[^"\\\n]*"')
 
 class _Tokenizer:
     """Turn KeyValues text into scalar and brace tokens."""
@@ -129,6 +132,13 @@ class _Tokenizer:
 
     def _quoted_value(self) -> _Token:
         line, column = self._line, self._column
+        start = self._index + 1
+        plain = _PLAIN_QUOTED_VALUE.match(self._text, start)
+        if plain is not None:
+            end = plain.end()
+            self._column += end - self._index
+            self._index = end
+            return _Token(_TokenKind.VALUE, self._text[start:end - 1], line, column)
         self._advance()  # opening quote
         characters: list[str] = []
         while not self._at_end:

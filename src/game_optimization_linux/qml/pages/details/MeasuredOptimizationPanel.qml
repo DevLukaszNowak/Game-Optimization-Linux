@@ -660,6 +660,11 @@ SurfaceCard {
                     text: panel.flowState === "candidate_applied" || panel.flowState === "candidate_recording" || panel.flowState === "awaiting_confirmation" || panel.flowState === "result_ready"
                           ? qsTr("Cancel and restore") : qsTr("Cancel"); enabled: !panel.busy; onClicked: panel.cancel() }
 
+        FrametimeHistory {
+            controller: panel.controller
+            gameId: panel.gameId
+        }
+
         // 10. History
         PadButton { objectName: "measuredHistoryToggle"; visible: (panel.info.history || []).length > 0
                     text: (panel.historyOpen ? "▾ " : "▸ ") + qsTr("Saved results for this game (%1)").arg((panel.info.history || []).length)

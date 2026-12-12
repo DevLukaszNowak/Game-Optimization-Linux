@@ -536,6 +536,10 @@
         <source>The host runner of the GameOpti Flatpak accepts only Steam AppIDs, so Local games cannot start through it yet.</source>
         <translation>The host runner of the GameOpti Flatpak accepts only Steam AppIDs, so Local games cannot start through it yet.</translation>
     </message>
+    <message>
+        <source>Save commands</source>
+        <translation>Save commands</translation>
+    </message>
 </context>
 <context>
     <name>DeepAnalysisSection</name>
@@ -6854,6 +6858,10 @@ Errors: %7</translation></message><message><source>Smart GPU Scope - session res
         <location line="+15" />
         <source>Save FPS limit</source>
         <translation>Save FPS limit</translation>
+    </message>
+    <message>
+        <source>Enable MangoHud for this game to use its limiter.</source>
+        <translation>Enable MangoHud for this game to use its limiter.</translation>
     </message>
 </context>
 <context>
@@ -13295,7 +13303,143 @@ Current: %2</translation>
     </message>
 <message><source>Anchor</source><translation>Anchor</translation></message><message><source>Apply</source><translation>Apply</translation></message><message><source>Client buffer scaling</source><translation>Client buffer scaling</translation></message><message><source>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</source><translation>Compiled runner is unsupported. Saved Gamescope settings or direct launch will be used.</translation></message><message><source>Could not save scope</source><translation>Could not save scope</translation></message><message><source>Desktop scope</source><translation>Desktop scope</translation></message><message><source>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</source><translation>Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection.</translation></message><message><source>Floating</source><translation>Floating</translation></message><message><source>Game</source><translation>Game</translation></message><message><source>Game-mode size (native or WxH)</source><translation>Game-mode size (native or WxH)</translation></message><message><source>Integer-ceil may use larger buffers and more GPU memory.</source><translation>Integer-ceil may use larger buffers and more GPU memory.</translation></message><message><source>Last scope measurement (before start / after exit):
 %1</source><translation>Last scope measurement (before start / after exit):
-%1</translation></message><message><source>Layout</source><translation>Layout</translation></message><message><source>Not installed</source><translation>Not installed</translation></message><message><source>Optional compositor for runner launches. Gamescope settings below remain independent.</source><translation>Optional compositor for runner launches. Gamescope settings below remain independent.</translation></message><message><source>Optional, for example DP-1. Missing outputs use normal placement.</source><translation>Optional, for example DP-1. Missing outputs use normal placement.</translation></message><message><source>Output connector</source><translation>Output connector</translation></message><message><source>Remove</source><translation>Remove</translation></message><message><source>Rules file: %1</source><translation>Rules file: %1</translation></message><message><source>Scope</source><translation>Scope</translation></message><message><source>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</source><translation>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</translation></message><message><source>Window app_id / WM_CLASS</source><translation>Window app_id / WM_CLASS</translation></message><message><source>Workspace (0 = default)</source><translation>Workspace (0 = default)</translation></message></context>
+%1</translation></message><message><source>Layout</source><translation>Layout</translation></message><message><source>Not installed</source><translation>Not installed</translation></message><message><source>Optional compositor for runner launches. Gamescope settings below remain independent.</source><translation>Optional compositor for runner launches. Gamescope settings below remain independent.</translation></message><message><source>Optional, for example DP-1. Missing outputs use normal placement.</source><translation>Optional, for example DP-1. Missing outputs use normal placement.</translation></message><message><source>Output connector</source><translation>Output connector</translation></message><message><source>Remove</source><translation>Remove</translation></message><message><source>Rules file: %1</source><translation>Rules file: %1</translation></message><message><source>Scope</source><translation>Scope</translation></message><message><source>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</source><translation>Use the actual identifier reported by aqueousctl windows --json; matching is case-sensitive.</translation></message><message><source>Window app_id / WM_CLASS</source><translation>Window app_id / WM_CLASS</translation></message><message><source>Workspace (0 = default)</source><translation>Workspace (0 = default)</translation></message>    <message>
+        <source>Profile</source>
+        <translation>Profile</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Commands</translation>
+    </message>
+    <message>
+        <source>All changes saved</source>
+        <translation>All changes saved</translation>
+    </message>
+    <message>
+        <source>Save profile</source>
+        <translation>Save profile</translation>
+    </message>
+    <message>
+        <source>Monitor and frame rate</source>
+        <translation>Monitor and frame rate</translation>
+    </message>
+    <message>
+        <source>Reference monitor</source>
+        <translation>Reference monitor</translation>
+    </message>
+    <message>
+        <source>Sets the screen size and refresh rate used for recommendations and Gamescope defaults.</source>
+        <translation>Sets the screen size and refresh rate used for recommendations and Gamescope defaults.</translation>
+    </message>
+    <message>
+        <source>Gamescope uses the target as its default virtual refresh rate. The FPS limit is under Compositor.</source>
+        <translation>Gamescope uses the target as its default virtual refresh rate. The FPS limit is under Compositor.</translation>
+    </message>
+    <message>
+        <source>Guides automatic recommendations and presets.</source>
+        <translation>Guides automatic recommendations and presets.</translation>
+    </message>
+    <message>
+        <source>Gamescope FPS limit</source>
+        <translation>Gamescope FPS limit</translation>
+    </message>
+    <message>
+        <source>Aqueous could not start the game</source>
+        <translation>Aqueous could not start the game</translation>
+    </message>
+    <message>
+        <source>Aqueous was skipped for the last launch</source>
+        <translation>Aqueous was skipped for the last launch</translation>
+    </message>
+    <message>
+        <source>The game could not start without Aqueous</source>
+        <translation>The game could not start without Aqueous</translation>
+    </message>
+    <message>
+        <source>Aqueous launch interrupted</source>
+        <translation>Aqueous launch interrupted</translation>
+    </message>
+    <message>
+        <source>Aqueous stopped with an error</source>
+        <translation>Aqueous stopped with an error</translation>
+    </message>
+    <message>
+        <source>Aqueous session ended</source>
+        <translation>Aqueous session ended</translation>
+    </message>
+    <message>
+        <source>No Aqueous launch recorded</source>
+        <translation>No Aqueous launch recorded</translation>
+    </message>
+    <message>
+        <source>Unsaved changes (%1)</source>
+        <translation>Unsaved changes (%1)</translation>
+    </message>
+    <message>
+        <source>A target for performance analysis. Set a limit in MangoHud or the game.</source>
+        <translation>A target for performance analysis. Set a limit in MangoHud or the game.</translation>
+    </message>
+    <message>
+        <source>Compositor ready</source>
+        <translation>Compositor ready</translation>
+    </message>
+    <message>
+        <source>Compositor started but did not become ready</source>
+        <translation>Compositor started but did not become ready</translation>
+    </message>
+    <message>
+        <source>Compositor did not start</source>
+        <translation>Compositor did not start</translation>
+    </message>
+    <message>
+        <source>%1 · exit code %2</source>
+        <translation>%1 · exit code %2</translation>
+    </message>
+    <message>
+        <source>%1 · stopped by GameOpti</source>
+        <translation>%1 · stopped by GameOpti</translation>
+    </message>
+    <message>
+        <source>Game launch requested</source>
+        <translation>Game launch requested</translation>
+    </message>
+    <message>
+        <source>Game launch was not requested</source>
+        <translation>Game launch was not requested</translation>
+    </message>
+    <message>
+        <source>Hide launch details</source>
+        <translation>Hide launch details</translation>
+    </message>
+    <message>
+        <source>Show launch details</source>
+        <translation>Show launch details</translation>
+    </message>
+    <message>
+        <source>Aqueous and child process stderr (last lines)</source>
+        <translation>Aqueous and child process stderr (last lines)</translation>
+    </message>
+    <message>
+        <source>Aqueous and child process stderr</source>
+        <translation>Aqueous and child process stderr</translation>
+    </message>
+    <message>
+        <source>Aqueous is starting</source>
+        <translation>Aqueous is starting</translation>
+    </message>
+    <message>
+        <source>Aqueous session is running</source>
+        <translation>Aqueous session is running</translation>
+    </message>
+    <message>
+        <source>Game command ended with an error</source>
+        <translation>Game command ended with an error</translation>
+    </message>
+    <message>
+        <source>Waiting for the compositor</source>
+        <translation>Waiting for the compositor</translation>
+    </message>
+</context>
 <context>
     <name>OverviewTab</name>
     <message>
@@ -14324,6 +14468,30 @@ Current: %2</translation>
         <location line="+28" />
         <source>Proton Tweaks</source>
         <translation>Proton Tweaks</translation>
+    </message>
+    <message>
+        <source>Hide advanced</source>
+        <translation>Hide advanced</translation>
+    </message>
+    <message>
+        <source>Advanced Proton</source>
+        <translation>Advanced Proton</translation>
+    </message>
+    <message>
+        <source>Default keeps the settings from Proton and your launcher.</source>
+        <translation>Default keeps the settings from Proton and your launcher.</translation>
+    </message>
+    <message>
+        <source>Review Proton changes</source>
+        <translation>Review Proton changes</translation>
+    </message>
+    <message>
+        <source>Save Proton changes</source>
+        <translation>Save Proton changes</translation>
+    </message>
+    <message>
+        <source>Proton Tweaks help</source>
+        <translation>Proton Tweaks help</translation>
     </message>
 </context>
 <context>
@@ -16755,8 +16923,20 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
 <context>
     <name>SteamConnectionPanel</name>
     <message>
-        <source>Checking or updating Steam…</source>
-        <translation>Checking or updating Steam…</translation>
+        <source>Opening Steam…</source>
+        <translation>Opening Steam…</translation>
+    </message>
+    <message>
+        <source>Updating Steam Launch Options…</source>
+        <translation>Updating Steam Launch Options…</translation>
+    </message>
+    <message>
+        <source>Checking Steam Launch Options…</source>
+        <translation>Checking Steam Launch Options…</translation>
+    </message>
+    <message>
+        <source>Open Steam</source>
+        <translation>Open Steam</translation>
     </message>
     <message>
         <source>Previous Steam Launch Options restored</source>
@@ -16797,6 +16977,10 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
     <message>
         <source>Restore</source>
         <translation>Restore</translation>
+    </message>
+    <message>
+        <source>Steam uses a different GameOpti runner. Apply to switch to this installation.</source>
+        <translation>Steam uses a different GameOpti runner. Apply to switch to this installation.</translation>
     </message>
 </context>
 <context>

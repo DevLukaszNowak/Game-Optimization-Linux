@@ -1,0 +1,8 @@
+# Migracja profilu Cyberpunka z r7 — po odbiorze pełnego bundla
+
+1. W r7 wybierz Cyberpunk 2077 (`1091500`) i zapisz bieżący tekst Steam Launch Options. Jeżeli r7 zarządza wpisem, użyj **Restore** w jego panelu połączenia ze Steamem. Gdy Steam zawiera własne opcje, nie czyść całego pola i nie usuwaj r7 przed sprawdzeniem pełnej wersji.
+2. Zamknij obie wersje aplikacji. Profil pól startowych r7 jest w `$HOME/.var/app/io.github.DevVoidPL.GameOptimizationLinux.Test/config/game-optimization-linux/games/1091500/custom-launch.json`. Jego odpowiednik w pełnej wersji jest w `$HOME/.var/app/io.github.DevVoidPL.GameOptimizationLinux/config/game-optimization-linux/games/1091500/custom-launch.json`. Gdy docelowy profil już istnieje, zachowaj go i przenieś wartości ręcznie przez GUI. Nie kopiuj całego katalogu konfiguracji r7 ani zapisów integracji Steam.
+3. W pełnej wersji sprawdź włączenie wiersza **Environment** z nazwą `WINEDLLOVERRIDES` i wartością `winmm,version=n,b` bez cudzysłowów. W panelu Steam wybierz właściwe konto i użyj **Apply to Steam**. Na potrzeby próby, po zachowaniu poprzednich opcji, pozostaw w Steamie tylko wygenerowany runner. Ścieżka powinna prowadzić do `$HOME/.local/share/game-optimization-linux/bin/game-optimization-run`, nie do `game-optimization-linux-test`.
+4. Zweryfikuj, że pełna wersja jest zainstalowana w zakresie systemowym jako `app/io.github.DevVoidPL.GameOptimizationLinux/x86_64/stable`, a runner wskazuje ten ref i jego systemowe wdrożenie. Dopiero wtedy uruchom Cyberpunka zwykłym **Graj** i sprawdź mod. Zachowaj r7 do czasu potwierdzenia wyniku.
+
+To procedura oparta na zbadanych ścieżkach profilu r7 i kodzie pełnej wersji, nie wynik próby ukończonego kandydata.

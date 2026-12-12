@@ -22,6 +22,102 @@ Item {
         && gameOptimizationDebugCompression === true)
 
     readonly property string gameId: String(value(["id"], ""))
+    readonly property string gamePath: String(value(["installPath", "path"], ""))
+    // Discovery already inspects the actual install path with LinuxFilesystemProvider.
+    readonly property string gameFilesystem: String(value(["filesystem"], ""))
+    readonly property string filesystemKey: gameFilesystem.trim().toLowerCase()
+    readonly property bool libraryAvailable: Boolean(value(["libraryAvailable"], true))
+    readonly property var methodOptions: ["auto", "btrfs", "squashfs"]
+    readonly property var squashfsStatus: squashfsPanel.status
+    readonly property bool squashfsManaged:
+        ["mounted", "offline"].includes(squashfsStatus.state)
+    readonly property string btrfsReason: !libraryAvailable ? qsTr("Library unavailable")
+        : filesystemKey !== "btrfs" ? qsTr("Requires a Btrfs game directory.")
+        : !squashfsManaged && squashfsStatus.state !== "recovery"
+          ? (controller && typeof controller.btrfsCompressionToolAvailable === "function"
+             && !controller.btrfsCompressionToolAvailable()
+             ? qsTr("btrfs is missing. Install btrfs-progs or reinstall the Flatpak.") : "")
+          : qsTr("Restore the regular Steam library before using native Btrfs compression.")
+    readonly property string squashfsReason: squashfsUnavailableReason()
+    readonly property bool squashfsPending: squashfsStatus.eligible === true
+        && squashfsStatus.busy === true && !squashfsStatus.state && !squashfsStatus.error
+    readonly property string automaticMethod: !gameId ? ""
+        : squashfsManaged && !squashfsReason ? "squashfs"
+        : !btrfsReason ? "btrfs"
+        : !squashfsReason ? "squashfs" : ""
+    property string methodPreference: "auto"
+    readonly property string effectiveMethod: methodPreference === "auto" ? automaticMethod
+        : methodReason(methodPreference) === "" ? methodPreference : ""
+    readonly property bool nativeBtrfs: effectiveMethod === "btrfs"
+
+    function methodName(method) {
+        if (method === "auto")
+            return qsTr("Auto")
+        if (method === "btrfs")
+            return qsTr("Native Btrfs compression")
+        if (method === "squashfs")
+            return qsTr("SquashFS with a writable layer")
+        return qsTr("No supported method")
+    }
+
+    function squashfsUnavailableReason() {
+        const status = squashfsStatus
+        if (status.reason === "flatpak-steam")
+            return qsTr("Steam Flatpak cannot use this host-managed library mount.")
+        if (status.reason === "non-steam")
+            return qsTr("Requires a native Steam library.")
+        if (status.reason === "steamapps-symlink")
+            return qsTr("SquashFS requires a regular steamapps directory.")
+        if (status.reason === "nested-filesystem")
+            return qsTr("The game is on a different mount or subvolume from its Steam library.")
+        if (status.reason === "game-symlink")
+            return qsTr("SquashFS requires a regular game directory.")
+        if (!squashfsManaged) {
+            if (!libraryAvailable)
+                return qsTr("Library unavailable")
+            if (status.error && !status.state)
+                return String(status.error)
+            if (status.state === "recovery" || status.state === "restored")
+                return qsTr("Recovery data remains in this Steam library.")
+            if (squashfsPending)
+                return qsTr("Checking Steam library support…")
+            const filesystem = status.filesystem || filesystemKey
+            if (filesystem === "xfs")
+                return qsTr("The writable library workflow is unverified on XFS.")
+            if (filesystem === "btrfs" && status.supported !== true)
+                return qsTr("The writable library workflow is unverified on Btrfs.")
+            if (filesystem && !["unknown", "ext4", "btrfs"].includes(filesystem))
+                return qsTr("SquashFS libraries are unsupported on %1.").arg(filesystem)
+        }
+        if ((status.missing || []).length)
+            return qsTr("Missing host tools: %1").arg(status.missing.join(", "))
+        if (status.fuseAccess === false)
+            return qsTr("The host user cannot access /dev/fuse.")
+        if (squashfsManaged)
+            return ""
+        if (status.supported !== true || status.state !== "plain")
+            return qsTr("Steam library support has not been verified.")
+        if (status.filesystem !== filesystemKey)
+            return qsTr("The game directory and Steam library must be on the same supported filesystem.")
+        return ""
+    }
+
+    function methodReason(method) {
+        if (method === "btrfs")
+            return btrfsReason
+        if (method === "squashfs")
+            return squashfsReason
+        return ""
+    }
+
+    function resetMethod() {
+        methodPreference = "auto"
+        preparedPlan = ({})
+        methodChoice.closeMenu()
+    }
+
+    onEffectiveMethodChanged: preparedPlan = ({})
+    onGamePathChanged: resetMethod()
     readonly property var report: value(["analysisReport"], ({}))
     readonly property var benchmarkEstimate: value(["benchmarkEstimate"], ({}))
     readonly property bool benchmarkEstimateAvailable: Boolean(
@@ -121,7 +217,8 @@ Item {
     readonly property bool hasSelectedProfile: ["Fast", "Balanced", "Maximum", "Auto"]
                                                .indexOf(selectedMode) >= 0
     readonly property bool profilesEnabled: Boolean(analysisComplete
-                                                     && confirmedBtrfs
+                                                      && nativeBtrfs
+                                                      && confirmedBtrfs
                                                      && value(["analysisProfilesUnlocked"],
                                                               report.profiles_unlocked === true))
     readonly property bool showRunningWarning: Boolean(value(
@@ -206,10 +303,10 @@ Item {
     }
 
     readonly property var modes: [
-        { "key": "Fast", "name": qsTr("Fast"), "symbol": "⚡", "level": "zstd:1", "description": qsTr("Prioritizes speed with lower CPU use.") },
-        { "key": "Balanced", "name": qsTr("Balanced"), "symbol": "◐", "level": "zstd:3", "description": qsTr("Recommended balance of time and estimated savings.") },
-        { "key": "Maximum", "name": qsTr("Maximum"), "symbol": "◆", "level": "zstd:9", "description": qsTr("Uses more CPU for a potentially small additional gain.") },
-        { "key": "Auto", "name": qsTr("Auto"), "symbol": "✦", "level": qsTr("automatic"), "description": qsTr("Chooses between levels 1, 3, 6 and 9 from measured samples.") }
+        { "key": "Fast", "name": qsTr("Fast"), "level": "zstd:1", "description": qsTr("Prioritizes speed with lower CPU use.") },
+        { "key": "Balanced", "name": qsTr("Balanced"), "level": "zstd:3", "description": qsTr("Recommended balance of time and estimated savings.") },
+        { "key": "Maximum", "name": qsTr("Maximum"), "level": "zstd:9", "description": qsTr("Uses more CPU for a potentially small additional gain.") },
+        { "key": "Auto", "name": qsTr("Auto"), "level": qsTr("automatic"), "description": qsTr("Chooses between levels 1, 3, 6 and 9 from measured samples.") }
     ]
 
     Component.onCompleted: applyDefaultProfile()
@@ -570,7 +667,8 @@ Item {
                     .arg(String(report.filesystem || qsTr("this filesystem")))
         if (!scanSucceeded)
             return qsTr("Analysis finished with read errors. Profiles remain disabled.")
-        return qsTr("Analysis complete. Choose a planning profile below.")
+        return nativeBtrfs ? qsTr("Analysis complete. Choose a planning profile below.")
+                           : qsTr("Analysis complete.")
     }
 
     function translatedCpu(raw) {
@@ -645,6 +743,8 @@ Item {
     }
 
     function compressionBlocker() {
+        if (!nativeBtrfs)
+            return qsTr("The game is not on a verified Btrfs filesystem.")
         if (!analysisAllowed)
             return qsTr("Library unavailable")
         if (analysisActive)
@@ -821,6 +921,7 @@ Item {
     }
 
     onGameIdChanged: {
+        resetMethod()
         profileChosenByUser = false
         applyDefaultProfile()
         preparedPlan = ({})
@@ -852,7 +953,8 @@ Item {
                             Layout.fillWidth: true
                             spacing: 2
                             Label {
-                                text: qsTr("Btrfs compression analysis")
+                                 text: tab.nativeBtrfs ? qsTr("Btrfs compression analysis")
+                                                       : qsTr("Compression analysis")
                                 color: App.Theme.text
                                 font.pixelSize: 18
                                 font.weight: Font.Bold
@@ -875,6 +977,105 @@ Item {
                         }
                     }
 
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: tab.width >= 660 ? 2 : 1
+                        columnSpacing: 16
+                        rowSpacing: 8
+
+                        LabeledValue {
+                            Layout.fillWidth: true
+                            label: qsTr("Detected filesystem")
+                            value: !tab.libraryAvailable ? qsTr("Library unavailable")
+                                   : tab.gameFilesystem || qsTr("Unknown")
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+
+                            Label {
+                                text: qsTr("Compression method")
+                                color: App.Theme.textMuted
+                                font.pixelSize: App.Theme.fontCaption
+                            }
+
+                            AppComboBox {
+                                id: methodChoice
+                                objectName: "compressionMethodChoice"
+                                menuObjectName: "compressionMethodPopup"
+                                Layout.fillWidth: true
+                                Accessible.name: qsTr("Compression method")
+                                model: tab.methodOptions.map(function(method) {
+                                    return tab.methodReason(method)
+                                        ? qsTr("%1 (unavailable)").arg(tab.methodName(method))
+                                        : tab.methodName(method)
+                                })
+                                optionEnabled: function(index) {
+                                    return tab.methodReason(tab.methodOptions[index]) === ""
+                                }
+                                onActivated: function(index) {
+                                    const method = tab.methodOptions[index] || "auto"
+                                    if (tab.methodReason(method))
+                                        currentIndex = tab.methodOptions.indexOf(tab.methodPreference)
+                                    else
+                                        tab.methodPreference = method
+                                }
+                                Binding {
+                                    target: methodChoice
+                                    property: "currentIndex"
+                                    value: tab.methodOptions.indexOf(tab.methodPreference)
+                                }
+                            }
+                        }
+
+                        LabeledValue {
+                            objectName: "selectedCompressionMethod"
+                            Layout.fillWidth: true
+                            Layout.columnSpan: parent.columns
+                            wrap: true
+                            label: tab.methodPreference === "auto" ? qsTr("Auto selects") : qsTr("Selected method")
+                            value: tab.methodPreference === "auto" && tab.squashfsPending && !tab.effectiveMethod
+                                   ? qsTr("Checking Steam library support…") : tab.methodName(tab.effectiveMethod)
+                        }
+                    }
+
+                    Repeater {
+                        model: tab.methodOptions.slice(1)
+                        delegate: LabeledValue {
+                            required property string modelData
+                            visible: value !== ""
+                            Layout.fillWidth: true
+                            wrap: true
+                            label: tab.methodName(modelData)
+                            value: tab.methodReason(modelData)
+                        }
+                    }
+
+                    Label {
+                        visible: tab.squashfsStatus.supported === true && text !== ""
+                        Layout.fillWidth: true
+                        text: tab.squashfsStatus.install || ""
+                        wrapMode: Text.Wrap
+                        color: App.Theme.textSecondary
+                    }
+
+                    AppButton {
+                        visible: !squashfsPanel.visible && tab.squashfsStatus.eligible === true
+                        enabled: !tab.squashfsStatus.busy
+                        text: qsTr("Refresh library check")
+                        onClicked: squashfsPanel.probe(true)
+                    }
+
+                    SquashfsPanel {
+                        id: squashfsPanel
+                        controller: tab.controller
+                        gameId: tab.gameId
+                        gamePath: tab.gamePath
+                        enabledForFilesystem: tab.effectiveMethod === "squashfs" || tab.squashfsManaged
+                        allowCompression: tab.effectiveMethod === "squashfs" && !tab.squashfsManaged
+                    }
+
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 10
@@ -882,7 +1083,6 @@ Item {
                         AppButton {
                             objectName: "analyzeCompressionButton"
                             text: tab.analysisActive ? qsTr("Analyzing…") : qsTr("Analyze compression")
-                            iconSource: App.UiIcons.btrfsAnalyzeCompression
                             kind: "primary"
                             busy: tab.analysisActive
                             enabled: Boolean(tab.gameId.length > 0
@@ -897,7 +1097,6 @@ Item {
                         AppButton {
                             visible: tab.analysisActive
                             text: qsTr("Cancel analysis")
-                            iconSource: App.UiIcons.actionCancel
                             kind: "danger"
                             onClicked: {
                                 if (tab.controller && tab.controller.cancelTask)
@@ -907,19 +1106,16 @@ Item {
 
                         AppButton {
                             objectName: "verifyCompressionButton"
+                            visible: tab.nativeBtrfs
                             text: tab.verificationActive
                                   ? qsTr("Verifying…")
                                   : qsTr("Verify compression")
-                            iconSource: App.UiIcons.btrfsVerifyCompression
                             kind: "secondary"
                             busy: tab.verificationActive
                             enabled: Boolean(tab.gameId.length > 0
                                              && tab.analysisAllowed
                                              && !tab.verificationActive
-                                             && (tab.confirmedBtrfs
-                                                 || String(tab.value(
-                                                               ["filesystem"], ""))
-                                                    .toLowerCase() === "btrfs"))
+                                             && tab.nativeBtrfs)
                             onClicked: {
                                 if (tab.controller
                                         && tab.controller.verifyCompression)
@@ -929,21 +1125,18 @@ Item {
 
                         AppButton {
                             objectName: "exactCompressionMeasurementButton"
+                            visible: tab.nativeBtrfs
                             text: tab.verificationActive
                                   && tab.verificationMode === "exact"
                                   ? qsTr("Waiting for authorization…")
                                   : qsTr("Exact measurement")
-                            iconSource: App.UiIcons.btrfsExactMeasurement
                             kind: "secondary"
                             busy: tab.verificationActive
                                   && tab.verificationMode === "exact"
                             enabled: Boolean(tab.gameId.length > 0
                                              && tab.analysisAllowed
                                              && !tab.verificationActive
-                                             && (tab.confirmedBtrfs
-                                                 || String(tab.value(
-                                                               ["filesystem"], ""))
-                                                    .toLowerCase() === "btrfs"))
+                                             && tab.nativeBtrfs)
                             onClicked: {
                                 if (tab.controller
                                         && tab.controller.exactCompressionMeasurement)
@@ -984,6 +1177,7 @@ Item {
                     SurfaceCard {
                         id: measuredResultCard
                         objectName: "compressionMeasurementCard"
+                        visible: tab.nativeBtrfs
                         Layout.fillWidth: true
                         padding: 13
 
@@ -1276,6 +1470,7 @@ Item {
 
                     SurfaceCard {
                         objectName: "benchmarkEstimateCard"
+                        visible: tab.nativeBtrfs
                         Layout.fillWidth: true
                         padding: 13
 
@@ -1379,7 +1574,15 @@ Item {
                         }
                     }
 
+                    Label {
+                        visible: tab.nativeBtrfs
+                        text: qsTr("Btrfs compression level")
+                        color: App.Theme.text
+                        font.weight: Font.Bold
+                    }
+
                     GridLayout {
+                        visible: tab.nativeBtrfs
                         Layout.fillWidth: true
                         columns: tab.width >= 880 ? 4 : 2
                         rowSpacing: 9
@@ -1394,7 +1597,7 @@ Item {
                                 required property var modelData
                                 property bool active: tab.selectedMode === modelData.key
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 116
+                                Layout.preferredHeight: 94
                                 padding: 13
                                 focusPolicy: Qt.StrongFocus
                                 enabled: tab.profilesEnabled
@@ -1405,15 +1608,6 @@ Item {
                                     spacing: 5
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        UiIcon {
-                                            objectName: "compressionProfileIcon_" + modeButton.modelData.key
-                                            Layout.preferredWidth: 20
-                                            Layout.preferredHeight: 20
-                                            sourceSize.width: 20
-                                            sourceSize.height: 20
-                                            source: App.UiIcons.compressionProfileIcon(modeButton.modelData.key)
-                                            opacity: modeButton.active || !modeButton.enabled ? 1.0 : 0.72
-                                        }
                                         Label {
                                             Layout.fillWidth: true
                                             text: modeButton.modelData.name
@@ -1452,7 +1646,7 @@ Item {
                     }
 
                     Label {
-                        visible: tab.reportReady && tab.selectedMode === "Auto"
+                        visible: tab.nativeBtrfs && tab.reportReady && tab.selectedMode === "Auto"
                         Layout.fillWidth: true
                         text: tab.autoSelectionExplanation()
                         color: App.Theme.textSecondary
@@ -1461,7 +1655,7 @@ Item {
                     }
 
                     GridLayout {
-                        visible: tab.reportReady
+                         visible: tab.nativeBtrfs && tab.reportReady
                         Layout.fillWidth: true
                         columns: tab.width >= 820 ? 4 : 2
                         rowSpacing: 10
@@ -1471,7 +1665,7 @@ Item {
                             Layout.fillWidth: true
                             label: qsTr("Current disk usage")
                             value: tab.formatBytes(tab.currentDiskBytes())
-                            symbol: "▣"
+                            symbol: ""
                             tone: App.Theme.info
                         }
                         MetricTile {
@@ -1480,7 +1674,7 @@ Item {
                             value: App.I18n.compressionClassification(
                                        tab.value(["compressionClassificationKey"],
                                                  "measurement_unavailable"))
-                            symbol: "◉"
+                            symbol: ""
                             tone: App.Theme.accent
                         }
                         MetricTile {
@@ -1490,7 +1684,7 @@ Item {
                                    ? tab.formatBytes(
                                          tab.selectedBenchmarkProjection.estimatedPhysicalBytes)
                                    : qsTr("Not available")
-                            symbol: "▽"
+                            symbol: ""
                             tone: App.Theme.secondary
                         }
                         MetricTile {
@@ -1500,7 +1694,7 @@ Item {
                                    ? tab.formatBytes(
                                          tab.selectedBenchmarkProjection.estimatedAdditionalSavingBytes)
                                    : qsTr("Not available")
-                            symbol: "↓"
+                            symbol: ""
                             tone: App.Theme.success
                         }
                         MetricTile {
@@ -1512,7 +1706,7 @@ Item {
                                      ? qsTr("Low benefit")
                                      : qsTr("Worthwhile")
                                    : qsTr("Not estimated")
-                            symbol: "◇"
+                            symbol: ""
                             tone: App.Theme.warning
                         }
                         MetricTile {
@@ -1520,7 +1714,7 @@ Item {
                             Layout.fillWidth: true
                             label: qsTr("Estimated data to rewrite")
                             value: tab.formatBytes(tab.estimatedRewriteBytes())
-                            symbol: "↻"
+                            symbol: ""
                             tone: App.Theme.secondary
                         }
                     }
@@ -1633,7 +1827,7 @@ Item {
                     }
 
                     Rectangle {
-                        visible: tab.reportReady && tab.confirmedBtrfs
+                        visible: tab.nativeBtrfs && tab.reportReady && tab.confirmedBtrfs
                         Layout.fillWidth: true
                         Layout.preferredHeight: sharedDetails.implicitHeight + 28
                         radius: App.Theme.radiusMedium
@@ -1830,9 +2024,10 @@ Item {
                         }
                     }
 
-                    Divider { Layout.fillWidth: true }
+                    Divider { visible: tab.nativeBtrfs; Layout.fillWidth: true }
 
                     RowLayout {
+                        visible: tab.nativeBtrfs
                         Layout.fillWidth: true
                         spacing: 12
                         ColumnLayout {
@@ -1857,7 +2052,6 @@ Item {
                         AppButton {
                             objectName: "compressGameButton"
                             text: qsTr("Compress Game")
-                            iconSource: App.UiIcons.actionApply
                             kind: "primary"
                             busy: tab.preparingPlan
                             enabled: Boolean(tab.compressPrerequisitesReady
@@ -2093,7 +2287,7 @@ Item {
         objectName: "compressionConfirmDialog"
         onConfirmed: function(planIdentifier) {
             var identifier = String(planIdentifier || "")
-            if (identifier.length === 0
+            if (!tab.nativeBtrfs || identifier.length === 0 || identifier !== tab.planId(tab.preparedPlan)
                     || !tab.controller
                     || typeof tab.controller.startCompression !== "function") {
                 tab.toastRequested(qsTr("The compression plan is no longer available."), "error")

@@ -72,13 +72,13 @@ class FrameGenerationController:
 
     def _run(self, game, action, values):
         backend = values.get("backend", "off")
-        if action in {"install", "remove"}:
+        if action in {"install", "rollback", "remove"}:
             # Updating a shared component requires all known games to be closed.
             for candidate in self.app._domain_games.values():
                 if candidate.install_path and self.service.post.optiscaler._process_detector(candidate.install_path):
                     raise ValueError("Close games before changing shared frame-generation components")
-            if action == "install":
-                self.service.artifacts.install(backend, self.cancel,
+            if action in {"install", "rollback"}:
+                getattr(self.service.artifacts, action)(backend, self.cancel,
                     lambda phase, value: setattr(self, "progress", {"phase": phase, "value": value}))
             else: self.service.artifacts.remove(backend)
         elif action == "validate":

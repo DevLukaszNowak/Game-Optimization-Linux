@@ -72,6 +72,19 @@ modules:
         tag: v6.17.1
         commit: 06981428c08f78f019a2f4956407fd84b495e21e
 
+  # Archive creation runs in the app sandbox. FUSE mounts run on the host
+  # so that native Steam can access the merged library.
+  - name: squashfs-tools
+    buildsystem: simple
+    build-commands:
+      - make -C squashfs-tools -j${FLATPAK_BUILDER_N_JOBS} XZ_SUPPORT= LZO_SUPPORT= LZ4_SUPPORT= ZSTD_SUPPORT=1 mksquashfs
+      - install -Dm755 squashfs-tools/mksquashfs ${FLATPAK_DEST}/bin/mksquashfs
+      - install -Dm644 COPYING ${FLATPAK_DEST}/share/licenses/gameopti/squashfs-tools/COPYING
+    sources:
+      - type: archive
+        url: https://github.com/plougher/squashfs-tools/releases/download/4.7.5/squashfs-tools-4.7.5.tar.gz
+        sha256: 547b7b7f4d2e44bf91b6fc554664850c69563701deab9fd9cd7e21f694c88ea6
+
   # The official PySide6 wheel links QtNetwork against GSSAPI. The Freedesktop
   # runtime intentionally does not ship MIT Kerberos, so provide the exact
   # runtime library instead of borrowing host libraries through the sandbox.

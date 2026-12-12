@@ -109,7 +109,7 @@ class OptiScalerController:
     @staticmethod
     def _snapshot_state(result: Mapping[str, Any]) -> str:
         state = str(result.get("installationState", "")).casefold()
-        if state in {"unmanaged", "conflict", "unavailable", "inconsistent"}:
+        if state in {"unmanaged", "conflict", "unavailable", "inconsistent", "missing", "parked", "displaced"}:
             return state
         if state == "installed":
             if str(result.get("manifestError", "")).strip():
@@ -176,7 +176,7 @@ class OptiScalerController:
         )
 
     def _detected_game_context(self, app_id: str) -> dict[str, Any]:
-        system = self._app._system_info
+        system = getattr(self._app, "_system_info", {})
         gpu = str(
             system.get("gpu")
             or system.get("gpuModel")
@@ -218,11 +218,24 @@ class OptiScalerController:
                         break
         return {
             "gpu": gpu,
+            "gpuPciId": str(system.get("gpu_pci_id") or ""),
             "graphicsApi": graphics_api,
             "graphicsApiConfidence": graphics_confidence,
             "gameUpscaler": game_upscaler,
             "runtime": runtime,
         }
+
+    @staticmethod
+    def _fsr4_recommendation(context: Mapping[str, Any], capabilities: OptiScalerIniCapabilities):
+        return recommend_fsr4(str(context["gpu"]), str(context["graphicsApi"]), capabilities,
+                              gpu_pci_id=str(context.get("gpuPciId", "")))
+
+    def _effective_fsr4(self, app_id: str, requested: str,
+                        capabilities: OptiScalerIniCapabilities) -> tuple[str, str]:
+        if requested != "automatic":
+            return requested, ""
+        recommendation = self._fsr4_recommendation(self._detected_game_context(app_id), capabilities)
+        return recommendation.recommended_mode, recommendation.reason
 
     @staticmethod
     def _profile_update_result(profile: OptiScalerProfile) -> dict[str, Any]:
@@ -462,11 +475,7 @@ class OptiScalerController:
                     )
             detected = self._detected_game_context(app_id)
             optimization_profile = self._app._optimization_profile_repository.load(app_id)
-            recommendation = recommend_fsr4(
-                str(detected["gpu"]),
-                str(detected["graphicsApi"]),
-                available_capabilities,
-            )
+            recommendation = self._fsr4_recommendation(detected, available_capabilities)
             watermark_state = str(result.get("fsr4WatermarkState", "unknown")).casefold()
             effective_watermark_labels = {
                 "true": "Enabled",
@@ -749,19 +758,20 @@ class OptiScalerController:
             configuration=dict(desired),
         )
         requested_mode = str(desired.get("fsr4Mode", previous_profile.fsr4_mode)).casefold()
-        effective_mode = str(
-            desired.get("effectiveFsr4Mode", previous_profile.effective_fsr4_mode)
-        ).casefold()
         agility = desired.get("fsrAgilitySdkUpgrade", previous_profile.fsr_agility_sdk_upgrade)
         watermark = desired.get("fsr4Watermark", previous_profile.fsr4_watermark)
         try:
             if not isinstance(agility, bool) or not isinstance(watermark, bool):
                 raise OptiScalerError("OptiScaler switch values must be booleans")
+            effective_mode, automatic_reason = self._effective_fsr4(
+                previous_profile.app_id, requested_mode,
+                self._app._optiscaler_service.ini_capabilities(game),
+            )
             return self._app._optiscaler_service.configure_upscaling(
                 game,
                 fsr4_mode=requested_mode,
                 effective_fsr4_mode=effective_mode,
-                automatic_reason=str(desired.get("automaticReason", previous_profile.automatic_reason)),
+                automatic_reason=automatic_reason,
                 fsr_agility_sdk_upgrade=agility,
                 fsr4_watermark=watermark,
                 dx11_upscaler=str(desired.get("dx11Upscaler", previous_profile.dx11_upscaler)),
@@ -882,9 +892,7 @@ class OptiScalerController:
             capabilities = self._app._optiscaler_service.ini_capabilities(game)
             requested_mode = str(values.get("fsr4Mode") or "automatic").casefold()
             context = self._detected_game_context(app_id)
-            recommendation = recommend_fsr4(
-                str(context["gpu"]), str(context["graphicsApi"]), capabilities
-            )
+            recommendation = self._fsr4_recommendation(context, capabilities)
             if (
                 requested_mode in {"normal", "force_int8"}
                 and recommendation.capability == "unsupported"
@@ -897,18 +905,8 @@ class OptiScalerController:
                     raise OptiScalerError(
                         "Install the AMD driver FSR 4.1.2 files (INT8 Lite) first"
                     )
-            effective_mode = requested_mode
-            automatic_reason = ""
-            if requested_mode == "automatic":
-                candidate = recommendation.recommended_mode
-                effective_mode = (
-                    candidate
-                    if candidate in {"normal", "force_int8"}
-                    else "disabled"
-                    if capabilities.fsr4_update
-                    else "automatic"
-                )
-                automatic_reason = recommendation.reason
+            effective_mode = recommendation.recommended_mode if requested_mode == "automatic" else requested_mode
+            automatic_reason = recommendation.reason if requested_mode == "automatic" else ""
             profile = self._app._optiscaler_service.configure_upscaling(
                 game,
                 fsr4_mode=requested_mode,
@@ -1204,12 +1202,10 @@ class OptiScalerController:
                 requested_mode = str(
                     desired.get("fsr4Mode", previous_profile.fsr4_mode)
                 ).casefold()
-                effective_mode = str(
-                    desired.get(
-                        "effectiveFsr4Mode",
-                        previous_profile.effective_fsr4_mode,
-                    )
-                ).casefold()
+                effective_mode, automatic_reason = self._effective_fsr4(
+                    previous_profile.app_id, requested_mode,
+                    self._app._optiscaler_service.ini_capabilities(game),
+                )
                 agility = desired.get(
                     "fsrAgilitySdkUpgrade",
                     previous_profile.fsr_agility_sdk_upgrade,
@@ -1225,11 +1221,7 @@ class OptiScalerController:
                     game,
                     fsr4_mode=requested_mode,
                     effective_fsr4_mode=effective_mode,
-                    automatic_reason=str(
-                        desired.get(
-                            "automaticReason", previous_profile.automatic_reason
-                        )
-                    ),
+                    automatic_reason=automatic_reason,
                     fsr_agility_sdk_upgrade=agility,
                     fsr4_watermark=watermark,
                     dx11_upscaler=str(
@@ -1430,6 +1422,13 @@ class OptiScalerController:
                 ),
             )
         )
+
+    def forgetOptiScaler(self, game_id: str) -> bool:
+        game = self._app._resolve_game(game_id, show_error=False)
+        return bool(game is not None and self._app._start_optiscaler_operation(
+            game, "Forget",
+            lambda _cancelled, _progress: self._app._optiscaler_service.forget_missing(game),
+        ))
 
     def restoreOptiScalerFiles(self, game_id: str) -> bool:
         game = self._app._resolve_game(game_id, show_error=False)

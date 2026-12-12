@@ -36,6 +36,19 @@ from .steam_tools import is_steam_tool_name
 
 
 LOGGER = logging.getLogger(__name__)
+
+
+def _offline_squashfs_metadata(library: Path) -> Path | None:
+    public = library / "steamapps"
+    state = library / ".game-optimization-squashfs"
+    try:
+        backup = state / "before"
+        if (public.is_symlink() and os.readlink(public) == ".game-optimization-squashfs/merged/live"
+                and not state.is_symlink() and not backup.is_symlink() and backup.is_dir()):
+            return backup
+    except OSError:
+        pass
+    return None
 _MANIFEST_NAME = re.compile(r"^appmanifest_.+\.acf$", re.IGNORECASE)
 _COVER_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 _MAX_MANIFEST_BYTES = 16 * 1024 * 1024
@@ -632,9 +645,8 @@ class SteamGameProvider(GameProvider):
                 return
             try:
                 directory_present = normalized.is_dir()
-                available = directory_present and (
-                    normalized / "steamapps"
-                ).is_dir()
+                available = directory_present and ((normalized / "steamapps").is_dir()
+                    or _offline_squashfs_metadata(normalized) is not None)
             except OSError as error:
                 self._record_path_error(normalized, error, stats)
                 return
@@ -670,7 +682,10 @@ class SteamGameProvider(GameProvider):
             )
             library_file = root / "steamapps" / "libraryfolders.vdf"
             try:
-                root_is_library = (root / "steamapps").is_dir()
+                offline = _offline_squashfs_metadata(root)
+                root_is_library = (root / "steamapps").is_dir() or offline is not None
+                if offline is not None and not library_file.is_file():
+                    library_file = offline / "libraryfolders.vdf"
                 has_library_file = library_file.is_file()
             except OSError as error:
                 self._record_path_error(root, error, stats)
@@ -730,6 +745,8 @@ class SteamGameProvider(GameProvider):
         cancel_event: Event | None = None,
     ) -> tuple[Path, ...]:
         steamapps = library / "steamapps"
+        if not steamapps.is_dir():
+            steamapps = _offline_squashfs_metadata(library) or steamapps
         try:
             entries = tuple(steamapps.iterdir())
         except OSError as error:

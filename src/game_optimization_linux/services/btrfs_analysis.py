@@ -1771,7 +1771,8 @@ class BtrfsCompressionAnalyzer:
                 kwargs["input"] = input_data
             completed = self._command_runner(command_argv, **kwargs)
             self._check_cancel(cancel_event)
-            logger.info(
+            logger.log(
+                logging.WARNING if completed.returncode or completed.stderr else logging.DEBUG,
                 "Read-only analysis helper finished argv=%r "
                 "exit_code=%d stderr=%r",
                 command_argv,
@@ -1812,7 +1813,8 @@ class BtrfsCompressionAnalyzer:
                     stdout,
                     stderr,
                 )
-                logger.info(
+                logger.log(
+                    logging.WARNING if completed.returncode or completed.stderr else logging.DEBUG,
                     "Read-only analysis helper finished argv=%r "
                     "exit_code=%d stderr=%r",
                     command_argv,

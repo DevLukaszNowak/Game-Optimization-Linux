@@ -55,6 +55,7 @@ SurfaceCard {
     property string overlayShortcut: "auto"
     readonly property var fsrVariantsData: statusData.fsrVariants || ({})
     readonly property var iniCaps: statusData.iniCapabilities || ({})
+    readonly property var runtimeLog: statusData.runtimeLog || ({})
     readonly property var fsrVariantValues: ["official", "cyboman_exact", "cyboman_lossy2"]
     readonly property var fsr4PresetValues: ["auto", "0", "1", "2", "3", "4", "5"]
     readonly property var overlayShortcutValues: ["auto", "0x2D", "0x24", "0x23", "0x79", "0x7B"]
@@ -102,6 +103,9 @@ SurfaceCard {
         if (state === "unmanaged") return qsTr("Existing files — not managed by this installation")
         if (state === "unavailable") return qsTr("Game directory unavailable")
         if (state === "installed") return qsTr("Installed")
+        if (state === "missing") return qsTr("Installation missing")
+        if (state === "parked") return qsTr("Parked by DLSS Enabler")
+        if (state === "displaced") return qsTr("Loader replaced by another integration")
         if (state === "update_available") return qsTr("Update available")
         if (state === "error") return qsTr("Error")
         if (state === "conflict") return qsTr("Conflict")
@@ -137,8 +141,29 @@ SurfaceCard {
         if (mode === "automatic") return qsTr("Automatic")
         if (mode === "normal") return qsTr("FSR 4.1.1")
         if (mode === "force_int8") return qsTr("FSR 4.1.1 INT8 - Experimental")
+        if (mode === "lite") return qsTr("FSR 4.1.2 INT8 Lite (smaller model)")
         if (mode === "disabled") return qsTr("Disabled")
         return qsTr("Unknown")
+    }
+
+    function upscalerSelection(value) {
+        var names = { "dlss": "DLSS", "xess": "XeSS", "xess_12": "XeSS w/Dx12", "fsr21": "FSR 2.1.2",
+                      "fsr22": "FSR 2.2.1", "fsr21_12": "FSR 2.1.2 w/Dx12", "fsr22_12": "FSR 2.2.1 w/Dx12",
+                      "fsr31": "FSR (FidelityFX)", "fsr31_12": "FSR (FidelityFX) w/Dx12",
+                      "ffx": "FSR (FidelityFX)", "ffx_12": "FSR (FidelityFX) w/Dx12" }
+        return !value || value === "auto" ? qsTr("Automatic") : String(names[value] || value)
+    }
+
+    function savedFrameGeneration() {
+        var state = statusData.effectiveIniState || ({})
+        var input = state.frameGenerationInput || ""
+        var output = state.frameGenerationOutput || ""
+        if (state.frameGenerationEnabled === "false" || input === "nofg" || output === "nofg")
+            return qsTr("Disabled")
+        if (!output || output === "auto")
+            return qsTr("Automatic")
+        var names = { "fsrfg": "FSR FG", "xefg": "XeFG", "dlssg": "DLSS-G", "flipmeter": "Flip Meter" }
+        return String(names[output] || output)
     }
 
     function scheduleStatus(force) {
@@ -223,14 +248,7 @@ SurfaceCard {
     function applyUpscaling() {
         if (!controller)
             return
-        var recommendation = statusData.recommendation || ({})
-        var effectiveMode = fsr4Mode === "automatic"
-                ? String(recommendation.recommendedMode || "disabled")
-                : fsr4Mode
-        if (["normal", "force_int8", "lite", "disabled"].indexOf(effectiveMode) < 0)
-            effectiveMode = "disabled"
         var configuration = currentConfiguration()
-        configuration["effectiveFsr4Mode"] = effectiveMode
         if (!statusData.installed) {
             // Same one-button flow as "Install": download, verify, plan,
             // confirm conflicts, install and apply these settings.
@@ -292,14 +310,8 @@ SurfaceCard {
     }
 
     function currentConfiguration() {
-        var recommendation = statusData.recommendation || ({})
         return {
             "fsr4Mode": fsr4Mode,
-            "effectiveFsr4Mode": fsr4Mode === "automatic"
-                               ? String(recommendation.recommendedMode || "disabled")
-                               : fsr4Mode,
-            "automaticReason": fsr4Mode === "automatic"
-                               ? String(recommendation.reason || "") : "",
             "fsrAgilitySdkUpgrade": fsrAgilitySdkUpgrade,
             "fsr4Watermark": fsr4Watermark,
             "dx11Upscaler": dx11Upscaler,
@@ -377,6 +389,7 @@ SurfaceCard {
     }
 
     function onlineOperation() {
+        if (statusData.installationState === "missing") return "reinstall"
         if (["corrupt", "partial"].indexOf(String(statusData.installationState || "")) >= 0) return "repair"
         if (String(statusData.onlineState || "") === "update_available") return "update"
         if (Boolean(statusData.installed)) return "reinstall"
@@ -499,6 +512,31 @@ SurfaceCard {
                     Label { text: qsTr("Status instalacji"); color: App.Theme.textMuted }
                     Label { Layout.fillWidth: true; text: section.stateLabel(section.displayState); color: App.Theme.text }
 
+                    Label {
+                        id: liveFilesLabel
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        visible: text.length > 0
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: App.Theme.textSecondary
+                        text: {
+                            var files = section.statusData.liveManagedFiles || ({})
+                            if (["missing", "partial", "inconsistent", "displaced"].indexOf(section.statusData.installationState) < 0)
+                                return ""
+                            var groups = [["present", qsTr("Still present: %1")],
+                                          ["configuration", qsTr("Configuration kept: %1")],
+                                          ["restored", qsTr("Original game files restored: %1")],
+                                          ["missing", qsTr("Missing files: %1")],
+                                          ["changed", qsTr("Changed files: %1")],
+                                          ["unavailable", qsTr("Files could not be checked: %1")]]
+                            return groups.map(function(group) {
+                                var paths = Object.keys(files).filter(function(path) { return files[path] === group[0] })
+                                return paths.length ? group[1].arg(paths.join(", ")) : ""
+                            }).filter(function(line) { return line.length > 0 }).join("\n")
+                        }
+                    }
+
                     Label { visible: section.ownershipText().length > 0; text: qsTr("Shared loader"); color: App.Theme.textMuted }
                     Label { objectName: "optiScalerOwnershipLabel"; visible: text.length > 0; Layout.fillWidth: true; text: section.ownershipText(); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
 
@@ -561,12 +599,20 @@ SurfaceCard {
                     }
 
                     AppButton {
-                        visible: section.installationBlockers.length > 0
+                        objectName: "refreshOptiScalerStatusButton"
+                        visible: Boolean(section.statusData.manifestId) || section.installationBlockers.length > 0
                         text: qsTr("Refresh")
                         iconSource: App.UiIcons.actionRefresh
                         kind: "secondary"
                         enabled: !section.operationBusy && !section.statusData.refreshing
                         onClicked: section.scheduleStatus(true)
+                    }
+                    AppButton {
+                        text: qsTr("Forget installation")
+                        kind: "secondary"
+                        visible: section.statusData.installationState === "missing"
+                        enabled: !section.operationBusy && !section.statusData.refreshing
+                        onClicked: removeDialog.ask(qsTr("Forget missing OptiScaler installation?"), qsTr("Game files and backups will be kept."), qsTr("Forget installation"), false, "forget")
                     }
                     AppButton {
                         visible: section.operationBusy && Boolean(section.activeOperation.cancellable)
@@ -621,6 +667,110 @@ SurfaceCard {
                     color: App.Theme.accent
                     wrapMode: Text.WordWrap
                 }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: Boolean(section.statusData.installed || section.runtimeLog.logFound)
+            spacing: 6
+
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 14
+                rowSpacing: 5
+
+                Item {}
+                Label { text: qsTr("Saved selection"); color: App.Theme.textMuted }
+                Label { text: qsTr("Started in last session"); color: App.Theme.textMuted }
+
+                Label {
+                    Layout.alignment: Qt.AlignTop
+                    text: qsTr("Upscaler")
+                    color: App.Theme.text
+                }
+                Label {
+                    objectName: "optiScalerSavedUpscaler"
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillWidth: true
+                    text: {
+                        var status = section.statusData
+                        var selections = ["DX11 · " + section.upscalerSelection(status.dx11Upscaler),
+                                          "DX12 · " + section.upscalerSelection(status.dx12Upscaler),
+                                          "Vulkan · " + section.upscalerSelection(status.vulkanUpscaler)]
+                        if (section.iniCaps.fsr4Update || section.iniCaps.forceInt8)
+                            selections.push("FSR 4 · " + section.modeLabel(status.requestedFsr4Mode || status.fsr4Mode))
+                        return selections.join("\n")
+                    }
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: App.Theme.textSecondary
+                }
+                Label {
+                    objectName: "optiScalerStartedUpscaler"
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillWidth: true
+                    text: String(section.runtimeLog.upscaler || qsTr("No confirmation in log"))
+                    wrapMode: Text.WordWrap
+                    color: App.Theme.text
+                }
+
+                Label {
+                    Layout.alignment: Qt.AlignTop
+                    text: qsTr("Frame generation")
+                    color: App.Theme.text
+                }
+                Label {
+                    objectName: "optiScalerSavedFg"
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillWidth: true
+                    text: section.savedFrameGeneration()
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: App.Theme.textSecondary
+                }
+                Label {
+                    objectName: "optiScalerStartedFg"
+                    Layout.alignment: Qt.AlignTop
+                    Layout.fillWidth: true
+                    text: String(section.runtimeLog.frameGeneration || qsTr("No confirmation in log"))
+                    wrapMode: Text.WordWrap
+                    color: App.Theme.text
+                }
+            }
+
+            Label {
+                objectName: "optiScalerSessionLogDate"
+                Layout.fillWidth: true
+                visible: Boolean(section.runtimeLog.logModifiedAt)
+                text: {
+                    var timestamp = new Date(String(section.runtimeLog.logModifiedAt || ""))
+                    if (isNaN(timestamp.getTime()))
+                        return ""
+                    var date = timestamp.toLocaleString(Qt.locale(), Locale.ShortFormat)
+                    return section.runtimeLog.stale ? qsTr("Log saved %1 · Before current settings").arg(date)
+                                                    : qsTr("Log saved %1").arg(date)
+                }
+                color: section.runtimeLog.stale ? App.Theme.warning : App.Theme.textMuted
+                wrapMode: Text.WordWrap
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: Boolean(section.runtimeLog.upscalerFallback)
+                text: qsTr("Upscaler fallback in log: %1").arg(String(section.runtimeLog.upscalerFallback || ""))
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: App.Theme.warning
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: Boolean(section.runtimeLog.frameGenerationFallback)
+                text: qsTr("Frame generation fallback in log: %1").arg(String(section.runtimeLog.frameGenerationFallback || ""))
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: App.Theme.warning
             }
         }
 
@@ -1372,6 +1522,8 @@ SurfaceCard {
                 section.controller.removeOptiScaler(section.gameId)
             else if (action === "restore" && section.controller && section.controller.restoreOptiScalerFiles)
                 section.controller.restoreOptiScalerFiles(section.gameId)
+            else if (action === "forget" && section.controller && section.controller.forgetOptiScaler)
+                section.controller.forgetOptiScaler(section.gameId)
         }
     }
 
@@ -1404,7 +1556,14 @@ SurfaceCard {
         onTriggered: section.loadStatus()
     }
 
-    onGameIdChanged: { selectedExecutable = ""; planData = ({}); antiCheatConfirmed = false; dismissedOperationConflict = ""; scheduleStatus(false) }
+    onGameIdChanged: {
+        statusData = ({})
+        selectedExecutable = ""
+        planData = ({})
+        antiCheatConfirmed = false
+        dismissedOperationConflict = ""
+        scheduleStatus(true)
+    }
     onVisibleChanged: if (visible) scheduleStatus(true)
     Component.onCompleted: scheduleStatus(true)
 }

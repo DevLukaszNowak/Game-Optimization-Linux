@@ -75,6 +75,7 @@ Item {
 
                 MetricTile {
                     Layout.fillWidth: true
+                    wrapValue: true
                     label: qsTr("Logical size")
                     value: tab.value(["logicalSize", "size"], "-")
                     iconSource: App.UiIcons.overviewLogicalSize
@@ -83,6 +84,7 @@ Item {
 
                 MetricTile {
                     Layout.fillWidth: true
+                    wrapValue: true
                     label: qsTr("Physical size")
                     value: App.I18n.status(tab.value(["physicalSize"], "-"))
                     iconSource: App.UiIcons.overviewPhysicalSize
@@ -91,6 +93,7 @@ Item {
 
                 MetricTile {
                     Layout.fillWidth: true
+                    wrapValue: true
                     label: qsTr("Space saved")
                     value: App.I18n.status(tab.value(["savedSpace"], "0 GB"))
                     iconSource: App.UiIcons.overviewSavedSpace
@@ -99,6 +102,7 @@ Item {
 
                 MetricTile {
                     Layout.fillWidth: true
+                    wrapValue: true
                     label: qsTr("Optimization profile")
                     value: App.I18n.profile(
                                tab.value(["optimizationStatus"], qsTr("Not configured")))

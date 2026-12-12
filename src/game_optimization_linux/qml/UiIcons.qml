@@ -51,6 +51,16 @@ QtObject {
     readonly property url sidebarSettings: Theme.dark
         ? Qt.resolvedUrl("../assets/ui-icons/sidebar-settings.svg")
         : Qt.resolvedUrl("../assets/ui-icons/sidebar-settings-on-light.svg")
+    readonly property url sidebarHelp: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/sidebar-help.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/sidebar-help-on-light.svg")
+
+    readonly property url compressionSaving: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/compression-saving.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/compression-saving-on-light.svg")
+    readonly property url compressionRewrite: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/compression-rewrite.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/compression-rewrite-on-light.svg")
 
     readonly property url actionAnalyze: Theme.dark
         ? Qt.resolvedUrl("../assets/ui-icons/action-analyze.svg")

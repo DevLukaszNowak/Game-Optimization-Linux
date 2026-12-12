@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Mapping
 
-DEEP_PLAN_SCHEMA_VERSION = 1
+DEEP_PLAN_SCHEMA_VERSION = 2
 SAFETY_LEVELS = ("safe", "review", "unsupported")
 DEEP_CATEGORIES = ("languages", "audio", "cache", "residues", "textures", "btrfs")
 # What a later stage may do with a group; "keep" and "info" are never acted on.
@@ -20,7 +20,7 @@ MAX_SAMPLE_PATHS = 100
 # "game": files of the analyzed game/AppID.  "global": confirmed leftovers of
 # other, uninstalled games; never counted or acted on through a game's plan.
 DEEP_SCOPES = ("game", "global")
-LANGUAGE_ROLES = ("", "target", "fallback", "other", "shared")
+LANGUAGE_ROLES = ("", "target", "fallback", "other", "shared", "always_keep")
 MEASUREMENT_STATES = ("exact", "estimated", "unavailable")
 # The first executor only moves these game-root categories to quarantine.
 EXECUTABLE_CATEGORIES = frozenset({"languages", "audio", "cache", "residues"})
@@ -31,7 +31,7 @@ NON_EXECUTABLE_KEYS = frozenset({
     "compatdata_active", "compatdata_uninstalled", "shared", "wwise_shared",
     "protected_backups", "packages_opaque", "texture_files", "hd_texture_pack",
 })
-PROTECTED_ROLES = frozenset({"target", "fallback", "shared"})
+PROTECTED_ROLES = frozenset({"target", "fallback", "shared", "always_keep"})
 # What the user may do with a group, separate from its safety assessment:
 # "selectable" (quarantine), "protected" (recognized and deliberately kept),
 # "external" (outside the game root/transaction scope), "unsupported" (no
@@ -150,6 +150,8 @@ class DeepGroup:
             return "protected", "target_language"
         if self.role == "fallback":
             return "protected", "fallback_language"
+        if self.role == "always_keep":
+            return "protected", "always_keep_language"
         if self.role == "shared" or self.key in {"shared", "wwise_shared"}:
             return "protected", "shared_audio"
         if self.scope == "global":

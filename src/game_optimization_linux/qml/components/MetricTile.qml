@@ -8,6 +8,7 @@ Rectangle {
 
     property string label: qsTr("Metric")
     property string value: "-"
+    property bool wrapValue: false
     property string symbol: "◈"
     property url iconSource: ""
     property color tone: App.Theme.accent
@@ -25,6 +26,7 @@ Rectangle {
         spacing: 11
 
         Rectangle {
+            visible: tile.iconSource.toString().length > 0 || tile.symbol.length > 0
             Layout.preferredWidth: 36
             Layout.preferredHeight: 36
             radius: 10
@@ -62,7 +64,8 @@ Rectangle {
                 color: App.Theme.text
                 font.pixelSize: App.Theme.fontBodyLarge
                 font.weight: Font.Bold
-                elide: Text.ElideRight
+                wrapMode: tile.wrapValue ? Text.Wrap : Text.NoWrap
+                elide: tile.wrapValue ? Text.ElideNone : Text.ElideRight
                 Layout.fillWidth: true
             }
 

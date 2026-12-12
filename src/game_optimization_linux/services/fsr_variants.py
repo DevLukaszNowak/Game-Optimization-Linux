@@ -31,6 +31,7 @@ from urllib.request import Request, urlopen
 from ..models import Game
 from .archive_reader import ArchiveReadError, open_archive
 from .mangohud import _atomic_write
+from .optiscaler_runtime import inspect_runtime_log
 from .optiscaler import OptiScalerError, OptiScalerService
 
 logger = logging.getLogger(__name__)
@@ -787,70 +788,6 @@ class FsrVariantService:
             "drift": drift,
             "artifacts": [item.to_dict() for item in FSR_ARTIFACTS.values()],
         }
-
-
-# Upstream log lines (OptiScaler v10 FfxApi_Proxy.h, FSR4Models.cpp,
-# FSR4DriverProvider*.cpp).  A log is evidence of a session, not of the
-# currently configured state, so the result carries the log timestamp.
-_SR_VERSION_RE = re.compile(r"FfxApi (?:Dx12|Vk|Vulkan) SR version: (\d+)\.(\d+)\.(\d+)")
-_LITE_HOOK_RE = re.compile(r"Hooked the support check of ffxProvider_FSR4Lite_Int8")
-_DRIVER_LOADED_RE = re.compile(r"amd(?:vk|xc)ffx64\.dll loaded from", re.IGNORECASE)
-_NO_FSR4_RE = re.compile(
-    r"GPU doesn't support FSR 4|can't run any FSR 4 model|disabling FSR 4", re.IGNORECASE
-)
-_CYBOMAN_RE = re.compile(r"4\.1\.1-(?:igpu-)?(?:lossy2?-)?cyboman", re.IGNORECASE)
-_MAX_LOG_BYTES = 8 * 1024 * 1024
-
-
-def inspect_runtime_log(path: Path) -> dict[str, Any]:
-    """Best-effort reading of OptiScaler.log for the model actually used."""
-
-    result: dict[str, Any] = {
-        "logFound": False,
-        "status": "not_verified",
-        "evidence": [],
-        "logPath": str(path),
-        "logModifiedAt": "",
-    }
-    try:
-        if not path.is_file() or path.is_symlink():
-            return result
-        size = path.stat().st_size
-        with path.open("rb") as handle:
-            if size > _MAX_LOG_BYTES:
-                handle.seek(size - _MAX_LOG_BYTES)
-            text = handle.read().decode("utf-8", errors="replace")
-        result["logModifiedAt"] = datetime.fromtimestamp(
-            path.stat().st_mtime, UTC
-        ).isoformat()
-    except OSError:
-        return result
-    result["logFound"] = True
-    evidence: list[str] = []
-    versions = [tuple(int(x) for x in m.groups()) for m in _SR_VERSION_RE.finditer(text)]
-    if versions:
-        evidence.append("FFX SR version %d.%d.%d" % versions[-1])
-    lite = bool(_LITE_HOOK_RE.search(text))
-    driver = bool(_DRIVER_LOADED_RE.search(text))
-    if lite:
-        evidence.append("ffxProvider_FSR4Lite_Int8 hooked")
-    if driver:
-        evidence.append("AMD driver FSR library loaded")
-    if _CYBOMAN_RE.search(text):
-        evidence.append("Cyboman upscaler build reported")
-    no_fsr4 = bool(_NO_FSR4_RE.search(text))
-    if no_fsr4:
-        evidence.append("OptiScaler reported that FSR 4 is unavailable")
-    if no_fsr4 or (versions and versions[-1][0] < 4):
-        result["status"] = "verified_fsr3_fallback"
-    elif lite and driver:
-        # The hook proves Lite was selectable; the overlay watermark is still
-        # the only per-frame confirmation of the running model.
-        result["status"] = "log_indicates_fsr4_int8_lite"
-    elif versions and versions[-1][0] >= 4:
-        result["status"] = "log_indicates_fsr4"
-    result["evidence"] = evidence
-    return result
 
 
 __all__ = [
