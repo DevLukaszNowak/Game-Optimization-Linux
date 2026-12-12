@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Manage per-game launch settings, compress Steam installs and compare MangoHud sessions on Linux.">
+  <title>Game-Optimization-Linux | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html" aria-current="page"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+<section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <a class="release-link" href="release-2.5.0.html">2.5.0 preview · Huge Fix Update</a>
+          <h1 id="hero-title">Tune your Linux&nbsp;games</h1>
+          <p class="lede">Set up a profile for each game, compress Steam installs and compare how a change affects frame timing. Start the game from Steam as usual.</p>
+          <div class="actions">
+            <a class="button button-primary" href="#download">Get GameOpti</a>
+            <a class="button" href="documentation.html">First Steam launch</a>
+          </div>
+        </div>
+        <figure class="hero-media">
+          <a class="capture-link" href="assets/library.webp" aria-label="Open the full-size GameOpti library screenshot">
+            <img src="assets/library.webp" width="1440" height="1000" fetchpriority="high" alt="GameOpti showing Cyberpunk 2077, Elden Ring, Hades and The Witcher 3 with Steam covers in a Btrfs library">
+          </a>
+          <figcaption>GameOpti preview with Steam cover art and a Btrfs test library.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="tools-title">
+      <div class="wrap">
+        <div class="section-head"><h2 id="tools-title">What you can do in GameOpti</h2></div>
+        <div class="features">
+          <article class="feature">
+            <h3>Save disk space</h3>
+            <p>Check which compression methods fit your library and estimate how much data the operation will rewrite.</p>
+            <a href="documentation.html#compression">Compression and recovery</a>
+          </article>
+          <article class="feature">
+            <h3>Compare two runs</h3>
+            <p>Measure a baseline, change one setting and use the frametime graph to find when a spike occurred.</p>
+            <a href="comparisons.html">Measured comparisons</a>
+          </article>
+          <article class="feature">
+            <h3>Check what started</h3>
+            <p>See which upscaler and frame generation mode OptiScaler reported in the game's latest log.</p>
+            <a href="technologies.html#graphics">Upscaling and frame generation</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="example-title" id="example">
+      <div class="wrap split">
+        <div>
+          <h2 id="example-title">Try it with Cyberpunk 2077</h2>
+          <ol class="steps">
+            <li>Close running games and wait for Steam downloads to finish. Open Cyberpunk 2077 in <strong>Games</strong>, then go to <strong>Overview → Steam connection</strong>. Choose <strong>Apply to Steam</strong> and confirm the account if prompted.</li>
+            <li>Reopen Steam and press <strong>Play</strong>. For the first run, leave your graphics and mod settings as they are.</li>
+            <li>Once the game starts normally, record a repeatable scene. Change one setting and repeat the scene. The 2.5.0 preview lets you compare the saved sessions under <strong>Optimization → Recommendations</strong>.</li>
+          </ol>
+          <a href="documentation.html#steam">Follow the Steam setup guide</a>
+        </div>
+        <figure>
+          <a class="capture-link" href="assets/cyberpunk-steam.webp" aria-label="Open the full-size Cyberpunk 2077 Steam connection screenshot">
+            <img src="assets/cyberpunk-steam.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="Cyberpunk 2077 in GameOpti with Steam connection and Apply to Steam visible">
+          </a>
+          <figcaption>The Steam connection panel for Cyberpunk 2077 in the test library.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="download-title" id="download">
+      <div class="wrap">
+        <h2 id="download-title">Download GameOpti</h2>
+        <p class="download-note">The latest public release is <strong>2.4.0</strong> for Linux x86_64. The 2.5.0 update is in preparation.</p>
+        <div class="downloads">
+          <a class="button button-primary" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/GameOpti-2.4.0-x86_64.flatpak">Download Flatpak</a>
+          <a class="button" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/GameOpti-2.4.0-x86_64.AppImage">Download AppImage</a>
+          <a class="button" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/gameopti-2.4.0-1-x86_64.pkg.tar.zst">Download Arch package</a>
+        </div>
+        <div class="actions"><a href="documentation.html#install">Installation instructions</a><a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/SHA256SUMS">SHA256SUMS</a><a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.4.0">Release on GitHub</a></div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
