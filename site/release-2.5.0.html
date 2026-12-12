@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="What changed in the Game-Optimization-Linux 2.5.0 preview and which checks remain open.">
+  <title>2.5.0 — Huge Fix Update | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="index.html#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+<div class="wrap page-top">
+      <h1>2.5.0 — Huge Fix Update</h1>
+      <p class="lede">Preview release notes. The public download is still 2.4.0.</p>
+    </div>
+    <div class="wrap guide-grid">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#steam">Steam and profiles</a></li>
+          <li><a href="#storage">Compression</a></li>
+          <li><a href="#performance">Performance analysis</a></li>
+          <li><a href="#graphics">Graphics tools</a></li>
+          <li><a href="#verification">Verification</a></li>
+        </ul>
+      </nav>
+      <div class="prose">
+<section id="steam">
+          <h2>Steam and profiles</h2>
+          <ul>
+            <li>Steam connection lets you select the account during Apply. The managed runner entry can be replaced while preserving other launch options.</li>
+            <li>The confirmation and restore flow keeps a backup of the game's prior options.</li>
+          </ul>
+        </section>
+        <section id="storage">
+          <h2>Compression</h2>
+          <ul>
+            <li>The method selector lists Automatic, native Btrfs and SquashFS with a writable layer. It shows the automatic decision and why an unavailable method cannot run.</li>
+            <li>SquashFS with a writable layer is supported for verified ext4 and Btrfs layouts with native Steam. The Flatpak carries the archive builder. Host dependencies appear in Settings.</li>
+            <li>The tab uses simpler labels and removes decorative icons from the measurements.</li>
+          </ul>
+        </section>
+        <section id="performance">
+          <h2>Performance analysis</h2>
+          <ul>
+            <li>Pick any two saved sessions for the game. Click or select a logged sample to read its value in milliseconds and its position in the session.</li>
+            <li>Compatible MangoHud installations can monitor a GPU selected by PCI address. The game keeps its own GPU selection.</li>
+          </ul>
+        </section>
+        <section id="graphics">
+          <h2>Graphics tools</h2>
+          <ul>
+            <li>OptiScaler shows the saved profile and upscaler or FG detected in the latest log, along with the log date and any reported fallback.</li>
+            <li>MAKO 5.5 adds an option for its own FG model without <code>Lossless.dll</code>. You can roll back to 4.6 without discarding your per-game profiles.</li>
+            <li>Aqueous has an opt-in report for a normal Steam launch. It records the compositor binary and its checksum, the output configuration and the renderer environment.</li>
+          </ul>
+        </section>
+        <section id="verification">
+          <h2>What has been verified</h2>
+          <p>The local candidate Flatpak was installed in Debian/QEMU. The frametime and OptiScaler panels ran with test data. Synthetic Steam libraries on ext4 and Btrfs were used to check archive creation, remounting and recovery. The MAKO upgrade and rollback ran against official archives. The Vulkan layer loaded on a software renderer.</p>
+          <p>MAKO still needs a real GPU run that verifies generated frames. The Aqueous presentation failure reported on Fedora with an RX 6600 XT remains open. SquashFS recovery with Steam performing a real game update and new XFS libraries also need validation.</p>
+          <p><a href="documentation.html">Open documentation</a> · <a href="index.html#download">Download the public release</a></p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,12 @@
+GameOpti SquashFS archive measurements
+
+Inputs (Debian 13 / trixie)
+https://packages.debian.org/trixie/openttd-data
+https://packages.debian.org/trixie/openarena-data
+
+SHA-256
+8532ae396cbf29c5c12ae4d3a6218326e588b845bed3902d8607e6ef078d0420  openttd-data_14.1-1_all.deb
+9074c74b89a652e7f02ba8c1880fedde3710609f4602dd7cddf66882662d9b8e  openarena-data_0.8.5split-16_all.deb
+7717f4508e4fd480bbed38de63fd74fd9e53629fc2d1a628f0f0459cda4b19a4  mksquashfs (4.7.5, extracted from the candidate Flatpak)
+
+Flatpak OSTree commit: 428480d12e09e1a52e41619bf1f46f8d44d65b02b9f62817f91173807905d376

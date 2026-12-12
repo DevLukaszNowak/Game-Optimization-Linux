@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101318">
+  <meta name="description" content="Learn which Linux tools GameOpti uses for compression, graphics and measurements.">
+  <title>Technologies | GameOpti</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="stylesheet" href="assets/site.css">
+
+</head>
+<body>
+  <a class="skip-link" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
+      <nav class="nav" aria-label="Main">
+      <a href="comparisons.html">Comparisons</a>
+      <a href="technologies.html" aria-current="page">Technologies</a>
+      <a href="documentation.html">Documentation</a>
+      </nav>
+      <a class="header-download button button-small" href="index.html#download">Download</a>
+    </div>
+  </header>
+  <main id="content">
+<div class="wrap page-top">
+      <h1>Technologies</h1>
+      <p class="lede">Which tools GameOpti uses, where they run and what you can verify after launch.</p>
+    </div>
+    <div class="wrap guide-grid">
+      <nav class="toc" aria-label="On this page">
+        <p>On this page</p>
+        <ul>
+          <li><a href="#steam-runner">Steam runner</a></li>
+          <li><a href="#storage">Storage</a></li>
+          <li><a href="#mangohud">MangoHud</a></li>
+          <li><a href="#graphics">Graphics and frame generation</a></li>
+          <li><a href="#compositors">Compositors</a></li>
+        </ul>
+      </nav>
+      <div class="prose">
+<section id="steam-runner">
+          <h2>Steam runner</h2>
+          <p>The runner reads the game profile at launch. Steam keeps handling the game, its Proton version and the launch arguments. GameOpti backs up the Launch Options it edits so you can restore them per game.</p>
+          <p>The full Flatpak registers the stable app ID <code>io.github.DevVoidPL.GameOptimizationLinux</code>. Host requirements and requirements inside a launcher Flatpak are checked separately.</p>
+        </section>
+        <section id="storage">
+          <h2>Storage</h2>
+          <dl class="details-list">
+            <dt>Native Btrfs</dt><dd>Btrfs compresses regular file extents with Zstandard. Optional <code>compsize</code> helps measure their physical size.</dd>
+            <dt>SquashFS</dt><dd><code>mksquashfs</code> builds a read-only archive. <code>squashfuse</code> and <code>fuse-overlayfs</code> expose a writable view of the Steam library. The candidate Flatpak includes <code>mksquashfs</code> 4.7.5. The mount helpers run on the host.</dd>
+          </dl>
+          <p><a href="documentation.html#compression">Choose a method and plan recovery</a></p>
+        </section>
+        <section id="mangohud">
+          <h2>MangoHud</h2>
+          <p>Use MangoHud as an in-game overlay or to record metrics in a CSV. GameOpti can compare periodic frametime samples from two saved sessions. Supported MangoHud builds allow PCI device selection for monitoring.</p>
+          <p>When frame generation is active, where MangoHud loads in the layer chain determines whether it counts game frames or output frames. Write that down when comparing FPS.</p>
+          <p><a href="https://github.com/flightlessmango/MangoHud">MangoHud documentation</a></p>
+        </section>
+        <section id="graphics">
+          <h2>Graphics and frame generation</h2>
+          <p>OptiScaler can replace a supported in-game upscaler or frame generation path. The preview shows the saved choices beside upscaler and FG activity confirmed by the latest game log, with any fallback reason the log reports.</p>
+          <p>GameOpti manages per-game HelixSR setup for supported DX12 titles. It also integrates Vulkan frame-generation layers including MAKO Renderer, lsfg-vk and afmf-linux. Support depends on the game, the layer and its launch environment.</p>
+          <p>Managed MAKO 5.5 runs in SDR with a native launcher. Its own MAKO FG V1.30 model can be configured without the optional Lossless Scaling DLL. GameOpti fetches the official MAKO package on request and verifies its checksum. The renderer and model have separate licenses.</p>
+          <p><a href="https://github.com/optiscaler/OptiScaler">OptiScaler</a> · <a href="https://github.com/lonewolf0622/HelixSR">HelixSR</a> · <a href="https://github.com/eugeniosegala/MAKO/releases/tag/render-v5.5.0">MAKO 5.5</a></p>
+        </section>
+        <section id="compositors">
+          <h2>Compositors</h2>
+          <p>Gamescope and Aqueous are optional. A game profile can select a compositor, resolution and refresh rate. The runner needs compatible host tools, drivers and an active graphics session. Aqueous uses native Steam through the GameOpti runner.</p>
+          <p><a href="https://github.com/ValveSoftware/gamescope">Gamescope</a> · <a href="https://github.com/Seafoam-Labs/Aqueous">Aqueous</a></p>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <p>Game-Optimization-Linux by DevVoidPL</p>
+      <div class="footer-links">
+        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://paypal.me/lukaszNowakPL">Donate</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
