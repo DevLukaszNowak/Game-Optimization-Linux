@@ -8,12 +8,13 @@ from pathlib import Path
 import subprocess
 import threading
 
-from . import aqueous_install_host, host_distro
+from . import aqueous, aqueous_install_host, host_distro
 from .host_bootstrap import host_home_directory
 from .optimization_profiles import _atomic_write
 
 PRIVILEGED = {"arch-install", "fedora-deps", "debian-deps"}
 STEPS = {"pacman-repo": [("system", "arch-install")],
+         "update": [("build", "build")],
          "source": [("dependencies", None), ("build", "build")]}
 
 
@@ -23,7 +24,7 @@ def bridge_directory(environ=os.environ):
 
 def ensure_bridge(environ=os.environ):
     directory = bridge_directory(environ)
-    for module in (host_distro, aqueous_install_host):
+    for module in (host_distro, aqueous, aqueous_install_host):
         target = directory / Path(module.__file__).name
         if target.is_symlink():
             raise ValueError(f"{target} must not be a symlink")
@@ -86,7 +87,7 @@ class InstallJob:
 
     def refresh_plan(self):
         with self.lock:
-            if self.planning:
+            if self.planning or self.value.get("state") == "running":
                 return False
             self.planning = True
 
@@ -109,7 +110,7 @@ class InstallJob:
         if values.get("consent") is not True:
             raise ValueError("Confirm the listed changes before installing Aqueous")
         with self.lock:
-            if self.value.get("state") == "running":
+            if self.planning or self.value.get("state") == "running":
                 return False
             self.cancelled = False
             self.tail.clear()
@@ -130,7 +131,8 @@ class InstallJob:
     def _run(self, method):
         try:
             current = self.planner()
-            if current.get("method") != method or method not in STEPS:
+            allowed = current.get("canUpdate") if method == "update" else current.get("method") == method
+            if not allowed or method not in STEPS:
                 raise ValueError("The installation plan changed; review it again before installing")
             path = log_path(self.environ)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,13 +146,24 @@ class InstallJob:
             # Installed means it starts: never trust a step's exit status alone.
             self._update(phase="verify")
             after = self.planner()
+            with self.lock:
+                self.plan = after
+            if method == "update" and (not after.get("current") or after.get("version") != aqueous_install_host.VERSION
+                                       or after.get("path") != current["targetPath"]):
+                raise ValueError(after.get("probeError") or
+                                 f"Runner selected {after.get('path')} ({after.get('version')}), expected {current['targetPath']}")
             if after.get("method") != "installed":
                 raise ValueError("The installation finished but Aqueous does not start (" +
                                  str(after.get("reason") or "aqueous -version failed") + "). See " + str(path))
-            with self.lock:
-                self.plan = after
             self._update(state="complete", phase="done", result={**result, "version": after.get("version", "")})
         except Exception as error:  # reported to the UI, never raised into Qt
+            if method == "update":
+                try:
+                    refreshed = self.planner()
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    refreshed = {}
+                with self.lock:
+                    self.plan = refreshed
             self._update(state="cancelled" if self.cancelled else "failed", error=str(error))
         finally:
             with self.lock:

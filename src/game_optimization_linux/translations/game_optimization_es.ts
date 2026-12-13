@@ -17368,6 +17368,9 @@ Solo se procesarán los archivos incluidos en el plan verificado.</translation>
 </context>
 <context>
     <name>AqueousInstallPanel</name>
+    <message><source>Active: %1 → Available: %2</source><translation>Activa: %1 → Disponible: %2</translation></message>
+    <message><source>Update</source><translation>Actualizar</translation></message>
+    <message><source>Up to date</source><translation>Al día</translation></message>
     <message><source>Checking that Aqueous starts</source><translation>Comprobando que Aqueous se inicia</translation></message>
     <message><source>Checking the system</source><translation>Comprobando el sistema</translation></message>
     <message><source>Installing from the Seafoam Labs repository</source><translation>Instalando desde el repositorio de Seafoam Labs</translation></message>

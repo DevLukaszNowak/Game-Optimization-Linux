@@ -5,6 +5,7 @@ Root verbs take nothing from the caller but the verb: package lists, URLs and ke
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -23,10 +24,10 @@ try:
 except ImportError:
     import host_distro
 
-VERSION = "1.2.1"
+VERSION = "1.4.1"
 REPOSITORY = "https://github.com/Seafoam-Labs/Aqueous.git"
-COMMIT = "0c0dc7635c51ff2c95aacf26e33c09bf2a4fd5bb"
-MINIMUM_USABLE = "1.2.0"
+COMMIT = "6a61ecf347c1838ec468299f51145f8a68d67aca"
+LEGACY_VERSION = "1.2.1"
 SEAFOAM_KEY_URL = "https://mirrors.seafoam-labs.org/seafoam-labs/default.asc"
 SEAFOAM_FINGERPRINT = "BB62CD2725FD8E25558F900A84F94F672976872C"
 SEAFOAM_BLOCK = ("\n[seafoam-labs]\nSigLevel = Required DatabaseOptional\n"
@@ -96,14 +97,18 @@ def aqueous_version(binary, run=command):
 
 
 def installed(run=command):
-    candidates = [shutil.which("aqueous"), "/usr/bin/aqueous", str(install_root() / VERSION / "bin/aqueous")]
-    for candidate in dict.fromkeys(filter(None, candidates)):
-        if Path(candidate).is_file():
-            version = aqueous_version(candidate, run)
-            if version:
-                return {"path": candidate, "version": version,
-                        "removable": Path(candidate).is_relative_to(install_root())}
-    return None
+    if __package__:
+        from . import aqueous
+    else:
+        import aqueous
+    path = aqueous.executable()
+    if not path:
+        return None
+    version = aqueous_version(path, run)
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        version = ""
+    return {"path": path, "version": version, "removable": Path(path).is_relative_to(install_root()),
+            "probeError": "" if version else f"Cannot verify {path} -version"}
 
 
 def apt_candidate(package, run=command):
@@ -146,8 +151,16 @@ def source_plan(distro, manager, packages, private_protocols=False):
 
 def plan(run=command, distro=None, cpuinfo=None):
     distro = distro or host_distro.detect({})
-    current = installed(run)
-    if current and host_distro.version_at_least(current["version"], MINIMUM_USABLE):
+    current = installed(run) or {}
+    result = installation_plan(current, run, distro, cpuinfo)
+    active = current.get("version", "")
+    return {**result, **current, "availableVersion": VERSION, "current": active == VERSION,
+            "canUpdate": bool(current and result["method"] == "source"),
+            "targetPath": str(install_root() / VERSION / "bin/aqueous")}
+
+
+def installation_plan(current, run, distro, cpuinfo):
+    if current and host_distro.version_at_least(current["version"], VERSION):
         return {"method": "installed", "distribution": distro, "reason": f"Aqueous {current['version']} is installed.",
                 "steps": [], "changes": [], "packages": [], **current}
     if distro["machine"] != "x86_64":
@@ -376,17 +389,33 @@ class Builder:
             (staging / "installed.json").write_text(json.dumps(
                 {"version": VERSION, "commit": COMMIT, "method": "source"}, indent=2) + "\n")
             print("== phase: install", flush=True)
-            old = self.prefix.with_name(self.prefix.name + ".old")
-            shutil.rmtree(old, ignore_errors=True)
-            if self.prefix.exists():
-                self.prefix.rename(old)
-            self.prefix.parent.mkdir(parents=True, exist_ok=True)
-            staging.rename(self.prefix)
-            shutil.rmtree(old, ignore_errors=True)
+            self.activate(staging)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(checkout, ignore_errors=True)
         return {"installed": True, "version": VERSION, "path": str(self.prefix / "bin/aqueous")}
+
+    def activate(self, staging):
+        target = self.prefix / "bin/aqueous"
+        old = self.prefix.with_name(self.prefix.name + ".old")
+        if self.prefix.is_symlink() or old.exists() or old.is_symlink():
+            raise ValueError(f"Check the existing installation and backup: {self.prefix}, {old}")
+        try:
+            if self.prefix.exists():
+                self.prefix.rename(old)
+            staging.rename(self.prefix)
+            if self.prefix == install_root() / VERSION:
+                selected = installed() or {}
+                if selected.get("path") != str(target) or selected.get("version") != VERSION:
+                    raise ValueError(selected.get("probeError") or
+                                     f"Runner selected {selected.get('path')} ({selected.get('version')}), expected {target} ({VERSION})")
+        except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
+            if not staging.exists() and self.prefix.exists():
+                self.prefix.rename(staging)
+            if old.exists():
+                old.rename(self.prefix)
+            raise
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def remove():
@@ -406,7 +435,13 @@ def main(argv=None):
         builder = Builder()
         signal.signal(signal.SIGTERM, builder.stop)
         signal.signal(signal.SIGINT, builder.stop)
-        result = builder.build()
+        builder.root.mkdir(parents=True, exist_ok=True)
+        with (builder.root / "build.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("An Aqueous build is already running") from None
+            result = builder.build()
     else:
         verbs = {"plan": plan, "remove": remove, "arch-install": arch_install,
                  "fedora-deps": fedora_deps, "debian-deps": debian_deps}

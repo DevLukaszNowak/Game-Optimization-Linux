@@ -93,28 +93,36 @@ def private_bin() -> Path:
         home = host_home_directory(os.environ)
     else:
         home = Path.home()
-    return home / ".local/share/game-optimization-linux/aqueous/1.2.1/bin"
+    return home / ".local/share/game-optimization-linux/aqueous/1.4.1/bin"
 
 
 def _usable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
 
 
+def _legacy_bin() -> Path:
+    return private_bin().parents[1] / "1.2.1/bin"
+
+
 def executable() -> str:
-    for candidate in (shutil.which("aqueous"), SYSTEM_EXECUTABLE, private_bin() / "aqueous"):
+    for candidate in (private_bin() / "aqueous", shutil.which("aqueous"), SYSTEM_EXECUTABLE, _legacy_bin() / "aqueous"):
         if candidate and _usable(Path(candidate)):
             return str(candidate)
     return ""
 
 
 def control_executable() -> str:
-    private = private_bin() / "aqueousctl"
-    return shutil.which("aqueousctl") or (str(private) if _usable(private) else "")
+    binary = executable()
+    if binary:
+        sibling = Path(binary).with_name("aqueousctl")
+        if _usable(sibling):
+            return str(sibling)
+    return shutil.which("aqueousctl") or ""
 
 
 def is_available() -> bool:
     if os.environ.get("FLATPAK_ID"):
-        for binary in ("aqueous", str(private_bin() / "aqueous")):
+        for binary in (str(private_bin() / "aqueous"), "aqueous", str(_legacy_bin() / "aqueous")):
             try:
                 if subprocess.run(["flatpak-spawn", "--host", binary, "-version"],
                                   capture_output=True, timeout=3, check=False).returncode == 0:
@@ -656,7 +664,7 @@ def stop_nested() -> bool:
         return terminated
 
 
-def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, prepare_host=True):
+def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, environment=None, prepare_host=True):
     """Native-only wrapper retaining the original command suffix and hooks."""
     if not scope.get("active"):
         return plan
@@ -666,8 +674,18 @@ def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, prepare_host=True):
     else:
         prefix = [sys.executable, "-m", "game_optimization_linux.services.aqueous"]
     prefix += [str(app_id), str(root), "--"]
+    from .optimization_runtime import compositor_environment_boundary
+
+    game_environment = {**(environment or {}), **plan.environment}
+    restore, removed, overrides = compositor_environment_boundary(game_environment)
+    if restore:
+        prefix.extend(["env", *(f"{key}={value}" for key, value in sorted(restore.items()))])
     command = [*prefix, *plan.command]
-    return replace(plan, executable=command[0], arguments=tuple(command[1:]), wrappers=("Aqueous", *plan.wrappers))
+    return replace(
+        plan, executable=command[0], arguments=tuple(command[1:]), wrappers=("Aqueous", *plan.wrappers),
+        wrapper_environment_removed=removed, wrapper_environment_overrides=overrides,
+        environment_restore_keys=tuple(sorted(restore)),
+    )
 
 
 def sample_vram() -> dict:

@@ -101,7 +101,7 @@ def _classify_environment(environment: Mapping[str, str], sources: Mapping[str, 
     return tuple(rows)
 
 
-def _gamescope_environment_boundary(
+def compositor_environment_boundary(
     environment: Mapping[str, str], *, game_only_preloads: Sequence[str] = (),
     game_only_layers: Sequence[str] = (), game_only_paths: Sequence[str] = (),
 ) -> tuple[dict[str, str], tuple[str, ...], dict[str, str]]:
@@ -132,7 +132,7 @@ def _gamescope_environment_boundary(
         elif key in {"PATH", "LD_LIBRARY_PATH", "LIBGL_DRIVERS_PATH", "VK_ADD_LAYER_PATH", "VK_LAYER_PATH", "VK_IMPLICIT_LAYER_PATH", "VK_ADD_IMPLICIT_LAYER_PATH", "VK_DRIVER_FILES", "VK_ICD_FILENAMES"}:
             outer = ":".join(x for x in value.split(":") if not runtime_path(x) and x not in game_only_paths)
             if key == "PATH" and value and not outer:
-                raise ValueError("Gamescope cannot be launched safely because PATH contains only Steam Runtime entries")
+                raise ValueError("The host compositor cannot start because PATH contains only Steam Runtime entries")
         if outer != value:
             restore[key] = value
             removed.append(key)
@@ -965,7 +965,7 @@ class OptimizationLaunchPlanner:
                 game_environment = dict(inherited)
                 game_environment.update(environment)
                 restore, removed, wrapper_environment_overrides = (
-                    _gamescope_environment_boundary(game_environment,
+                    compositor_environment_boundary(game_environment,
                         game_only_preloads=(("libgamemode.so", "libgamemodeauto.so") if profile.gamemode_enabled else ())
                                            + (("libMangoHud.so",) if normalized_mangohud_owner == "mangoapp" else ()),
                         game_only_layers=(*str((post_processing_environment or {}).get("VK_INSTANCE_LAYERS", "")).split(":"),

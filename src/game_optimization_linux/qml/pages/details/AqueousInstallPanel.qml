@@ -18,6 +18,11 @@ ColumnLayout {
     readonly property bool running: status.state === "running"
     readonly property bool offered: method === "pacman-repo" || method === "source"
     signal changed()
+    Component.onCompleted: {
+        if (controller && controller.checkAqueousInstall) controller.checkAqueousInstall()
+        poll()
+        if (running) open = true
+    }
 
     function poll() {
         if (!controller || !controller.aqueousInstallStatus) return
@@ -47,8 +52,45 @@ ColumnLayout {
     }
     function list(items) { return (items || []).map(function(item) { return "• " + item }).join("\n") }
 
-    Timer { interval: 500; repeat: true; running: panel.open && (panel.running || Boolean(panel.status.planning))
+    Timer { interval: 500; repeat: true; running: panel.running || Boolean(panel.status.planning)
         onTriggered: panel.poll() }
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: Boolean(panel.plan.availableVersion) && !panel.status.planning
+        Label {
+            objectName: "aqueousVersions"
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            color: App.Theme.text
+            text: qsTr("Active: %1 → Available: %2").arg(panel.plan.version || "—").arg(panel.plan.availableVersion || "—")
+        }
+        AppButton {
+            objectName: "aqueousUpdateButton"
+            text: qsTr("Update")
+            kind: "primary"
+            visible: Boolean(panel.plan.canUpdate)
+            enabled: !panel.running && !panel.status.planning
+            onClicked: {
+                panel.open = true
+                panel.controller.startAqueousInstall({consent: true, method: "update"})
+                panel.poll()
+            }
+        }
+        Label {
+            objectName: "aqueousCurrent"
+            color: App.Theme.textSecondary
+            visible: panel.plan.current === true && !panel.running && panel.status.state !== "failed"
+            text: qsTr("Up to date")
+        }
+    }
+    Label {
+        Layout.fillWidth: true
+        wrapMode: Text.WrapAnywhere
+        color: App.Theme.danger
+        visible: Boolean(panel.plan.probeError) && !panel.running
+        text: String(panel.plan.probeError || "")
+    }
 
     AppButton { objectName: "aqueousInstallButton"; text: panel.installed ? qsTr("Manage Aqueous…") : qsTr("Install Aqueous…")
         visible: !panel.open && !panel.running
@@ -68,10 +110,10 @@ ColumnLayout {
         visible: panel.open && panel.method === "unsupported" && Boolean(panel.plan.link)
         text: String(panel.plan.link || "") }
     AppButton { objectName: "aqueousRemoveButton"; text: qsTr("Remove the GameOpti build of Aqueous")
-        visible: panel.open && panel.method === "installed" && Boolean(panel.plan.removable)
+        visible: panel.open && !panel.running && !panel.status.planning && panel.method === "installed" && Boolean(panel.plan.removable)
         onClicked: { if (panel.controller.removeAqueous()) { panel.poll(); panel.changed() } } }
     ColumnLayout { objectName: "aqueousInstallConsent"; Layout.fillWidth: true; spacing: 8
-        visible: panel.open && panel.offered && !panel.running && !panel.status.planning
+        visible: panel.open && panel.offered && !panel.plan.canUpdate && !panel.running && !panel.status.planning
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             text: qsTr("Steps:") + "\n" + panel.list(panel.plan.steps) }
         Label { objectName: "aqueousInstallChanges"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.text

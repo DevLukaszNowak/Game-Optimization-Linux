@@ -17369,6 +17369,9 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
 </context>
 <context>
     <name>AqueousInstallPanel</name>
+    <message><source>Active: %1 → Available: %2</source><translation>Aktywna: %1 → Dostępna: %2</translation></message>
+    <message><source>Update</source><translation>Update</translation></message>
+    <message><source>Up to date</source><translation>Aktualne</translation></message>
     <message><source>Checking that Aqueous starts</source><translation>Sprawdzanie, czy Aqueous się uruchamia</translation></message>
     <message><source>Checking the system</source><translation>Sprawdzanie systemu</translation></message>
     <message><source>Installing from the Seafoam Labs repository</source><translation>Instalacja z repozytorium Seafoam Labs</translation></message>

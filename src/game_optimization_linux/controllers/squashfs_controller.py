@@ -72,7 +72,9 @@ def invoke(action, path=""):
         _atomic_install(helper, target, {})
         command = ["flatpak-spawn", "--host", "python3", str(target)]
     else:
-        command = [sys.executable, str(helper)]
+        # Keep the helper's directory off sys.path. Our compression.py would
+        # otherwise shadow Python's standard-library compression package.
+        command = [sys.executable, "-P", str(helper)]
     arguments = [action, str(path), *bundled_archive_arguments()] if path else [action]
     timeout = 15 if action in {"status", "tools"} else None
     result = subprocess.run([*command, *arguments], stdin=subprocess.DEVNULL,

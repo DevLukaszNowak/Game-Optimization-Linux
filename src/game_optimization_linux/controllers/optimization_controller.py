@@ -3584,7 +3584,7 @@ class OptimizationController:
             # Same plan as game-optimization-run builds for the Steam launch.
             gamemode_preload_client=game is None or game.launcher is Launcher.STEAM,
         )
-        plan = aqueous.wrap_plan(plan, scope, profile.app_id, root=root, prepare_host=False)
+        plan = aqueous.wrap_plan(plan, scope, profile.app_id, root=root, environment=os.environ, prepare_host=False)
         if scope_warning:
             plan = replace(plan, warnings=(*plan.warnings, scope_warning))
         runner = self._app._runner_integration.status()

@@ -519,7 +519,12 @@ def _load_steam_environment(
 ) -> dict[str, str]:
     raw_path = str(environment.get(_STEAM_ENV_FILE, "")).strip()
     if not raw_path:
-        return dict(environment)
+        result = dict(environment)
+        for key in ("LD_LIBRARY_PATH", "LD_PRELOAD"):
+            saved_value = result.pop(f"GAME_OPTIMIZATION_APPIMAGE_{key}", None)
+            if saved_value is not None and result.get("APPDIR"):
+                result[key] = saved_value
+        return result
 
     expected_directory = host_home_directory(environment) / _STEAM_ENV_DIRECTORY
     snapshot = Path(raw_path)
@@ -763,7 +768,10 @@ def main(
             # Steam games run inside the Steam Linux Runtime container.
             gamemode_preload_client=True,
         )
-        plan = aqueous.wrap_plan(plan, scope, app_id, root=profiles.root, prepare_host=not plan_only)
+        plan = aqueous.wrap_plan(
+            plan, scope, app_id, root=profiles.root, environment=steam_environment,
+            prepare_host=not plan_only,
+        )
         print(
             f"game-optimization-run: LaunchPlan AppID={app_id} Steam command: "
             f"{shlex.join(plan.steam_command)}",

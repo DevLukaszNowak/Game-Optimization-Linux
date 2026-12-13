@@ -27,7 +27,7 @@
   <main id="content">
 <div class="wrap page-top">
       <h1>2.5.0 Huge Fix Update</h1>
-      <p class="lede">Preview release notes. The public download is still 2.4.0.</p>
+      <p class="lede">2.5.0 is a prerelease for testing. The stable download is still 2.4.0. No Flatpak is attached to this prerelease.</p>
     </div>
     <div class="wrap guide-grid">
       <nav class="toc" aria-label="On this page">
@@ -68,13 +68,14 @@
           <ul>
             <li>OptiScaler shows the saved profile and upscaler or FG detected in the latest log, along with the log date and any reported fallback.</li>
             <li>MAKO 5.5 adds an option for its own FG model without <code>Lossless.dll</code>. You can roll back to 4.6 without discarding your per-game profiles.</li>
-            <li>Aqueous has an opt-in report for a normal Steam launch. It records the compositor binary and its checksum, the output configuration and the renderer environment. <a href="aqueous.html">Aqueous setup and diagnostics</a></li>
+            <li>The Aqueous panel compares the runner’s active binary with GameOpti’s available version. On supported source-build systems, choose <strong>Update</strong> to install 1.4.1 privately. The panel checks the selected binary again before showing “Up to date”. Updating does not rewrite the game profile or Steam launch options.</li>
+            <li>Aqueous 1.4.1 includes upstream frame pacing and VSync input fixes. The Fedora desktop freeze reported below remains unconfirmed. An opt-in Steam launch report records the compositor binary and its checksum, output configuration and renderer environment. <a href="aqueous.html">Aqueous setup and diagnostics</a></li>
           </ul>
         </section>
         <section id="verification">
           <h2>What has been verified</h2>
           <p>The local candidate Flatpak was installed in Debian/QEMU. The frametime and OptiScaler panels ran with test data. Synthetic Steam libraries on ext4 and Btrfs were used to check archive creation, remounting and recovery. The MAKO upgrade and rollback ran against official archives. The Vulkan layer loaded on a software renderer.</p>
-          <p>MAKO still needs a real GPU run that verifies generated frames. The Aqueous presentation failure reported on Fedora with an RX 6600 XT remains open. SquashFS recovery with Steam performing a real game update and new XFS libraries also need validation.</p>
+          <p>MAKO still needs a real GPU run that verifies generated frames. On Fedora with an RX 6600 XT, Cyberpunk displayed an image before the desktop stopped responding. Gameplay and return to the desktop on this GPU still need verification. SquashFS recovery with Steam performing a real game update and new XFS libraries also need validation.</p>
           <p><a href="documentation.html">Open documentation</a> · <a href="index.html#download">Download the public release</a></p>
         </section>
       </div>

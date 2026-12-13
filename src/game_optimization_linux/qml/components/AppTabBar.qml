@@ -32,7 +32,14 @@ TabBar {
             : preferredWidths[index] * usableWidth / preferredWidth
     }
 
-    contentItem: Row { spacing: bar.spacing }
+    // Present the managed tab items instead of relying on their default visual parent.
+    contentItem: ListView {
+        model: bar.contentModel
+        currentIndex: bar.currentIndex
+        orientation: ListView.Horizontal
+        spacing: bar.spacing
+        interactive: false
+    }
 
     FontMetrics {
         id: labelMetrics
