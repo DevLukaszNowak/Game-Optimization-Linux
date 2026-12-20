@@ -116,7 +116,11 @@ ScrollView {
     }
     Component.onCompleted: refresh()
     onGameIdChanged: { statusData = ({}); dirty = false; loaded = false; confirming = false; awaitingOperation = 0; savedStamp = ""; error = ""; refresh() }
-    Timer { interval: 1200; running: panel.visible; repeat: true; onTriggered: panel.refresh() }
+    PanelRefreshTimer {
+        view: panel
+        interval: 1200
+        onTriggered: panel.refresh()
+    }
 
     ColumnLayout {
         width: panel.availableWidth

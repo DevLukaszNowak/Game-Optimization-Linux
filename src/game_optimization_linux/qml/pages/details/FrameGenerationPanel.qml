@@ -218,7 +218,11 @@ ScrollView {
     }
     onGameIdChanged: { loaded = false; dirty = false; settings = ({}); statusData = ({}); awaitingOperation = 0; error = ""; confirmation = ""; dllPath = ""; draftPaths = ({}); internalFgOff = false; api = "auto"; backend = "off"; refresh() }
     Component.onCompleted: { if (!dirty && retainedDraft.gameId === gameId && retainedDraft.dirty) loaded = false; recheck() }
-    Timer { interval: 1500; repeat: true; running: panel.visible; onTriggered: panel.refresh() }
+    PanelRefreshTimer {
+        view: panel
+        interval: 1500
+        onTriggered: panel.refresh()
+    }
     FileDialog { id: dllDialog; title: qsTr("Select the required Lossless Scaling DLL"); nameFilters: ["DLL (*.dll)"]
         onAccepted: { panel.dllPath = selectedFile.toString(); panel.touch() } }
 

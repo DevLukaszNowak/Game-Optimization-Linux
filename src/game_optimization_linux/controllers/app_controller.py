@@ -162,6 +162,8 @@ from .presenters import (
 
 
 logger = logging.getLogger(__name__)
+_TASK_POLL_MS = 150
+_HIDDEN_TASK_POLL_MS = 1000
 _TERMINAL_STATUSES = {
     TaskStatus.COMPLETED.value,
     TaskStatus.FAILED.value,
@@ -851,7 +853,7 @@ class AppController(QObject):
         self._reload_system_info(emit_signal=False)
 
         self._task_timer = QTimer(self)
-        self._task_timer.setInterval(150)
+        self._task_timer.setInterval(_TASK_POLL_MS)
         self._task_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._task_timer.timeout.connect(self._poll_tasks)
         self._task_timer.start()
@@ -3058,6 +3060,16 @@ class AppController(QObject):
 
     def _read_filesystems(self) -> Sequence[Any]:
         return self._system_controller._read_filesystems()
+
+    @Slot(bool)
+    def setWindowHidden(self, hidden: bool) -> None:
+        # Keep collecting completed jobs and processing runner exits in the background.
+        interval = _HIDDEN_TASK_POLL_MS if hidden else _TASK_POLL_MS
+        if self._shutdown_requested or self._task_timer.interval() == interval:
+            return
+        self._task_timer.setInterval(interval)
+        if not hidden:
+            self._poll_tasks()
 
     def _poll_tasks(self) -> None:
         self._compression_controller._poll_tasks()

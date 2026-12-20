@@ -18,6 +18,11 @@ ApplicationWindow {
     property bool manuallyCollapsed: false
     property bool closeAfterCompressionCancellation: false
     property bool shuttingDown: false
+    readonly property bool windowHidden: visibility === Window.Hidden || visibility === Window.Minimized
+    onWindowHiddenChanged: {
+        if (!shuttingDown && controller && controller.setWindowHidden)
+            controller.setWindowHidden(windowHidden)
+    }
     readonly property bool compactNavigation: width < 1080
     readonly property string activePage: controller && controller.currentPage
                                          ? String(controller.currentPage) : "games"

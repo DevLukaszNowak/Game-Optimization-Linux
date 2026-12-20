@@ -114,7 +114,11 @@ SurfaceCard {
     }
     Component.onCompleted: refresh()
     onGameIdChanged: { loaded = false; loadedProfile = ""; statusData = ({}); priority = false; smartScope = false; pressure = "default"; region = ""; api = "auto"; dirty = false; awaiting = 0; error = ""; sameScene = false; comparison = ({}); refresh() }
-    Timer { interval: 1500; repeat: true; running: card.visible; onTriggered: card.refresh() }
+    PanelRefreshTimer {
+        view: card
+        interval: 1500
+        onTriggered: card.refresh()
+    }
     contentItem: ColumnLayout {
         spacing: 10
         Label { Layout.fillWidth: true; text: qsTr("GPU memory"); color: App.Theme.text; font.pixelSize: 20; font.bold: true }
