@@ -1,0 +1,47 @@
+diff --git a/compositor/aqueous/wm/rules/config.zig b/compositor/aqueous/wm/rules/config.zig
+index fc75eaa..a5a983c 100644
+--- a/compositor/aqueous/wm/rules/config.zig
++++ b/compositor/aqueous/wm/rules/config.zig
+@@ -258,6 +258,13 @@ fn applyValue(rule: *Engine.Rule, key: []const u8, value: []const u8) void {
+     // Deliberately absent from overrideRedirectKey(): appendValid() rejects the
+     // whole reload for an override-redirect rule carrying this key.
+     if (std.mem.eql(u8, key, "keep_render")) rule.keep_render = parseBool(value) orelse rule.keep_render;
++    if (std.mem.eql(u8, key, "gameopti_disable_effects")) {
++        rule.gameopti_disable_effects = parseBool(value) orelse rule.gameopti_disable_effects;
++        if (rule.gameopti_disable_effects) {
++            rule.blur = false;
++            rule.opacity = 1.0;
++        }
++    }
+     if (std.mem.eql(u8, key, "matching")) rule.matching = Engine.Matching.parse(value) orelse rule.matching;
+ }
+ 
+diff --git a/compositor/aqueous/wm/rules/engine.zig b/compositor/aqueous/wm/rules/engine.zig
+index 5d8e0b8..d978944 100644
+--- a/compositor/aqueous/wm/rules/engine.zig
++++ b/compositor/aqueous/wm/rules/engine.zig
+@@ -189,6 +189,8 @@ pub const Rule = struct {
+     /// is a client-buffer effect, not a visibility change: the scene nodes stay
+     /// disabled and the window is never composited.
+     keep_render: bool = false,
++    /// GameOpti requests a compositor-side effect-free presentation.
++    gameopti_disable_effects: bool = false,
+     /// When this rule is eligible to match. See `Matching`.
+     matching: Matching = .always,
+ 
+@@ -251,6 +253,7 @@ pub const Rule = struct {
+         hash.update(std.mem.asBytes(&rule.skip_switcher));
+         hash.update(std.mem.asBytes(&rule.skip_taskbar));
+         hash.update(std.mem.asBytes(&rule.keep_render));
++        hash.update(std.mem.asBytes(&rule.gameopti_disable_effects));
+         hash.update(std.mem.asBytes(&rule.matching));
+         const value = hash.final();
+         return if (value == 0) 1 else value;
+@@ -299,6 +302,7 @@ pub const Rule = struct {
+         placement_only.skip_switcher = false;
+         placement_only.skip_taskbar = false;
+         placement_only.keep_render = false;
++        placement_only.gameopti_disable_effects = false;
+         placement_only.matching = .always;
+         return placement_only.fingerprint();
+     }

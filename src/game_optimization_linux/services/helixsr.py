@@ -17,12 +17,16 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
+import signal
+import struct
 import subprocess
+import tempfile
 import threading
 from typing import Any, Callable
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 import zipfile
+import zlib
 
 from .host_bootstrap import host_home_directory
 from .optimization_profiles import _atomic_write
@@ -53,6 +57,138 @@ BACKUP_PATTERNS = ("amd_fidelityfx*.dll", "OptiScaler.ini", "nvngx*.dll", "libxe
 
 class HelixSrError(ValueError):
     pass
+
+
+# HelixSR 3.4.1 builds these with its native Vulkan compiler. The upstream
+# setup treats missing Vulkan kernels as optional, even on a successful exit.
+VULKAN_KERNELS = {
+    "px_k5nxf": "k5nxf.hlsl",
+    "px_k5nx_w64": "w64_k5nx.hlsl",
+    "px_k5nxf_w64": "w64_k5nxf.hlsl",
+}
+_DXC_RECORD = "[gameopti-vulkan-dxc] "
+
+
+def setup_failure_details(log_text: str, returncode: int) -> dict[str, Any]:
+    attempts = {}
+    for line in log_text.splitlines():
+        if line.startswith(_DXC_RECORD):
+            try:
+                record = json.loads(line[len(_DXC_RECORD):])
+                args = record["argv"]
+                attempts[Path(args[args.index("-Fo") + 1]).stem] = record
+            except (IndexError, KeyError, TypeError, ValueError):
+                continue
+    failed = {shader: record for shader, record in attempts.items() if record.get("exit") != 0}
+    shaders = sorted({item["shader"] for item in failed.values()})
+    sample = next(iter(failed.values()), next(iter(attempts.values()), {}))
+    segv = returncode == -signal.SIGSEGV or any(item["exit"] == -signal.SIGSEGV for item in failed.values())
+    return {
+        "stage": "vulkan-shader" if shaders else "setup", "shader": shaders[0] if shaders else "",
+        "shaders": shaders, "signal": "SIGSEGV" if segv else "", "dxc": {"selectedDxc": sample.get("dxc", "")},
+        "shadersFcgl": sorted({record["shader"] for record in attempts.values() if record.get("fcgl")}),
+    }
+
+
+def _pak_entries(data):
+    if data[:8] != b"HXSRKPAK" or len(data) < 16:
+        raise ValueError("Invalid kernel pack header")
+    version, count = struct.unpack_from("<II", data, 8)
+    table_end = 16 + 40 * count
+    if version != 2 or table_end > len(data):
+        raise ValueError("Invalid kernel pack index")
+    entries = {}
+    for entry in range(16, table_end, 40):
+        key, offset, size = struct.unpack_from("<32sII", data, entry)
+        name = key.rstrip(b"\0").decode("ascii")
+        if not name or name in entries or offset < table_end or offset + size > len(data):
+            raise ValueError("Invalid kernel pack entry")
+        entries[name] = memoryview(data)[offset:offset + size]
+    return entries
+
+
+def _vulkan_network_pack(root):
+    folder = root / "HelixSR"
+    external = folder / "helixsr_kernels.pak"
+    if external.is_file():
+        return external.read_bytes()
+    dll = folder / "helixsr.dll"
+    if not dll.is_file() or dll.stat().st_size < 32:
+        return b""
+    with dll.open("rb") as stream:
+        footer = stream.seek(-32, os.SEEK_END)
+        magic, weights_size, pack_size, version = struct.unpack("<8sQQQ", stream.read(32))
+        if magic != b"HXSRNET1":
+            return b""
+        if version != 1 or not weights_size or not 0 < pack_size <= MAX_UNPACKED or weights_size + pack_size > footer:
+            raise ValueError("Invalid embedded HelixSR network footer")
+        stream.seek(footer - pack_size)
+        return stream.read(pack_size)
+
+
+def spirv_module_report(root: Path) -> dict[str, Any]:
+    """Inspect the SPIR-V blobs stored by setup, including the three required variants."""
+    report = {"count": 0, "missing": list(VULKAN_KERNELS), "invalid": [], "complete": False}
+    try:
+        network = _vulkan_network_pack(root)
+        if not network:
+            return report
+        packed = _pak_entries(network).get("hx_vk_pak")
+        if packed is None:
+            return report
+        if packed[:8] != b"HXVKZ1\0\0" or len(packed) < 16:
+            raise ValueError("Invalid Vulkan pack header")
+        size, = struct.unpack_from("<Q", packed, 8)
+        if not 16 <= size <= MAX_UNPACKED:
+            raise ValueError("Unexpected Vulkan pack size")
+        decoder = zlib.decompressobj(-15)
+        unpacked = decoder.decompress(packed[16:], size + 1)
+        if not decoder.eof or decoder.unused_data or len(unpacked) != size:
+            raise ValueError("Invalid Vulkan pack compression")
+        entries = _pak_entries(unpacked)
+        modules = {name: blob for name, blob in entries.items()
+                   if not ("_split_meta" in name and blob[:4] == b"HXOS")}
+        report["count"] = len(modules)
+        report["missing"] = sorted(VULKAN_KERNELS.keys() - modules.keys())
+        for name, blob in modules.items():
+            if len(blob) < 20 or len(blob) % 4:
+                report["invalid"].append(name)
+                continue
+            magic, version, _, bound, schema = struct.unpack_from("<5I", blob)
+            if magic != 0x07230203 or version not in range(0x00010000, 0x00010600, 0x100) or not bound or schema:
+                report["invalid"].append(name)
+        report["complete"] = bool(modules) and not report["missing"] and not report["invalid"]
+    except (OSError, ValueError, zlib.error, struct.error) as error:
+        report["error"] = str(error)
+    return report
+
+
+def _prepare_vulkan_setup(release):
+    # Work on the staging copy. DXC 2609 crashes in SPIR-V optimization on
+    # these three generated sources. Its direct output passes Vulkan 1.2
+    # validation with the stock shader bindings and definitions.
+    path = release / "setup/lib/setup_vk_shaders.py"
+    if not path.is_file():
+        raise HelixSrError("HelixSR 3.4.1 is missing its Vulkan compiler script")
+    source = path.read_text(encoding="utf-8")
+    marker = "            r = subprocess.run([dxc] + extra + args, capture_output=True, text=True)"
+    if source.count(marker) != 1:
+        raise HelixSrError("Unexpected HelixSR 3.4.1 Vulkan compiler entry point")
+    command = """            import json
+            shader = Path(args[-1]).name
+            fcgl = (Path(dxc).parent.parent.name == "dxc2609-linux"
+                    and name in __GAMEOPTI_KERNELS__)
+            command = [dxc] + extra + args + (["-fcgl"] if fcgl else [])
+            r = subprocess.run(command, capture_output=True, text=True)
+            if fcgl or r.returncode != 0:
+                print(__GAMEOPTI_PREFIX__ + json.dumps({
+                    "shader": shader, "dxc": str(dxc), "argv": command,
+                    "exit": r.returncode, "fcgl": fcgl,
+                }), flush=True)"""
+    command = command.replace("__GAMEOPTI_KERNELS__", repr(tuple(VULKAN_KERNELS)))
+    command = command.replace("__GAMEOPTI_PREFIX__", repr(_DXC_RECORD))
+    path.write_text(source.replace(marker, command), encoding="utf-8")
+    return path, source
 
 
 def helixsr_present(directory: Path) -> bool:
@@ -200,8 +336,8 @@ class HelixSrService:
                           key=lambda path: tuple(int(part) for part in path.name.split("-")[1].split(".")))
         return versions[-1] if versions else None
 
-    def bridge(self, command, *args, target=None, timeout=120) -> dict[str, Any]:
-        release = self.release_dir()
+    def bridge(self, command, *args, target=None, timeout=120, release=None) -> dict[str, Any]:
+        release = release or self.release_dir()
         if release is None:
             raise HelixSrError("HelixSR is not downloaded yet")
         python = ["/usr/bin/python3", "-I", "-B"]
@@ -380,6 +516,8 @@ class HelixSrService:
             if self.job.get("state") == "running":
                 return False
             self.job = {"state": "running", "action": action, "error": "", "startedAt": datetime.now(UTC).isoformat()}
+            if action == "setup":
+                self.job["setupOptions"] = dict(values or {})
             self.log.clear()
             self.cancelled.clear()
 
@@ -497,18 +635,15 @@ class HelixSrService:
         partial.replace(archive)
 
     def _release_status(self, release):
-        status = self.bridge("status")
+        status = self.bridge("status", release=release)
         try:
             vulkan_available = "--vulkan" in (release / "setup/helixsr_setup.py").read_text(encoding="utf-8")
         except OSError:
             vulkan_available = False
-        try:
-            metadata = json.loads((release / "helixsr_setup.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            metadata = {}
+        modules = spirv_module_report(release) if vulkan_available else {}
         status.update(vulkan_available=vulkan_available,
-                      vulkan_ready=bool(status.get("network_ready") and isinstance(metadata, dict)
-                                        and metadata.get("vulkan") is True))
+                      vulkan_ready=bool(status.get("network_ready") and modules.get("complete")),
+                      vulkanModules=modules)
         return status
 
     def _setup(self, _game, values):
@@ -526,27 +661,54 @@ class HelixSrService:
             raise HelixSrError("The downloaded release does not support one of the selected build options")
         if status.get("network_ready") and status.get("hlx_ready") is not False and not pending:
             return status
-        argv = ["bash", str(release / "helixsr-setup.sh"), "--yes"]
-        argv.extend(cli for _, cli in pending if cli)
-        if any(flag == "vulkan" for flag, _ in pending) and status.get("network_ready"):
-            argv.append("--rebuild")
-        if values.get("buildFg") is False and status.get("fg_available"):
-            argv.append("--no-fg")
-        # stdin is closed: the setup's game list ends at once, so it only builds.
-        self.process = self.popen(self._host(argv), cwd=release, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True, bufsize=1)
+        build_vulkan = ("vulkan", "--vulkan") in pending
         log = self.root / "setup.log"
-        with open(log, "w", encoding="utf-8") as stream:
-            for line in self.process.stdout:
-                stream.write(line)
-                self._say(line.rstrip("\n"))
-        code = self.process.wait()
-        status = self._release_status(release)
-        if not status.get("network_ready"):
-            raise HelixSrError(f"The HelixSR setup did not build the network (exit status {code}); see {log}")
-        if any(not status.get(f"{flag}_ready") for flag, _ in pending):
-            raise HelixSrError(f"The HelixSR setup did not build every selected component (exit status {code}); see {log}")
-        return status
+        with tempfile.TemporaryDirectory(prefix=".helixsr-setup-", dir=release.parent) as temp:
+            stage = Path(temp) / release.name
+            shutil.copytree(release, stage)
+            argv = ["bash", str(stage / "helixsr-setup.sh"), "--yes"]
+            argv.extend(cli for _, cli in pending if cli)
+            if build_vulkan and status.get("network_ready"):
+                argv.append("--rebuild")
+            if values.get("buildFg") is False and status.get("fg_available"):
+                argv.append("--no-fg")
+            trace = _prepare_vulkan_setup(stage) if build_vulkan and release.name == "HelixSR-3.4.1" else None
+            self.process = self.popen(self._host(argv), cwd=stage, env=dict(self.environ), stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+            with open(log, "w", encoding="utf-8") as stream:
+                for line in self.process.stdout:
+                    stream.write(line)
+                    if not line.startswith(_DXC_RECORD):
+                        self._say(line.rstrip("\n"))
+            code = self.process.wait()
+            if self.cancelled.is_set():
+                raise HelixSrError("HelixSR setup cancelled")
+            if trace:
+                path, source = trace
+                path.write_text(source, encoding="utf-8")
+            failure = setup_failure_details(log.read_text(encoding="utf-8", errors="replace"), code)
+            result = self._release_status(stage)
+            if build_vulkan and not result.get("vulkan_ready"):
+                modules = result["vulkanModules"]
+                unavailable = modules.get("missing", []) + modules.get("invalid", [])
+                shaders = sorted({VULKAN_KERNELS.get(name, name) for name in unavailable})
+                if modules["count"] == 0 and failure["shaders"]:
+                    shaders = failure["shaders"]
+                failure.update(stage="vulkan-shader", shaders=shaders, shader=next(iter(shaders), ""))
+            with self.lock:
+                self.job["diagnostics"] = failure
+            if (code or not result.get("network_ready") or result.get("hlx_ready") is False
+                    or any(not result.get(f"{flag}_ready") for flag, _ in pending)):
+                detail = f" ({', '.join(failure['shaders'])})" if failure.get("shaders") else ""
+                raise HelixSrError(f"HelixSR setup failed in {failure['stage']}{detail} (exit status {code}); see {log}")
+            backup = Path(temp) / "previous"
+            release.rename(backup)
+            try:
+                stage.rename(release)
+            except OSError:
+                backup.rename(release)
+                raise
+            return result
 
     def _game_info(self, game, values):
         return self._checked_game_info(self.status(game), values)

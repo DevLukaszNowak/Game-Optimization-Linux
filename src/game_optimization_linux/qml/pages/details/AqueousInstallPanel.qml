@@ -73,7 +73,6 @@ ColumnLayout {
             enabled: !panel.running && !panel.status.planning
             onClicked: {
                 panel.open = true
-                panel.controller.startAqueousInstall({consent: true, method: "update"})
                 panel.poll()
             }
         }
@@ -113,7 +112,7 @@ ColumnLayout {
         visible: panel.open && !panel.running && !panel.status.planning && panel.method === "installed" && Boolean(panel.plan.removable)
         onClicked: { if (panel.controller.removeAqueous()) { panel.poll(); panel.changed() } } }
     ColumnLayout { objectName: "aqueousInstallConsent"; Layout.fillWidth: true; spacing: 8
-        visible: panel.open && panel.offered && !panel.plan.canUpdate && !panel.running && !panel.status.planning
+        visible: panel.open && panel.offered && !panel.running && !panel.status.planning
         Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
             text: qsTr("Steps:") + "\n" + panel.list(panel.plan.steps) }
         Label { objectName: "aqueousInstallChanges"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.text
@@ -125,9 +124,9 @@ ColumnLayout {
         CheckBox { id: consentCheck; objectName: "aqueousInstallConsentCheck"; Layout.fillWidth: true
             text: qsTr("I reviewed these changes and want to install Aqueous") }
         RowLayout { spacing: 8
-            AppButton { objectName: "aqueousInstallConfirm"; kind: "primary"; text: qsTr("Install (Polkit)")
+            AppButton { objectName: "aqueousInstallConfirm"; kind: "primary"; text: panel.plan.canUpdate ? qsTr("Update (Polkit)") : qsTr("Install (Polkit)")
                 enabled: consentCheck.checked
-                onClicked: { if (panel.controller.startAqueousInstall({consent: true, method: panel.method})) panel.poll() } }
+                onClicked: { if (panel.controller.startAqueousInstall({consent: true, method: panel.plan.canUpdate ? "update" : panel.method})) panel.poll() } }
             AppButton { text: qsTr("Close"); onClicked: { consentCheck.checked = false; panel.open = false } }
         }
     }

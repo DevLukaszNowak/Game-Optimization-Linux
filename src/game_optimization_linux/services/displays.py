@@ -18,6 +18,7 @@ class DisplayProfile:
     device_pixel_ratio: float
     primary: bool
     index: int
+    physical: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -27,6 +28,7 @@ class DisplayProfile:
             "refreshRate": self.refresh_rate,
             "devicePixelRatio": self.device_pixel_ratio,
             "primary": self.primary, "index": self.index,
+            "physical": self.physical,
             "label": f"{self.name} · {self.width}×{self.height} · {self.refresh_rate:.0f} Hz",
         }
 
@@ -52,6 +54,10 @@ class DisplayDetector:
                 width = int(self._value(geometry, "width", 0))
                 height = int(self._value(geometry, "height", 0))
             stable = f"screen-{index}:{name}"
+            # KWin's nested/virtual outputs are commonly named WL-1, X11-1 or
+            # similar. They remain visible for diagnostics but are not offered
+            # as physical host monitor choices.
+            physical = not bool(__import__("re").match(r"^(?:WL|X11|WAYLAND)-\d+$", name, __import__("re").IGNORECASE))
             result.append(DisplayProfile(
                 display_id=stable, name=name,
                 manufacturer=str(self._value(screen, "manufacturer", "") or ""),
@@ -60,6 +66,7 @@ class DisplayDetector:
                 refresh_rate=max(float(self._value(screen, "refreshRate", 60.0) or 60.0), 1.0),
                 device_pixel_ratio=max(float(self._value(screen, "devicePixelRatio", 1.0) or 1.0), 0.1),
                 primary=screen is primary_screen, index=index,
+                physical=physical,
             ))
         return tuple(result)
 

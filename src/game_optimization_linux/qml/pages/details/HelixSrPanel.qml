@@ -66,6 +66,9 @@ ScrollView {
             errorMessage = ""
         refresh(false)
     }
+    function retrySetup() {
+        start("setup", Object.assign({}, panel.job.setupOptions))
+    }
     function setting(key, value) {
         var values = {}
         values[key] = value
@@ -377,6 +380,21 @@ ScrollView {
                     Label { objectName: "helixSrJobText"; Layout.fillWidth: true; wrapMode: Text.WordWrap
                         color: panel.job.state === "failed" || panel.errorMessage ? App.Theme.danger : App.Theme.text
                         text: panel.errorMessage || panel.jobText() }
+                    Label {
+                        objectName: "helixSrSetupDiagnostic"
+                        readonly property var diagnostic: panel.job.diagnostics || ({})
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        visible: panel.job.state === "failed" && Boolean(diagnostic.stage)
+                        color: App.Theme.warning
+                        text: qsTr("Stage: %1 · shaders: %2 · DXC: %3").arg(String(diagnostic.stage || "setup"))
+                              .arg(String((diagnostic.shaders || []).join(", ") || diagnostic.shader || qsTr("unknown")))
+                              .arg(String((diagnostic.dxc || {}).selectedDxc || qsTr("unknown")))
+                    }
+                    AppButton { objectName: "helixSrRetrySetup"; text: qsTr("Retry setup")
+                        visible: (panel.job.state === "failed" || panel.job.state === "cancelled")
+                                 && panel.job.action === "setup" && Boolean(panel.job.setupOptions)
+                        enabled: !panel.running; onClicked: panel.retrySetup() }
                     AppProgressBar { objectName: "helixSrProgress"; Layout.fillWidth: true; visible: panel.running
                         indeterminateMode: panel.job.progress === undefined; value: Number(panel.job.progress || 0) }
                     TextArea { Layout.fillWidth: true; readOnly: true; selectByMouse: true; wrapMode: Text.WrapAnywhere; background: null

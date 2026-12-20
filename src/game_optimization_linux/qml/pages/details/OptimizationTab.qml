@@ -163,7 +163,10 @@ Item {
     property string aqueousAnchor: "center"
     property string aqueousSize: "native"
     property string aqueousBufferPolicy: "native"
+    property string aqueousDisplayId: ""
+    property var aqueousDisplays: []
     readonly property var aqueousDefaults: ({resolution: "", refresh: 0, outputScale: 0, scaleFilter: "", keepRender: false,
+        disableEffects: false, adaptiveSync: false, outerFullscreen: true, capturePointer: true, hostOutput: "",
         xwayland: true, xwaylandScaling: "legacy", gpuPolicy: "follow", renderGpu: "auto", presentation: "auto"})
     property var aqueousOptions: ({})
     function setAqueousOption(key, value) {
@@ -188,6 +191,7 @@ Item {
         aqueousAnchor = String(scopeProfile.anchor || "center")
         aqueousSize = String(scopeProfile.size || "native")
         aqueousBufferPolicy = String(scopeProfile.buffer_scale_policy || "native")
+        aqueousDisplayId = String(scopeProfile.displayId || scopeProfile.output || "")
         var options = {}
         for (var key in aqueousDefaults)
             options[key] = scopeProfile[key] !== undefined ? scopeProfile[key] : aqueousDefaults[key]
@@ -196,8 +200,22 @@ Item {
     function aqueousProfileDraft() {
         return Object.assign({}, aqueousDefaults, aqueousOptions, {
             fullscreen: aqueousFullscreen, layout: aqueousLayout, appId: aqueousAppId, output: aqueousOutput,
-            workspace: aqueousWorkspace > 0 ? aqueousWorkspace : null, anchor: aqueousAnchor, size: aqueousSize, buffer_scale_policy: aqueousBufferPolicy
+            displayId: aqueousDisplayId, workspace: aqueousWorkspace > 0 ? aqueousWorkspace : null, anchor: aqueousAnchor, size: aqueousSize, buffer_scale_policy: aqueousBufferPolicy
         })
+    }
+    function refreshAqueousDisplays() {
+        if (controller && controller.aqueousDisplays)
+            aqueousDisplays = controller.aqueousDisplays() || []
+    }
+    function selectAqueousDisplay(display) {
+        aqueousDisplayId = String(display ? (display.display_id || display.id || "") : "")
+        var next = Object.assign({}, aqueousOptions, {hostOutput: String(display ? display.name || "" : "")})
+        if (display && display.width && display.height) {
+            next.resolution = String(display.width) + "x" + String(display.height)
+            next.refresh = Math.round(Number(display.refreshRate || 0))
+        }
+        aqueousOptions = next
+        changeScopeOptions()
     }
     function refreshScope() {
         if (dirty) preview()
@@ -1478,8 +1496,14 @@ Item {
                         Layout.fillWidth: true
                         Label { text: tab.scopeProfile.available ? qsTr("Available") : qsTr("Not installed"); color: tab.scopeProfile.available ? App.Theme.text : App.Theme.warning }
                         Label { Layout.fillWidth: true; text: qsTr("Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Fullscreen")
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Fullscreen inside Aqueous")
                             AppSwitch { checked: tab.aqueousFullscreen; onToggled: { tab.aqueousFullscreen = checked; tab.changeScopeOptions() } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Aqueous window fullscreen"); description: qsTr("Requires the GameOpti build and a Wayland session.")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.outerFullscreen); onToggled: tab.setAqueousOption("outerFullscreen", checked) }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Confine pointer while focused"); description: qsTr("Requires the GameOpti build and Wayland pointer constraints.")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.capturePointer); onToggled: tab.setAqueousOption("capturePointer", checked) }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Layout")
                             AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Game"), qsTr("Floating")]; currentIndex: tab.aqueousLayout === "floating" ? 1 : 0; onActivated: function(index) { tab.aqueousLayout = index === 1 ? "floating" : "game"; tab.changeScopeOptions() } }
@@ -1489,6 +1513,13 @@ Item {
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Output connector"); description: qsTr("Optional, for example DP-1. Missing outputs use normal placement.")
                             AppTextField { Layout.preferredWidth: 220; text: tab.aqueousOutput; onTextEdited: { tab.aqueousOutput = text; tab.changeScopeOptions() } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Physical KDE monitor"); description: qsTr("Virtual outputs such as WL-1 remain diagnostics-only.")
+                            AppComboBox { objectName: "aqueousMonitor"; Layout.preferredWidth: 300
+                                readonly property var physicalDisplays: tab.aqueousDisplays.filter(function(d) { return d.physical !== false })
+                                model: [qsTr("Automatic")].concat(physicalDisplays.map(function(d) { return String(d.label || d.name) }))
+                                currentIndex: 1 + physicalDisplays.map(function(d) { return String(d.display_id || d.id) }).indexOf(tab.aqueousDisplayId)
+                                onActivated: function(index) { if (index >= 0) tab.selectAqueousDisplay(index === 0 ? null : physicalDisplays[index - 1]) } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Workspace (0 = default)")
                             SpinBox { objectName: "aqueousWorkspace"; from: 0; to: 1024; value: tab.aqueousWorkspace; onValueModified: { tab.aqueousWorkspace = value; tab.changeScopeOptions() } }
@@ -1554,6 +1585,12 @@ Item {
                                 currentIndex: Math.max(0, values.indexOf(String(tab.aqueousOptions.presentation || "auto")))
                                 onActivated: function(index) { tab.setAqueousOption("presentation", values[index]) } }
                         }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Adaptive Sync"); description: qsTr("Requested for this output. A nested window cannot report whether KWin applied it.")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.adaptiveSync); onToggled: tab.setAqueousOption("adaptiveSync", checked) } }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Disable Aqueous effects")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.disableEffects); onToggled: tab.setAqueousOption("disableEffects", checked) } }
+                        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
+                            text: qsTr("Adaptive Sync state: requested %1 · applied: unknown for a nested window").arg(tab.aqueousOptions.adaptiveSync ? qsTr("on") : qsTr("off")) }
                         Label { objectName: "aqueousHdrNote"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
                             text: qsTr("HDR and VRR only work when Aqueous drives the display directly; the nested window GameOpti starts is SDR.") }
                     }
@@ -3190,7 +3227,7 @@ Item {
         settingPreview = ({})
         scheduleProfileLoad()
     }
-    Component.onCompleted: scheduleProfileLoad()
+    Component.onCompleted: { scheduleProfileLoad(); refreshAqueousDisplays() }
 
     Timer {
         interval: 1500

@@ -2010,6 +2010,11 @@ class AppController(QObject):
     def aqueousLastLaunch(self, game_id: str) -> dict[str, Any]:
         return self._optimization_controller.aqueousLastLaunch(game_id)
 
+    @Slot(result="QVariantList")
+    def aqueousDisplays(self) -> list[dict[str, Any]]:
+        """Return host screens, including virtual outputs for diagnostics."""
+        return [display.to_dict() for display in self._optimization_displays()]
+
     @Slot(str, "QVariantMap", result="QVariantMap")
     def saveScopeProfile(self, game_id: str, values: dict[str, Any]) -> dict[str, Any]:
         return self._optimization_controller.saveScopeProfile(game_id, values)

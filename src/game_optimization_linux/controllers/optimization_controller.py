@@ -338,6 +338,8 @@ class OptimizationController:
                 "fullIntegrationAvailable": full_integration, "runnerSupported": runner_supported,
                 "status": "Available" if available else "Not installed",
                 "vrrSupported": False, "hdrSupported": False,
+                "aqueousCapabilities": aqueous.capabilities(),
+                "hostDisplays": [display.to_dict() for display in self._app._optimization_displays()],
                 "lastMeasurement": aqueous.last_history(key, root=self._app._optimization_profile_repository.root)}
 
     def _draft_scope(self, profile: GameOptimizationProfile, values: Mapping[str, Any]) -> dict[str, Any] | None:

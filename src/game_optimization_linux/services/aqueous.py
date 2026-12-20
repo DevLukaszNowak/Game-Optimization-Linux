@@ -64,6 +64,7 @@ _DIAGNOSTIC_ENVIRONMENT = (
     "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME",
     "AQUEOUS_NESTED", "AQUEOUS_MOD", "AQUEOUS_CONFIG", "AQUEOUS_LAYOUT", "AQUEOUS_INPUT",
     "AQUEOUS_RULES", "AQUEOUS_OUTPUTS",
+    "AQUEOUS_GAMEOPTI_FULLSCREEN", "AQUEOUS_GAMEOPTI_CAPTURE", "AQUEOUS_GAMEOPTI_HOST_OUTPUT",
     "AQUEOUS_DRM_COLOR_PIPELINE", *LAUNCH_ENVIRONMENT.values(),
     "WLR_BACKENDS", "WLR_RENDERER", "WLR_RENDERER_ALLOW_SOFTWARE", "WLR_RENDER_DRM_DEVICE",
     "WLR_DRM_DEVICES", "WLR_DRM_NO_MODIFIERS", "DRI_PRIME", "LIBGL_ALWAYS_SOFTWARE",
@@ -174,9 +175,15 @@ def window_observation(app_id, *, environment=None):
         matched = [window for window in windows if isinstance(window, dict) and
                    app_id in (window.get("app_id"), window.get("class"))]
         focused = any("focused" in window.get("states", []) for window in matched) if matched else None
+        caps = capabilities()
         return {**unavailable, "available": True, "focused": focused, "matcher": app_id,
+                "capabilities": caps,
+                "pointerCapture": {"protocol": bool(caps.get("pointerConstraints")),
+                                    "relativePointer": bool(caps.get("relativePointer")),
+                                    "forced": False, "releaseOnFocusLoss": True,
+                                    "status": "requested-by-game"},
                 "windows": [{key: window.get(key) for key in
-                    ("id", "app_id", "class", "output", "workspace", "layout", "states")} for window in matched]}
+                    ("id", "app_id", "class", "output", "workspace", "layout", "geometry", "states")} for window in matched]}
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return unavailable
 
@@ -190,6 +197,122 @@ def get_version() -> str:
         return (result.stdout or result.stderr).strip() if result.returncode == 0 else ""
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def _version_tuple(value: str) -> tuple[int, ...]:
+    match = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?", str(value or ""))
+    return tuple(int(part or 0) for part in match.groups()) if match else ()
+
+
+def capabilities(version: str | None = None) -> dict[str, object]:
+    """Report version-gated upstream features without claiming outer-window control."""
+    version = get_version() if version is None else str(version)
+    parsed = _version_tuple(version)
+    known = bool(parsed)
+    return {"version": version, "versionKnown": known,
+            "windowFullscreenRule": known and parsed >= (1, 2, 1),
+            "pointerConstraints": known and parsed >= (1, 2, 1),
+            "relativePointer": known and parsed >= (1, 2, 1),
+            "forcedCursorCapture": False, "outerFullscreen": False,
+            "outputInspection": known and parsed >= (1, 3, 0),
+            "outputAdaptiveSync": known and parsed >= (1, 3, 0),
+            "windowStateControl": known and parsed >= (1, 3, 0)}
+
+
+def _number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _refresh_hz(value: dict) -> float | None:
+    for key in ("refresh", "refresh_rate", "hz"):
+        candidate = _number(value.get(key))
+        if candidate is not None:
+            return float(candidate)
+    candidate = _number(value.get("refresh_mhz"))
+    return candidate / 1000 if candidate is not None else None
+
+
+def _mode_details(value):
+    if isinstance(value, str):
+        match = re.match(r"^(\d+)x(\d+)(?:@([0-9]+(?:\.[0-9]+)?))?", value)
+        if match:
+            return int(match[1]), int(match[2]), float(match[3]) if match[3] else None
+    if isinstance(value, dict):
+        return (int(value["width"]) if isinstance(value.get("width"), (int, float)) else None,
+                int(value["height"]) if isinstance(value.get("height"), (int, float)) else None,
+                _refresh_hz(value))
+    return None, None, None
+
+
+def normalize_output(value: dict) -> dict:
+    current = value.get("current_mode", value.get("current", value.get("mode")))
+    width, height, refresh = _mode_details(current)
+    width = width if width is not None else int(value["width"]) if isinstance(value.get("width"), (int, float)) else None
+    height = height if height is not None else int(value["height"]) if isinstance(value.get("height"), (int, float)) else None
+    refresh = refresh if refresh is not None else _refresh_hz(value)
+    modes = []
+    for mode in value.get("modes", ()) if isinstance(value.get("modes", ()), list) else ():
+        mode_width, mode_height, mode_refresh = _mode_details(mode)
+        if mode_width and mode_height:
+            modes.append({"width": mode_width, "height": mode_height, "refresh": mode_refresh})
+    name = value.get("name", value.get("connector", value.get("output", "")))
+    adaptive = value.get("adaptive_sync", value.get("adaptiveSync", value.get("vrr", None)))
+    adaptive_state = "unknown" if adaptive is None else (str(adaptive).casefold() in {"on", "enabled", "true", "yes", "active"}
+                    if isinstance(adaptive, str) else bool(adaptive))
+    return {"name": str(name), "description": str(value.get("description", value.get("model", "")) or ""),
+            "make": str(value.get("make", value.get("manufacturer", "")) or ""),
+            "model": str(value.get("model", "") or ""), "serial": str(value.get("serial", "") or ""),
+            "edid": str(value.get("edid_sha256", value.get("edid", "")) or ""),
+            "enabled": bool(value.get("enabled", value.get("active", True))),
+            "width": width, "height": height, "refresh": refresh,
+            "adaptiveSync": adaptive_state, "position": value.get("position") if isinstance(value.get("position"), list) else None,
+            "scale": _number(value.get("scale")), "modes": modes}
+
+
+def parse_outputs(payload) -> list[dict]:
+    if isinstance(payload, dict):
+        payload = payload.get("outputs", payload.get("items"))
+    if not isinstance(payload, list):
+        raise ValueError("aqueousctl outputs returned an invalid JSON document")
+    return [normalized for item in payload if isinstance(item, dict)
+            for normalized in [normalize_output(item)] if normalized["name"]]
+
+
+def query_outputs(*, environment=None, timeout=3) -> dict:
+    binary = control_executable()
+    if not binary:
+        return {"available": False, "outputs": [], "error": "aqueousctl is not installed"}
+    try:
+        result = subprocess.run([binary, "outputs", "--json"], capture_output=True, text=True, timeout=timeout,
+                                check=False, env=dict(os.environ if environment is None else environment))
+        if result.returncode:
+            return {"available": False, "outputs": [], "error": (result.stderr or "").strip() or f"aqueousctl exited with status {result.returncode}"}
+        return {"available": True, "outputs": parse_outputs(json.loads(result.stdout)), "error": ""}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError, subprocess.SubprocessError) as error:
+        return {"available": False, "outputs": [], "error": str(error)}
+
+
+def output_scope_settings(settings: dict, output: dict | None) -> dict:
+    value = dict(settings)
+    if output:
+        value.setdefault("output", output["name"])
+        if not value.get("resolution") and output.get("width") and output.get("height"):
+            value["resolution"] = f'{output["width"]}x{output["height"]}'
+        if not value.get("refresh") and output.get("refresh"):
+            value["refresh"] = output["refresh"]
+    return value
+
+
+def select_output(outputs: list[dict], selector: str) -> dict | None:
+    selector = str(selector or "").strip()
+    if not selector:
+        return None
+    matches = [item for item in outputs if item.get("name") == selector or item.get("edid") == selector]
+    if len(matches) > 1:
+        raise ValueError(f"Aqueous output selector is ambiguous: {selector}")
+    if not matches:
+        raise ValueError(f"Aqueous output is unavailable: {selector}")
+    return matches[0]
 
 
 def _identifier(app_id: str) -> str:
@@ -208,10 +331,24 @@ def _settings(settings: dict) -> dict:
     if settings.get("vrr") or settings.get("hdr"):
         raise ValueError("HDR and VRR need Aqueous on the display itself; the nested window is SDR")
     value = {"layout": layout, "fullscreen": settings.get("fullscreen", True)}
-    for key, default in (("keepRender", False), ("xwayland", True)):
+    for key, default in (("keepRender", False), ("xwayland", True), ("disableEffects", False),
+                         ("outerFullscreen", True), ("capturePointer", True)):
         if type(settings.get(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
         value[key] = settings.get(key, default)
+    blur = False if value["disableEffects"] else settings.get("blur", True)
+    if type(blur) is not bool:
+        raise ValueError("blur must be boolean")
+    opacity = settings.get("opacity", 1.0)
+    if isinstance(opacity, bool) or not isinstance(opacity, (int, float)) or not 0 <= opacity <= 1:
+        raise ValueError("opacity must be between 0 and 1")
+    value.update(blur=blur, opacity=float(opacity))
+    adaptive = settings.get("adaptiveSync", False)
+    if type(adaptive) is not bool:
+        raise ValueError("adaptiveSync must be boolean")
+    # A nested Aqueous window cannot apply host KWin VRR. Preserve the request
+    # for diagnostics while keeping it out of the upstream rules file.
+    value["adaptiveSync"] = adaptive
     for key, allowed in LAUNCH_CHOICES.items():
         choice = settings.get(key, allowed[0])
         if choice not in allowed:
@@ -241,6 +378,11 @@ def _settings(settings: dict) -> dict:
         if not isinstance(output, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", output):
             raise ValueError("Invalid output connector")
         value["output"] = output
+    for key in ("hostOutput", "displayId"):
+        connector = settings.get(key, "")
+        if not isinstance(connector, str) or len(connector) > 256 or any(ord(char) < 32 for char in connector):
+            raise ValueError(f"Invalid Aqueous {key}")
+        value[key] = connector
     if "workspace" in settings:
         workspace = settings["workspace"]
         if type(workspace) is not int or not 1 <= workspace <= 1024:
@@ -260,9 +402,11 @@ def generate_rules(app_id: str, settings: dict) -> str:
     layout = "game-mode" if value["layout"] == "game" else "float"
     # Wayland app_id and XWayland WM_CLASS are distinct matchers (OR rules).
     extra = "".join(f"{key} = {json.dumps(value[key])}\n" for key in
-                    ("output", "workspace", "anchor", "size", "buffer_scale_policy") if key in value)
+                    ("output", "workspace", "anchor", "size", "buffer_scale_policy", "blur", "opacity") if key in value)
     if "scaleFilter" in value:
         extra += f"scale_filter = {json.dumps(value['scaleFilter'])}\n"
+    if value["disableEffects"]:
+        extra += "gameopti_disable_effects = true\n"
     if value["keepRender"]:
         extra += "keep_render = true\n"
     return "".join(f'[[window]]\n{matcher} = {json.dumps(app_id)}\nlayout = "{layout}"\nfullscreen = {str(value["fullscreen"]).lower()}\n{extra}\n' for matcher in ("app_id", "class"))
@@ -794,6 +938,8 @@ def main(argv=None):
     render_nodes = set()
     open_render_nodes = set()
     presentation_failures = set()
+    nested_wayland = {}
+    nested_marker = re.compile(rb"GameOpti nested (fullscreen placement|fullscreen output|fullscreen|pointer): ([a-z]+)")
     progress = {"compositorStarted": False, "compositorReady": False, "childLaunchAttempted": False,
                 "compositorExitCode": None, "compositorStoppedByRunner": False, "childExitCode": None}
 
@@ -814,9 +960,12 @@ def main(argv=None):
                 if len(stderr_tail) > _STDERR_TAIL_BYTES:
                     stderr_truncated = True
                     del stderr_tail[:-_STDERR_TAIL_BYTES]
+                observed, _, pending = (pending + chunk).rpartition(b"\n")
+                pending = pending[-256:]
+                with diagnostics_lock:
+                    for key, state in nested_marker.findall(observed):
+                        nested_wayland[key.decode()] = state.decode()
                 if diagnostics is not None:
-                    observed, _, pending = (pending + chunk).rpartition(b"\n")
-                    pending = pending[-256:]
                     with diagnostics_lock:
                         render_nodes.update(node.decode("ascii") for node in _RENDER_NODE.findall(observed))
                         presentation_failures.update(_PRESENTATION_FAILURE.findall(observed))
@@ -900,6 +1049,19 @@ def main(argv=None):
         for number in (signal.SIGTERM, signal.SIGINT):
             previous[number] = signal.signal(number, interrupted)
         flags, launch_env = launch_arguments(scope)
+        binary = executable()
+        try:
+            manifest = json.loads((Path(binary).parents[1] / "installed.json").read_text()) if binary else {}
+        except (OSError, ValueError):
+            manifest = {}
+        if (os.environ.get("WAYLAND_DISPLAY") and isinstance(manifest, dict)
+                and manifest.get("gameoptiPatch") == "nested-wayland-and-effects"):
+            flags += ["-log-level", "info"]
+            launch_env.update(
+                AQUEOUS_GAMEOPTI_FULLSCREEN="1" if scope["outerFullscreen"] else "0",
+                AQUEOUS_GAMEOPTI_CAPTURE="1" if scope["capturePointer"] else "0",
+                AQUEOUS_GAMEOPTI_HOST_OUTPUT=scope["hostOutput"],
+            )
         process = launch_nested(scope["appId"], shlex.join(command), flags=flags,
                                 extra_env={**launch_env, **session_env}, capture_stderr=True, diagnostics=diagnostics)
         progress["compositorStarted"] = True
@@ -919,6 +1081,22 @@ def main(argv=None):
             env = dict(os.environ)
             env.update(WAYLAND_DISPLAY=values[0], AQUEOUS_SOCKET=values[1], AQUEOUS_INSTANCE=values[2])
             observation = window_observation(scope["appId"], environment=env)
+            observation["outputs"] = query_outputs(environment=env)
+            with diagnostics_lock:
+                host = dict(nested_wayland)
+            observation["outerFullscreen"] = {
+                "requested": scope["outerFullscreen"],
+                "applied": {"on": True, "off": False}.get(host.get("fullscreen"), "unknown"),
+                "hostOutput": scope["hostOutput"], "targetRequest": host.get("fullscreen output", "unknown"),
+                "placement": host.get("fullscreen placement", "unknown"),
+            }
+            observation["outerPointer"] = {
+                "requested": scope["capturePointer"], "state": host.get("pointer", "unknown"),
+            }
+            observation["adaptiveSync"] = {
+                "requested": bool(scope.get("adaptiveSync", False)), "applied": "unknown",
+                "reason": "nested output state is not the physical KWin output",
+            }
             _atomic_write(root / app_id / "scope-window.json", json.dumps(observation) + "\n")
 
         result = wait_nested(heartbeat=observe_window)
@@ -953,7 +1131,8 @@ def main(argv=None):
                    "fpsSource": "Current Performance Analysis MangoHud recording, when present"}
         try:
             _atomic_write(root / app_id / "scope-window.json", json.dumps({
-                "available": False, "focused": None, "state": "finished", "observedAt": time.time()}) + "\n")
+                "available": False, "focused": None, "state": "finished", "pointerCapture": {
+                    "released": True, "releaseOnFocusLoss": True}, "observedAt": time.time()}) + "\n")
         except OSError as error:
             print(f"Aqueous window status unavailable: {error}", file=sys.stderr)
         try:

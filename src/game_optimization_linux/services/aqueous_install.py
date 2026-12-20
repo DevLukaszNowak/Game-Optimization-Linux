@@ -12,9 +12,9 @@ from . import aqueous, aqueous_install_host, host_distro
 from .host_bootstrap import host_home_directory
 from .optimization_profiles import _atomic_write
 
-PRIVILEGED = {"arch-install", "fedora-deps", "debian-deps"}
+PRIVILEGED = {"arch-install", "arch-deps", "fedora-deps", "debian-deps"}
 STEPS = {"pacman-repo": [("system", "arch-install")],
-         "update": [("build", "build")],
+         "update": [("dependencies", None), ("build", "build")],
          "source": [("dependencies", None), ("build", "build")]}
 
 
@@ -138,7 +138,7 @@ class InstallJob:
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "w", encoding="utf-8") as log:
                 for phase, verb in STEPS[method]:
-                    verb = verb or {"dnf": "fedora-deps", "apt": "debian-deps"}[current.get("manager", "")]
+                    verb = verb or {"dnf": "fedora-deps", "apt": "debian-deps", "pacman": "arch-deps"}[current.get("manager", "")]
                     self._update(phase=phase)
                     result = self._step(verb, log)
                     if result.get("error"):
@@ -149,7 +149,7 @@ class InstallJob:
             with self.lock:
                 self.plan = after
             if method == "update" and (not after.get("current") or after.get("version") != aqueous_install_host.VERSION
-                                       or after.get("path") != current["targetPath"]):
+                                       or not after.get("patchApplied") or after.get("path") != current["targetPath"]):
                 raise ValueError(after.get("probeError") or
                                  f"Runner selected {after.get('path')} ({after.get('version')}), expected {current['targetPath']}")
             if after.get("method") != "installed":
