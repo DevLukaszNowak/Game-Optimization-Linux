@@ -4,8 +4,8 @@
 %global debug_package %{nil}
 
 Name:           gameopti
-Version:        2.5.0
-Release:        6%{?dist}
+Version:        2.5.1
+Release:        1%{?dist}
 Summary:        Linux game library, launch profiles and storage tools
 License:        MIT AND LGPL-2.1-or-later
 URL:            https://github.com/DevLukaszNowak/Game-Optimization-Linux

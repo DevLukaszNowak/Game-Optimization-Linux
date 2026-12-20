@@ -26,6 +26,23 @@ ScrollView {
     readonly property var blockers: statusData.blockers || []
     readonly property var settingsValues: (statusData.settings || {}).values || ({})
     readonly property var ways: game.ways || []
+    readonly property var methods: game.reportedWays || ways
+    readonly property var methodErrors: statusData.methodErrors || ({})
+    readonly property bool scalerBuildAvailable: methods.indexOf("scaler") >= 0
+                                                && statusData.scalerPackageAvailable !== false
+    readonly property string installBlockReason: {
+        if (running) return qsTr("Wait for the current HelixSR task to finish.")
+        if (checking) return qsTr("Checking this game's HelixSR installation…")
+        if (blockers.length > 0) return blockers.map(reason => App.I18n.message(reason)).join("\n")
+        if (statusData.gameError || statusData.error) return String(statusData.gameError || statusData.error)
+        if (!executable) return qsTr("Choose the EXE that starts the game.")
+        if (statusData.backup && statusData.backup.directory && statusData.backup.directory !== statusData.executableDir)
+            return qsTr("The saved backup belongs to a different executable folder.")
+        if (setupSection.optionalSelected) return qsTr("Build the selected components before applying them to this game.")
+        if (ways.indexOf(way) < 0)
+            return methodErrors[way] ? App.I18n.message(methodErrors[way]) : qsTr("Choose an available HelixSR method.")
+        return ""
+    }
     readonly property var executableCandidates: statusData.executableCandidates || []
     readonly property string executable: String(statusData.executable || "")
     readonly property bool checking: statusData.checking === true
@@ -53,8 +70,8 @@ ScrollView {
                 fgInstallChoice = ""
             statusData = controller.helixSrStatus(gameId, true) || ({})
         }
-        if (ways.indexOf(way) < 0)
-            way = ways.indexOf(installed) >= 0 ? installed : String(game.recommended || ways[0] || "")
+        if (methods.indexOf(way) < 0)
+            way = methods.indexOf(installed) >= 0 ? installed : String(game.recommended || methods[0] || "")
     }
     function start(action, values) {
         var options = values || ({})
@@ -135,7 +152,7 @@ ScrollView {
                         status: panel.gpu.level === "tested" || panel.gpu.level === "expected" ? "ready" : "warning" }
                 }
                 Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
-                    text: qsTr("Runs NVIDIA's DLSS and AMD's FSR 4 networks as ordinary compute shaders on cards without official support. Pick DLSS in the game; Insert opens HelixSR Scaler's menu with HLX DLSS, Preset K, HLX FSR 4 and HLX FSR 4 Full.") }
+                    text: qsTr("Runs NVIDIA's DLSS and AMD's FSR 4 networks as compute shaders on cards without official support.") }
                 Label { objectName: "helixSrGpu"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
                     text: String(panel.gpu.gpu || "") + " · " + String(panel.gpu.detail || "") }
 
@@ -160,39 +177,6 @@ ScrollView {
                         text: qsTr("Import takes the HelixSR-<version>.zip from the HelixSR release page; GameOpti checks it against the release's SHA-256 before using it.") }
                 }
 
-                ColumnLayout { id: setupSection; objectName: "helixSrSetup"; Layout.fillWidth: true; spacing: 8
-                    readonly property bool needsNetwork: panel.release.network_ready === false
-                    readonly property bool canAddPreset: panel.release.k_available === true && panel.release.k_ready !== true
-                    readonly property bool canAddVulkan: panel.release.vulkan_available === true && panel.release.vulkan_ready !== true
-                    readonly property bool canBuildFg: panel.release.fg_available === true && panel.release.fg_ready !== true
-                    visible: Boolean(panel.statusData.downloaded)
-                             && (needsNetwork || canAddPreset || canAddVulkan || canBuildFg)
-                    Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.text
-                        text: setupSection.needsNetwork
-                              ? qsTr("HelixSR %1 is downloaded. Its setup builds HLX DLSS on this PC.").arg(String(panel.release.version || ""))
-                              : qsTr("Optional build components")
-                    }
-                    Label { objectName: "helixSrSetupDownloads"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
-                        text: "• " + [qsTr("NVIDIA's DLSS DLL from NVIDIA's GitHub, under NVIDIA's license; what is built from it stays on this PC and must not be shared"),
-                                      qsTr("Microsoft's DirectX Shader Compiler, run through Proton or Wine"),
-                                      qsTr("a portable Python with numpy, only if the system has none")].join("\n• ") }
-                    CheckBox { id: presetK; objectName: "helixSrPresetK"; visible: setupSection.canAddPreset
-                        Layout.fillWidth: true; text: qsTr("Build Preset K") }
-                    CheckBox { id: vulkanKernels; objectName: "helixSrVulkan"; visible: setupSection.canAddVulkan
-                        Layout.fillWidth: true; text: qsTr("Build native Vulkan shaders for HLX DLSS") }
-                    CheckBox { id: buildFg; visible: setupSection.canBuildFg
-                        Layout.fillWidth: true; text: qsTr("Build the release's optional frame generation files") }
-                    CheckBox { id: setupConsent; objectName: "helixSrSetupConsent"; Layout.fillWidth: true
-                        text: qsTr("I agree to these downloads and to NVIDIA's and AMD's licenses") }
-                    AppButton { objectName: "helixSrSetupButton"; kind: "primary"
-                        text: setupSection.needsNetwork ? qsTr("Build HelixSR") : qsTr("Build selected components")
-                        enabled: setupConsent.checked && !panel.running
-                                 && (setupSection.needsNetwork || presetK.visible && presetK.checked
-                                     || vulkanKernels.visible && vulkanKernels.checked || buildFg.visible && buildFg.checked)
-                        onClicked: panel.start("setup", {consent: true, presetK: presetK.visible && presetK.checked,
-                                vulkan: vulkanKernels.visible && vulkanKernels.checked, buildFg: buildFg.visible && buildFg.checked}) }
-                }
-
                 ColumnLayout {
                     id: modelInfo
                     property bool expanded: false
@@ -215,19 +199,26 @@ ScrollView {
 
                 // Per-game install.
                 ColumnLayout { objectName: "helixSrGame"; Layout.fillWidth: true; spacing: 8
-                    visible: panel.release.network_ready === true || panel.release.hlx_ready === true
-                    Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.text
+                    visible: Boolean(panel.statusData.downloaded && panel.statusData.game)
+                             || Boolean(panel.release.network_ready || panel.release.hlx_ready)
+                    Label { objectName: "helixSrFilesState"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.text
                         text: panel.installed
-                            ? qsTr("Installed in this game: %1 (HelixSR %2)").arg(panel.installed === "scaler" ? "HelixSR Scaler" : qsTr("FSR drop-in")).arg(String(panel.game.version || "-"))
+                            ? qsTr("Game files installed: %1 (HelixSR %2)").arg(panel.installed === "scaler" ? "HelixSR Scaler" : qsTr("FSR drop-in")).arg(String(panel.game.version || "-"))
                             : panel.release.network_ready
                               ? qsTr("Not installed in this game. HelixSR %1 is ready.").arg(String(panel.release.version || ""))
-                              : qsTr("FSR drop-in is ready for compatible games.") }
-                    Label { objectName: "helixSrBlockers"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
-                        visible: panel.blockers.length > 0
-                        text: panel.blockers.join("\n") }
-                    Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.danger
-                        visible: Boolean(panel.statusData.gameError || panel.statusData.error)
-                        text: String(panel.statusData.gameError || panel.statusData.error || "") }
+                              : panel.ways.indexOf("fsr") >= 0
+                                ? qsTr("FSR drop-in is ready for compatible games.")
+                                : qsTr("Choose a HelixSR method for this game.") }
+                    Label {
+                        objectName: "helixSrRuntimeState"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        visible: Boolean(panel.installed)
+                        color: App.Theme.textSecondary
+                        text: panel.installed === "fsr"
+                              ? qsTr("In-game operation unverified. Select AMD FSR in the game and check this session in HLX_FSR.log or OptiScaler.log next to the replacement DLL.")
+                              : qsTr("In-game operation unverified. Check the selected upscaler in HelixSR Scaler's menu (Insert).")
+                    }
                     SettingRow {
                         Layout.fillWidth: true
                         title: qsTr("Game executable")
@@ -256,16 +247,87 @@ ScrollView {
                     }
                     SettingRow { Layout.fillWidth: true; title: qsTr("Way")
                         description: panel.way === "fsr" ? qsTr("Replaces only the game's FSR 3.1 file with HLX FSR 4. Pick AMD FSR in the game.")
-                                                         : qsTr("HelixSR Scaler uses the game's DLSS, FSR or XeSS setting as input. In The Witcher 3 DX12, XeSS worked as input for HLX DLSS.")
+                                                         : qsTr("HelixSR Scaler uses the game's DLSS, FSR or XeSS setting as input. Press Insert to choose the upscaler in Scaler.")
                         AppComboBox { objectName: "helixSrWay"; Layout.preferredWidth: 220
-                            model: panel.ways.map(function(w) { return w === "fsr" ? qsTr("FSR drop-in") : "HelixSR Scaler" })
-                            currentIndex: panel.ways.indexOf(panel.way)
-                            enabled: panel.ways.length > 1 && !panel.running && !panel.checking
-                            onActivated: function(index) { panel.way = panel.ways[index] } }
+                            model: panel.methods.map(function(w) { return w === "fsr" ? qsTr("FSR drop-in") : "HelixSR Scaler" })
+                            currentIndex: panel.methods.indexOf(panel.way)
+                            enabled: panel.methods.length > 1 && !panel.running && !panel.checking
+                            onActivated: function(index) { panel.way = panel.methods[index] } }
                     }
-                    Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.warning
-                        visible: text.length > 0
-                        text: String(panel.statusData.methodWarning || "") }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: panel.way === "fsr" && panel.scalerBuildAvailable
+                        wrapMode: Text.WordWrap
+                        color: App.Theme.textSecondary
+                        text: qsTr("HLX DLSS, Preset K and native Vulkan shaders are available through HelixSR Scaler.")
+                    }
+                    AppButton {
+                        objectName: "helixSrChooseScaler"
+                        text: qsTr("Choose HelixSR Scaler")
+                        visible: panel.way === "fsr" && panel.scalerBuildAvailable
+                        enabled: !panel.running && !panel.checking
+                        onClicked: panel.way = "scaler"
+                    }
+                    ColumnLayout {
+                        id: setupSection
+                        objectName: "helixSrSetup"
+                        Layout.fillWidth: true
+                        spacing: 8
+                        readonly property bool forScaler: panel.way === "scaler" && panel.scalerBuildAvailable
+                        readonly property bool needsNetwork: panel.release.network_ready === false
+                            && (forScaler || panel.way === "fsr" && panel.release.hlx_ready == null)
+                        readonly property bool needsDropIn: panel.way === "fsr" && panel.release.hlx_ready === false
+                        readonly property bool canAddPreset: forScaler && panel.release.k_available === true && panel.release.k_ready !== true
+                        readonly property bool canAddVulkan: forScaler && panel.release.vulkan_available === true && panel.release.vulkan_ready !== true
+                        readonly property bool canBuildFg: forScaler && panel.release.fg_available === true && panel.release.fg_ready !== true
+                        readonly property bool optionalSelected: canAddPreset && presetK.checked
+                            || canAddVulkan && vulkanKernels.checked || canBuildFg && buildFg.checked
+                        readonly property bool buildSelected: needsNetwork || needsDropIn || optionalSelected
+                        visible: needsNetwork || needsDropIn || canAddPreset || canAddVulkan || canBuildFg
+                        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.text
+                            text: setupSection.needsNetwork
+                                  ? qsTr("HelixSR %1 is downloaded. Its setup builds HLX DLSS on this PC.").arg(String(panel.release.version || ""))
+                                  : setupSection.needsDropIn
+                                    ? qsTr("Build the FSR drop-in before applying it to the game.")
+                                    : qsTr("Optional build components") }
+                        Label { objectName: "helixSrSetupDownloads"; Layout.fillWidth: true; wrapMode: Text.WordWrap
+                            color: App.Theme.textSecondary
+                            text: "• " + [qsTr("NVIDIA's DLSS DLL from NVIDIA's GitHub, under NVIDIA's license; what is built from it stays on this PC and must not be shared"),
+                                          qsTr("Microsoft's DirectX Shader Compiler, run through Proton or Wine"),
+                                          qsTr("a portable Python with numpy, only if the system has none")].join("\n• ") }
+                        CheckBox { id: presetK; objectName: "helixSrPresetK"; visible: setupSection.canAddPreset
+                            Layout.fillWidth: true; text: qsTr("Build Preset K") }
+                        CheckBox { id: vulkanKernels; objectName: "helixSrVulkan"; visible: setupSection.canAddVulkan
+                            Layout.fillWidth: true; text: qsTr("Build native Vulkan shaders for HLX DLSS") }
+                        CheckBox { id: buildFg; objectName: "helixSrBuildFg"; visible: setupSection.canBuildFg
+                            Layout.fillWidth: true; text: qsTr("Build the release's optional frame generation files") }
+                        CheckBox { id: setupConsent; objectName: "helixSrSetupConsent"; Layout.fillWidth: true
+                            text: qsTr("I agree to these downloads and to NVIDIA's and AMD's licenses") }
+                        AppButton { objectName: "helixSrSetupButton"; kind: "primary"
+                            text: setupSection.needsDropIn ? qsTr("Build FSR drop-in")
+                                  : setupSection.needsNetwork ? qsTr("Build HelixSR Scaler")
+                                  : qsTr("Build selected components")
+                            enabled: setupConsent.checked && setupSection.buildSelected && !panel.running
+                            onClicked: panel.start("setup", {consent: true, presetK: setupSection.canAddPreset && presetK.checked,
+                                    vulkan: setupSection.canAddVulkan && vulkanKernels.checked,
+                                    buildFg: setupSection.canBuildFg && buildFg.checked}) }
+                        Label {
+                            objectName: "helixSrBuildBlockReason"
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: App.Theme.textSecondary
+                            visible: !panel.running && (!setupSection.buildSelected || !setupConsent.checked)
+                            text: setupSection.buildSelected ? qsTr("Confirm the downloads and licenses to enable building.")
+                                  : qsTr("Select a component to build.")
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: panel.way === "scaler" && panel.ways.indexOf("scaler") >= 0 && !setupSection.visible
+                        wrapMode: Text.WordWrap
+                        color: App.Theme.textSecondary
+                        text: qsTr("HelixSR Scaler is built and ready to apply to this game.")
+                    }
                     TextField { Layout.fillWidth: true; readOnly: true; selectByMouse: true
                         visible: text.length > 0
                         text: String(panel.game.launch_options || "")
@@ -319,11 +381,20 @@ ScrollView {
                         text: qsTr("Include HelixSR-FG when installing")
                         onClicked: panel.fgInstallChoice = checked ? "on" : "off"
                     }
+                    Label {
+                        objectName: "helixSrBlockers"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: App.Theme.warning
+                        visible: Boolean(panel.installBlockReason)
+                        text: panel.installBlockReason
+                    }
                     Flow { Layout.fillWidth: true; spacing: 8
                         AppButton { objectName: "helixSrInstallButton"; kind: "primary"
-                            text: panel.installed ? qsTr("Update / reinstall") : qsTr("Install HelixSR")
-                            enabled: !panel.running && !panel.checking && Boolean(panel.executable)
-                                     && panel.blockers.length === 0 && panel.ways.indexOf(panel.way) >= 0
+                            text: panel.installed && panel.installed !== panel.way
+                                  ? (panel.way === "scaler" ? qsTr("Apply HelixSR Scaler") : qsTr("Apply FSR drop-in"))
+                                  : panel.installed ? qsTr("Update / reinstall") : qsTr("Install HelixSR")
+                            enabled: !panel.installBlockReason
                             onClicked: panel.start("install", {way: panel.way,
                                 frameGeneration: panel.frameGenerationPreference()}) }
                         AppButton { objectName: "helixSrRemoveButton"

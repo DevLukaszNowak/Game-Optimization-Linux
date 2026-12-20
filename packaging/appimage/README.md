@@ -30,7 +30,7 @@ not a promise of compatibility with every Linux distribution.
 The release build uses Ubuntu 22.04 userspace (glibc 2.35). The builder
 rejects any newer glibc import in the AppDir or executable runtime by default.
 Keep the ABI reports with the build records. After a successful build, name
-the release image `Game-Optimization-Linux-2.5.0-x86_64.AppImage`.
+the release image `Game-Optimization-Linux-2.5.1-x86_64.AppImage`.
 
 Qt/PySide retain upstream LGPL/GPL/commercial terms and license/notice files.
 Python retains its upstream licenses. GameOpti is MIT. The image contains

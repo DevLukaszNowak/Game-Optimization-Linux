@@ -334,11 +334,17 @@ class OptimizationController:
         runner_supported = aqueous.runner_supported()
         full_integration = (available and runner_supported and aqueous.supports_game(game)
                             and bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")))
+        runtime = aqueous.selected_info()
+        capabilities = aqueous.capabilities(runtime.get("version", ""))
+        outer_window_controls = bool(runtime.get("patchApplied") and os.environ.get("WAYLAND_DISPLAY"))
+        capabilities.update(outerFullscreen=outer_window_controls, forcedCursorCapture=outer_window_controls,
+                            gameoptiVariant=runtime.get("variant", ""))
         return {**value, "success": True, "available": available, "installUrl": aqueous.INSTALL_URL,
                 "fullIntegrationAvailable": full_integration, "runnerSupported": runner_supported,
                 "status": "Available" if available else "Not installed",
                 "vrrSupported": False, "hdrSupported": False,
-                "aqueousCapabilities": aqueous.capabilities(),
+                "aqueousRuntime": runtime,
+                "aqueousCapabilities": capabilities,
                 "hostDisplays": [display.to_dict() for display in self._app._optimization_displays()],
                 "lastMeasurement": aqueous.last_history(key, root=self._app._optimization_profile_repository.root)}
 

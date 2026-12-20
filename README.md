@@ -19,7 +19,7 @@ flatpak run io.github.DevVoidPL.GameOptimizationLinux
 
 See the [installation and first launch guide](https://devlukasznowak.github.io/Game-Optimization-Linux/documentation.html#install) for prerequisites and Steam setup.
 
-**2.5.0 Huge Fix Update** is in preparation. Its new features are marked as a preview on the website.
+**2.5.1 Beta** includes the latest HelixSR and Aqueous integration fixes. Test it from the [2.5.1 Beta release](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.5.1).
 
 ![GameOpti showing four Steam games in a Btrfs test library](site/assets/library.webp)
 

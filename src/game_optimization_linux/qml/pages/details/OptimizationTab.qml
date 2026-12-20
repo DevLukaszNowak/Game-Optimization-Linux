@@ -1478,7 +1478,7 @@ Item {
                         sourceComponent: AqueousInstallPanel {
                             controller: tab.controller
                             installed: Boolean(tab.scopeProfile.available)
-                            onChanged: tab.refreshScope()
+                            onChanged: Qt.callLater(tab.refreshScope)
                         }
                     }
                     Label {
@@ -1495,15 +1495,32 @@ Item {
                         enabled: Boolean(tab.scopeProfile.success)
                         Layout.fillWidth: true
                         Label { text: tab.scopeProfile.available ? qsTr("Available") : qsTr("Not installed"); color: tab.scopeProfile.available ? App.Theme.text : App.Theme.warning }
+                        Label {
+                            objectName: "aqueousRunnerSelection"
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: App.Theme.text
+                            readonly property var runner: tab.aqueousLastMeasurement.runner || ({})
+                            visible: Boolean(runner.path)
+                            text: (["starting", "running"].indexOf(tab.aqueousLastMeasurement.launchState) >= 0
+                                   ? qsTr("Running with %1") : qsTr("Last launched with %1"))
+                                  .arg(runner.variant === "patch GameOpti"
+                                       ? qsTr("%1 + patch GameOpti").arg(runner.version)
+                                       : String(runner.version || qsTr("Unknown")))
+                        }
+                        Label { objectName: "aqueousWindowCapabilities"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+                            readonly property var caps: tab.scopeProfile.aqueousCapabilities || ({})
+                            text: qsTr("External window fullscreen: %1 · Cursor capture: %2").arg(caps.outerFullscreen ? qsTr("available") : qsTr("unavailable"))
+                                  .arg(caps.forcedCursorCapture ? qsTr("available") : qsTr("unavailable")) }
                         Label { Layout.fillWidth: true; text: qsTr("Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Fullscreen inside Aqueous")
                             AppSwitch { checked: tab.aqueousFullscreen; onToggled: { tab.aqueousFullscreen = checked; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Aqueous window fullscreen"); description: qsTr("Requires the GameOpti build and a Wayland session.")
-                            AppSwitch { checked: Boolean(tab.aqueousOptions.outerFullscreen); onToggled: tab.setAqueousOption("outerFullscreen", checked) }
+                            AppSwitch { enabled: Boolean((tab.scopeProfile.aqueousCapabilities || ({})).outerFullscreen); checked: Boolean(tab.aqueousOptions.outerFullscreen); onToggled: tab.setAqueousOption("outerFullscreen", checked) }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Confine pointer while focused"); description: qsTr("Requires the GameOpti build and Wayland pointer constraints.")
-                            AppSwitch { checked: Boolean(tab.aqueousOptions.capturePointer); onToggled: tab.setAqueousOption("capturePointer", checked) }
+                            AppSwitch { enabled: Boolean((tab.scopeProfile.aqueousCapabilities || ({})).forcedCursorCapture); checked: Boolean(tab.aqueousOptions.capturePointer); onToggled: tab.setAqueousOption("capturePointer", checked) }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Layout")
                             AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Game"), qsTr("Floating")]; currentIndex: tab.aqueousLayout === "floating" ? 1 : 0; onActivated: function(index) { tab.aqueousLayout = index === 1 ? "floating" : "game"; tab.changeScopeOptions() } }

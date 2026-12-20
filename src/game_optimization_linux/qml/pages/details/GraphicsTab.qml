@@ -317,7 +317,6 @@ Item {
                             StatusBadge {
                                 text: tab.modeLabel(tab.selectedMode)
                                 status: "available"
-                                showDot: false
                             }
                         }
 
@@ -419,7 +418,6 @@ Item {
                                 anchors.margins: 12
                                 text: qsTr("Before")
                                 status: "not checked"
-                                showDot: false
                             }
                         }
 
@@ -460,7 +458,6 @@ Item {
                                 anchors.margins: 12
                                 text: qsTr("After · %1").arg(tab.modeLabel(tab.selectedMode))
                                 status: "available"
-                                showDot: false
                             }
 
                             BusyIndicator {

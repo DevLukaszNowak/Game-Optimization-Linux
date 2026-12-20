@@ -6611,6 +6611,10 @@ Błędy: %7</translation></message></context>
         <source>frame generation is not set up: HelixSR Scaler installed for upscaling only</source>
         <translation>HelixSR Scaler jest gotowy do skalowania obrazu. Generowanie klatek pominięto.</translation>
     </message>
+    <message><source>The downloaded release is missing HelixSR Scaler.</source><translation>W pobranym wydaniu brakuje HelixSR Scaler.</translation></message>
+    <message><source>Build the HLX DLSS network before applying HelixSR Scaler.</source><translation>Zbuduj sieć HLX DLSS przed zastosowaniem HelixSR Scaler.</translation></message>
+    <message><source>Build the FSR drop-in before applying it to the game.</source><translation>Zbuduj zamiennik FSR przed zastosowaniem go w grze.</translation></message>
+    <message><source>An FSR file is in a folder GameOpti cannot write to</source><translation>Plik FSR jest w folderze, w którym GameOpti nie może zapisywać</translation></message>
 </context>
 <context>
     <name>LabeledValue</name>
@@ -17397,6 +17401,15 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
     <message><source>Full log: %1</source><translation>Pełny log: %1</translation></message>
     <message><source>Cancel installation</source><translation>Anuluj instalację</translation></message>
     <message><source>Manage Aqueous…</source><translation>Zarządzaj Aqueous…</translation></message>
+    <message><source>Next game launch</source><translation>Przy następnym uruchomieniu gry</translation></message>
+    <message><source>%1 + patch GameOpti</source><translation>%1 + patch GameOpti</translation></message>
+    <message><source>%1 (unavailable)</source><translation>%1 (niedostępna)</translation></message>
+    <message><source>Install %1 + patch GameOpti</source><translation>Zainstaluj %1 + patch GameOpti</translation></message>
+    <message><source>Pacman could not download %1 (HTTP 404).</source><translation>Pacman nie mógł pobrać pakietu %1 (HTTP 404).</translation></message>
+    <message><source>Manually synchronize the package databases and fully update your Arch-based system, then retry.</source><translation>Ręcznie zsynchronizuj bazy pakietów i wykonaj pełną aktualizację systemu Arch, a następnie ponów instalację.</translation></message>
+    <message><source>Retry installation (Polkit)</source><translation>Ponów instalację (Polkit)</translation></message>
+    <message><source>Retry installation</source><translation>Ponów instalację</translation></message>
+    <message><source>Aqueous version</source><translation>Wersja Aqueous</translation></message>
 </context>
 <context>
     <name>HelixSrPanel</name>
@@ -17523,6 +17536,27 @@ Przetworzone zostaną tylko pliki ujęte w zweryfikowanym planie.</translation>
         <source>This HelixSR release has incomplete frame generation files.</source>
         <translation>W tym wydaniu HelixSR brakuje kompletu plików generowania klatek.</translation>
     </message>
+    <message><source>Game files installed: %1 (HelixSR %2)</source><translation>Pliki zainstalowane w grze: %1 (HelixSR %2)</translation></message>
+    <message><source>In-game operation unverified. Select AMD FSR in the game and check this session in HLX_FSR.log or OptiScaler.log next to the replacement DLL.</source><translation>Działanie w grze niepotwierdzone. Wybierz AMD FSR w grze i sprawdź wpisy z tej sesji w HLX_FSR.log lub OptiScaler.log obok podmienionej DLL.</translation></message>
+    <message><source>In-game operation unverified. Check the selected upscaler in HelixSR Scaler's menu (Insert).</source><translation>Działanie w grze niepotwierdzone. Sprawdź wybraną metodę skalowania w menu HelixSR Scaler (Insert).</translation></message>
+    <message><source>Runs NVIDIA's DLSS and AMD's FSR 4 networks as compute shaders on cards without official support.</source><translation>Uruchamia sieci DLSS NVIDII i FSR 4 AMD jako shadery obliczeniowe na kartach bez oficjalnego wsparcia.</translation></message>
+    <message><source>HelixSR Scaler uses the game's DLSS, FSR or XeSS setting as input. Press Insert to choose the upscaler in Scaler.</source><translation>HelixSR Scaler korzysta z ustawienia DLSS, FSR lub XeSS gry. Naciśnij Insert, aby wybrać metodę skalowania w menu Scaler.</translation></message>
+    <message><source>Wait for the current HelixSR task to finish.</source><translation>Poczekaj na zakończenie bieżącego zadania HelixSR.</translation></message>
+    <message><source>Checking this game's HelixSR installation…</source><translation>Sprawdzanie instalacji HelixSR w tej grze…</translation></message>
+    <message><source>The saved backup belongs to a different executable folder.</source><translation>Zapisana kopia zapasowa należy do innego folderu pliku EXE.</translation></message>
+    <message><source>Build the selected components before applying them to this game.</source><translation>Zbuduj wybrane składniki przed zastosowaniem ich w grze.</translation></message>
+    <message><source>Choose an available HelixSR method.</source><translation>Wybierz dostępną metodę HelixSR.</translation></message>
+    <message><source>Choose a HelixSR method for this game.</source><translation>Wybierz metodę HelixSR dla tej gry.</translation></message>
+    <message><source>HLX DLSS, Preset K and native Vulkan shaders are available through HelixSR Scaler.</source><translation>HLX DLSS, Preset K i natywne shadery Vulkan są dostępne w HelixSR Scaler.</translation></message>
+    <message><source>Choose HelixSR Scaler</source><translation>Wybierz HelixSR Scaler</translation></message>
+    <message><source>Build the FSR drop-in before applying it to the game.</source><translation>Zbuduj zamiennik FSR przed zastosowaniem go w grze.</translation></message>
+    <message><source>Build FSR drop-in</source><translation>Zbuduj zamiennik FSR</translation></message>
+    <message><source>Build HelixSR Scaler</source><translation>Zbuduj HelixSR Scaler</translation></message>
+    <message><source>Confirm the downloads and licenses to enable building.</source><translation>Zaakceptuj pobieranie i licencje, aby włączyć budowanie.</translation></message>
+    <message><source>Select a component to build.</source><translation>Wybierz składnik do zbudowania.</translation></message>
+    <message><source>HelixSR Scaler is built and ready to apply to this game.</source><translation>HelixSR Scaler jest zbudowany i gotowy do zastosowania w tej grze.</translation></message>
+    <message><source>Apply HelixSR Scaler</source><translation>Zastosuj HelixSR Scaler</translation></message>
+    <message><source>Apply FSR drop-in</source><translation>Zastosuj zamiennik FSR</translation></message>
 </context>
 <context>
     <name>HelpPage</name>

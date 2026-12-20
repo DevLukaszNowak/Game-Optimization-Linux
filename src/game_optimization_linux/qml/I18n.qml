@@ -476,6 +476,14 @@ QtObject {
             return qsTr("The game is not on a verified Btrfs filesystem")
         case "The game directory is not writable":
             return qsTr("The game directory is not writable")
+        case "The downloaded release is missing HelixSR Scaler.":
+            return qsTr("The downloaded release is missing HelixSR Scaler.")
+        case "Build the HLX DLSS network before applying HelixSR Scaler.":
+            return qsTr("Build the HLX DLSS network before applying HelixSR Scaler.")
+        case "Build the FSR drop-in before applying it to the game.":
+            return qsTr("Build the FSR drop-in before applying it to the game.")
+        case "An FSR file is in a folder GameOpti cannot write to":
+            return qsTr("An FSR file is in a folder GameOpti cannot write to")
         case "The game is currently running":
             return qsTr("The game is currently running")
         case "Steam is currently installing or updating this game":

@@ -1683,6 +1683,10 @@ class AppController(QObject):
     def aqueousInstallStatus(self) -> dict[str, Any]:
         return self._aqueous_install().status()
 
+    @Slot(str, result=bool)
+    def selectAqueousVersion(self, identifier: str) -> bool:
+        return self._aqueous_install().select(identifier)
+
     @Slot(result=bool)
     def cancelAqueousInstall(self) -> bool:
         return self._aqueous_install().cancel()

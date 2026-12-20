@@ -213,7 +213,6 @@ Item {
                             text: page.runtimeDiagnostics.flatpak === true
                                   ? qsTr("Flatpak") : qsTr("Native")
                             status: "available"
-                            showDot: false
                         }
                     }
 
@@ -617,7 +616,6 @@ Item {
                                 StatusBadge {
                                     text: filesystemCard.fsValue(["filesystem_name", "filesystemName", "filesystem"], qsTr("Unknown"))
                                     status: filesystemCard.fsValue(["compression_supported"], false) ? "available" : "unsupported"
-                                    showDot: false
                                 }
                             }
 

@@ -20,7 +20,7 @@ flatpak run org.flatpak.Builder --user --force-clean --disable-rofiles-fuse   --
 Export the bundle from the repository:
 
 ```sh
-flatpak build-bundle ../gameopti-repo   ../Game-Optimization-Linux-2.5.0-x86_64.flatpak io.github.DevVoidPL.GameOptimizationLinux stable
+flatpak build-bundle ../gameopti-repo   ../GameOpti-2.5.1-x86_64.flatpak io.github.DevVoidPL.GameOptimizationLinux stable
 ```
 
 ## Host components and permissions

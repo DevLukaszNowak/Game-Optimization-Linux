@@ -9,7 +9,6 @@ Control {
     property string text: qsTr("Unknown")
     property color toneColor: App.Theme.statusColor(status)
     property color fillColor: App.Theme.statusSurface(status)
-    property bool showDot: true
     property url iconSource: ""
 
     implicitWidth: badgeRow.implicitWidth + leftPadding + rightPadding
@@ -21,15 +20,6 @@ Control {
         id: badgeRow
         spacing: 6
         anchors.centerIn: parent
-
-        Rectangle {
-            visible: control.showDot && control.iconSource.toString().length === 0
-            width: 6
-            height: 6
-            radius: 3
-            color: control.toneColor
-            anchors.verticalCenter: parent.verticalCenter
-        }
 
         Image {
             visible: control.iconSource.toString().length > 0

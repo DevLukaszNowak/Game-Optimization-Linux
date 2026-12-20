@@ -23,8 +23,10 @@ from urllib.request import urlopen
 
 try:
     from . import host_distro
+    from . import aqueous
 except ImportError:
     import host_distro
+    import aqueous
 
 VERSION = "1.4.1"
 REPOSITORY = "https://github.com/Seafoam-Labs/Aqueous.git"
@@ -106,8 +108,8 @@ WINDOW_PATCH = gzip.decompress(base64.b64decode(
     "a94Ij7LqZ6x+5wdNtOMzGUWXzy9MyXPt8HJ78SqC/+OOFWdXZkSIxCkzdd32qZZ+CY+hPeGxlLa6WYz5gVz2JilSno8wEXhZXZxJ"
     "x9emi6OXZItyEX/J3AhvkQ2E+i87icc/F0cAAA=="
 ))
-GAMEOPTI_PATCH_SHA256 = "4c382ad3e29dd1a47a11d84f3ca865904510d0ce8f8fefe02fac7e3cca1b03f0"
-WINDOW_PATCH_MARKER = b"GameOpti nested fullscreen output:"
+GAMEOPTI_PATCH_SHA256 = aqueous.GAMEOPTI_PATCH_SHA256
+WINDOW_PATCH_MARKER = aqueous.WINDOW_PATCH_MARKER
 LEGACY_VERSION = "1.2.1"
 SEAFOAM_KEY_URL = "https://mirrors.seafoam-labs.org/seafoam-labs/default.asc"
 SEAFOAM_FINGERPRINT = "BB62CD2725FD8E25558F900A84F94F672976872C"
@@ -184,36 +186,20 @@ def aqueous_version(binary, run=command):
     return text.split()[1] if result.returncode == 0 and text.startswith("aqueous ") and len(text.split()) > 1 else ""
 
 
-def has_window_patch(prefix):
-    try:
-        return WINDOW_PATCH_MARKER in (prefix / "lib/aqueous/libwlroots-0.20.so").read_bytes()
-    except OSError:
-        return False
+has_window_patch = aqueous.has_window_patch
+
+
+def _installed_details(selected):
+    path = selected.get("path")
+    if not path:
+        return None
+    version = selected["version"]
+    return {"path": path, "version": version, "variant": selected["variant"], "selectedId": selected["id"],
+            "patchApplied": selected["patchApplied"], "probeError": "" if version else f"Cannot verify {path} -version"}
 
 
 def installed(run=command):
-    if __package__:
-        from . import aqueous
-    else:
-        import aqueous
-    path = aqueous.executable()
-    if not path:
-        return None
-    version = aqueous_version(path, run)
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        version = ""
-    metadata = Path(path).resolve().parents[1] / "installed.json"
-    try:
-        record = json.loads(metadata.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        record = {}
-    if not isinstance(record, dict):
-        record = {}
-    patch_applied = (record.get("gameoptiPatchSha256") == GAMEOPTI_PATCH_SHA256
-                     and has_window_patch(Path(path).parents[1]))
-    return {"path": path, "version": version, "removable": Path(path).is_relative_to(install_root()),
-            "patchApplied": patch_applied, "patchSha256": record.get("gameoptiPatchSha256", ""),
-            "probeError": "" if version else f"Cannot verify {path} -version"}
+    return _installed_details(aqueous.selected_info())
 
 
 def apt_candidate(package, run=command):
@@ -242,38 +228,45 @@ def unsupported(distro, reason):
 
 
 def source_plan(distro, manager, packages, private_protocols=False):
-    steps = [f"Install the build tools and libraries with {manager}",
+    steps = [*([f"Install the build tools and libraries with {manager}"] if packages else []),
              "Download Zig 0.17.1 from ziglang.org and check its SHA-256",
              *(["Build wayland-protocols 1.50 for this build only"] if private_protocols else []),
              f"Download Aqueous {VERSION} source (commit {COMMIT[:12]}) and build it",
              f"Install it for your user in {install_root() / VERSION}"]
+    changes = [f"{manager} installs {len(packages)} build packages (listed below)"] if packages else []
+    changes.append(f"Files are added under {install_root()} and {build_root()}")
     return {"method": "source", "distribution": distro, "manager": manager, "packages": list(packages),
-            "reason": f"GameOpti builds Aqueous {VERSION} with nested Wayland changes. "
-                      "This takes several minutes.",
-            "steps": steps, "changes": [f"{manager} installs {len(packages)} build packages (listed below)",
-                                        f"Files are added under {install_root()} and {build_root()}"]}
+            "reason": f"GameOpti builds Aqueous {VERSION} with nested Wayland changes. This takes several minutes.",
+            "steps": steps, "changes": changes}
 
 
 def plan(run=command, distro=None, cpuinfo=None):
     distro = distro or host_distro.detect({})
-    current = installed(run) or {}
+    versions = aqueous.available_versions()
+    selected = next((item for item in versions if item["selected"]), {})
+    current = _installed_details(selected) or {}
+    target = next((item for item in versions if item["id"] == f"private:{VERSION}"
+                   and item["version"] == VERSION and item["patchApplied"]), None)
     result = installation_plan(current, run, distro, cpuinfo)
-    active = current.get("version", "")
-    return {**result, **current, "availableVersion": VERSION, "current": active == VERSION and result["method"] == "installed",
+    if target:
+        result = {"method": "installed", "distribution": distro, "reason": f"Aqueous {VERSION} + patch GameOpti is installed.",
+                  "steps": [], "changes": [], "packages": []}
+    return {**result, **current, "versions": versions, "availableVersion": VERSION,
+            "current": bool(target and selected == target), "removable": bool(target),
             "canUpdate": bool(current and result["method"] == "source"),
             "targetPath": str(install_root() / VERSION / "bin/aqueous")}
 
 
 def installation_plan(current, run, distro, cpuinfo):
-    if current and (current.get("patchApplied") or
-                    (current["version"] != VERSION and host_distro.version_at_least(current["version"], VERSION))):
-        return {"method": "installed", "distribution": distro, "reason": f"Aqueous {current['version']} is installed.",
-                "steps": [], "changes": [], "packages": [], **current}
     if distro["machine"] != "x86_64":
         return unsupported(distro, f"GameOpti installs Aqueous only on x86_64; this system is {distro['machine']}.")
     family = distro["family"]
     if family == "arch":
-        return source_plan(distro, "pacman", ARCH_PACKAGES)
+        try:
+            dependencies_ready = run(["pacman", "-Q", *ARCH_PACKAGES]).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            dependencies_ready = False
+        return source_plan(distro, "pacman", () if dependencies_ready else ARCH_PACKAGES)
     if family == "fedora":
         if distro["atomic"]:
             return unsupported(distro, f"{distro['name']} is image based. GameOpti does not layer build tools "
@@ -359,7 +352,21 @@ def arch_deps():
     require_root()
     if host_distro.detect({})["family"] != "arch":
         raise ValueError("Build dependencies are installed with pacman only on Arch-based systems")
-    run_logged(["pacman", "-S", "--needed", "--noconfirm", *ARCH_PACKAGES])
+    argv = ["pacman", "-S", "--needed", "--noconfirm", *ARCH_PACKAGES]
+    print("$ " + " ".join(argv), flush=True)
+    http_404 = re.compile(r"^error: failed retrieving file '([^']+\.pkg\.tar\.[^']+)' from .+?"
+                          r"The requested URL returned error: 404\b")
+    missing = set()
+    with subprocess.Popen(argv, env={**os.environ, "LC_ALL": "C"}, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace") as process:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            match = http_404.match(line)
+            if match:
+                missing.add(match[1])
+        code = process.wait()
+    if code:
+        return {"error": f"pacman failed with exit status {code}", "pacmanHttp404Files": sorted(missing)}
     return {"installed": True}
 
 
@@ -477,6 +484,7 @@ class Builder:
         self.run(["patch", "--batch", "--forward", "--fuzz=0", "-p1", "-i", effects], cwd=checkout, env=env)
         compositor = checkout / "compositor"
         nested = "patches/wlroots/gameopti-outer-window-pointer.patch"
+        (compositor / nested).parent.mkdir(parents=True, exist_ok=True)
         (compositor / nested).write_bytes(WINDOW_PATCH)
         build_script = compositor / "scripts/build-wlroots-render-hook.sh"
         script = build_script.read_text(encoding="utf-8")
@@ -488,7 +496,9 @@ class Builder:
         print("== phase: wlroots", flush=True)
         env["PKG_CONFIG_PATH"] = ":".join([*pkgconfig, *filter(None, [os.environ.get("PKG_CONFIG_PATH")])])
         env["AQUEOUS_WLROOTS_CACHE_DIR"] = str(self.root / "downloads")
-        self.run(["bash", compositor / "scripts/build-wlroots-render-hook.sh"], cwd=compositor, env=env)
+        # libinput 1.31 adds switch kinds this wlroots version already ignores.
+        wlroots_env = {**env, "CFLAGS": f"{env.get('CFLAGS', '')} -Wno-error=switch".strip()}
+        self.run(["bash", compositor / "scripts/build-wlroots-render-hook.sh"], cwd=compositor, env=wlroots_env)
         print("== phase: compositor", flush=True)
         staging = self.prefix.with_name(self.prefix.name + ".staging")
         shutil.rmtree(staging, ignore_errors=True)
@@ -512,7 +522,6 @@ class Builder:
         return {"installed": True, "version": VERSION, "path": str(self.prefix / "bin/aqueous")}
 
     def activate(self, staging):
-        target = self.prefix / "bin/aqueous"
         old = self.prefix.with_name(self.prefix.name + ".old")
         if self.prefix.is_symlink() or old.exists() or old.is_symlink():
             raise ValueError(f"Check the existing installation and backup: {self.prefix}, {old}")
@@ -520,11 +529,8 @@ class Builder:
             if self.prefix.exists():
                 self.prefix.rename(old)
             staging.rename(self.prefix)
-            if self.prefix == install_root() / VERSION:
-                selected = installed() or {}
-                if selected.get("path") != str(target) or selected.get("version") != VERSION or not selected.get("patchApplied"):
-                    raise ValueError(selected.get("probeError") or
-                                     f"Runner selected {selected.get('path')} ({selected.get('version')}), expected {target} ({VERSION})")
+            if (aqueous_version(self.prefix / "bin/aqueous") != VERSION or not has_window_patch(self.prefix)):
+                raise ValueError(f"Cannot verify the GameOpti build at {self.prefix}")
         except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt):
             if not staging.exists() and self.prefix.exists():
                 self.prefix.rename(staging)
@@ -542,9 +548,18 @@ def remove():
     return {"removed": True}
 
 
+def versions():
+    values = aqueous.available_versions()
+    return {"versions": values, "selected": next((item for item in values if item["selected"]), {})}
+
+
+def select(identifier):
+    return {"selected": aqueous.select_version(identifier)}
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
-    if len(args) != 1:
+    if not args or len(args) > 2:
         raise ValueError("Expected one verb")
     verb = args[0]
     if verb == "build":
@@ -559,13 +574,19 @@ def main(argv=None):
                 raise ValueError("An Aqueous build is already running") from None
             result = builder.build()
     else:
-        verbs = {"plan": plan, "remove": remove, "arch-install": arch_install,
+        verbs = {"plan": plan, "remove": remove, "versions": versions, "arch-install": arch_install,
                  "arch-deps": arch_deps, "fedora-deps": fedora_deps, "debian-deps": debian_deps}
+        if verb == "select":
+            if len(args) != 2:
+                raise ValueError("Expected an Aqueous version")
+            result = select(args[1])
+            print("RESULT " + json.dumps(result), flush=True)
+            return 0
         if verb not in verbs:
             raise ValueError(f"Unknown verb {verb}")
         result = verbs[verb]()
     print("RESULT " + json.dumps(result), flush=True)
-    return 0
+    return int(bool(result.get("error")))
 
 
 if __name__ == "__main__":

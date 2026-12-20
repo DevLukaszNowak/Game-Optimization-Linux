@@ -32,6 +32,26 @@ finish-args:
   - --talk-name=org.freedesktop.Flatpak
 
 modules:
+  - name: spirv-val
+    buildsystem: simple
+    build-options:
+      strip: false
+    build-commands:
+      - cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSPIRV_SKIP_TESTS=ON -DSPIRV_WARNINGS_AS_ERRORS=OFF -DSPIRV_TOOLS_BUILD_STATIC=ON
+      - cmake --build build --target spirv-val -j${FLATPAK_BUILDER_N_JOBS}
+      - install -Dm755 build/tools/spirv-val ${FLATPAK_DEST}/bin/spirv-val
+      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/gameopti/spirv-tools/LICENSE
+    sources:
+      - type: archive
+        url: https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/refs/tags/v2025.1
+        sha256: 6a9313fa68e061d463f616357cd24cdf1c3a27d906ea791d7ba67dd1b6666a40
+        dest-filename: spirv-tools.tar.gz
+      - type: archive
+        url: https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/09913f088a1197aba4aefd300a876b2ebbaa3391
+        sha256: 6d4aad5a86d7d5af144747aee1d616f624897d64d842f282aca7777f84244318
+        dest-filename: spirv-headers.tar.gz
+        dest: external/spirv-headers
+
   # py7zr validates and handles ordinary 7z releases. Official OptiScaler
   # archives may additionally use the BCJ2 filter, which py7zr deliberately
   # does not implement. Bundle the upstream standalone decoder at a fixed
