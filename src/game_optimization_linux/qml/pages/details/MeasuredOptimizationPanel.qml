@@ -320,7 +320,12 @@ SurfaceCard {
 
     Component.onCompleted: refresh()
     onGameIdChanged: { draftDirty = false; info = ({}); refresh() }
-    Timer { interval: 2000; repeat: true; running: panel.visible && (panel.recording || panel.detecting || panel.flowState === "baseline_ready"); onTriggered: panel.refresh() }
+    PanelRefreshTimer {
+        view: panel
+        interval: 2000
+        polling: (panel.recording || panel.detecting || panel.flowState === "baseline_ready")
+        onTriggered: panel.refresh()
+    }
 
     component PadButton: AppButton {
         compact: true; textPixelSize: panel.bodySize

@@ -2,11 +2,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable
 
-from PySide6.QtGui import QImageReader
-
 
 @lru_cache(maxsize=4096)
 def _dimensions(path: str, mtime_ns: int, size_bytes: int) -> tuple[int, int]:
+    from PySide6.QtGui import QImageReader
+
     reader = QImageReader(path)
     size = reader.size()
     if not reader.canRead() or not size.isValid():
