@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+import fcntl
+from functools import wraps
 import json
 import os
 import re
@@ -16,6 +19,8 @@ from game_optimization_linux.models import (
     PerformanceMeasurement,
     validate_game_key,
 )
+
+from .optimization_profiles import _atomic_write
 
 
 RUNNER_HANDSHAKE_TIMEOUT_SECONDS = 120
@@ -34,10 +39,33 @@ PCI_ADDRESS = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", re.IGNOR
 _SESSION_DIRECTORY = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{10}")
 
 
+def _session_update(method):
+    @wraps(method)
+    def locked(self, app_id, *args, **kwargs):
+        with self._session_lock(app_id):
+            return method(self, app_id, *args, **kwargs)
+
+    return locked
+
+
 class BaselineSessionRepository:
     def __init__(self, root: Path = STATE_DIR / "performance-sessions") -> None:
         self.root = Path(root)
 
+    @contextmanager
+    def _session_lock(self, app_id: object):
+        # The GUI and runner can have identical PIDs in separate Flatpak
+        # namespaces. Lock the shared directory across each read-modify-write.
+        directory = self.root / validate_game_key(app_id)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    @_session_update
     def create(
         self,
         app_id: object,
@@ -107,6 +135,15 @@ class BaselineSessionRepository:
     def claim_with_reason(
         self, app_id: object, *, runner_pid: int | None = None
     ) -> tuple[BaselineSession | None, str]:
+        # Ordinary launches without a measurement need no writable session directory.
+        if not (self.root / validate_game_key(app_id)).is_dir():
+            return None, "no baseline session exists for this AppID"
+        with self._session_lock(app_id):
+            return self._claim_existing(app_id, runner_pid)
+
+    def _claim_existing(
+        self, app_id: object, runner_pid: int | None
+    ) -> tuple[BaselineSession | None, str]:
         session = self.load(app_id)
         if session is None:
             return None, "no baseline session exists for this AppID"
@@ -167,6 +204,7 @@ class BaselineSessionRepository:
         return claimed, "claimed"
 
     # -- launcher sessions (Heroic starts the game; GameOpti observes it) ------
+    @_session_update
     def mark_launcher_started(
         self, app_id: object, session_id: str, launch_result: str
     ) -> BaselineSession | None:
@@ -181,6 +219,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_launcher_game_running(
         self, app_id: object, session_id: str, process: str
     ) -> BaselineSession | None:
@@ -206,6 +245,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def finish_launcher_session(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -239,6 +279,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_steam_launched(
         self, app_id: object, session_id: str, launch_result: str
     ) -> BaselineSession | None:
@@ -249,6 +290,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_process_started(
         self,
         app_id: object,
@@ -278,6 +320,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def heartbeat(
         self, app_id: object, session_id: str, runner_token: str
     ) -> BaselineSession | None:
@@ -293,6 +336,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_waiting_for_runner(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -308,6 +352,7 @@ class BaselineSessionRepository:
             self._save(session)
         return session
 
+    @_session_update
     def mark_waiting_for_game_exit(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -323,6 +368,7 @@ class BaselineSessionRepository:
             self._save(session)
         return session
 
+    @_session_update
     def finish(
         self,
         app_id: object,
@@ -406,10 +452,14 @@ class BaselineSessionRepository:
                 lifecycle_reason=reason,
                 runner_rejection="",
             )
-            self._save(failed)
-            recovered.append(failed)
+            with self._session_lock(directory.name):
+                if self.load(directory.name) != session:
+                    continue
+                self._save(failed)
+                recovered.append(failed)
         return tuple(recovered)
 
+    @_session_update
     def finish_from_stable_log(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -432,6 +482,7 @@ class BaselineSessionRepository:
         self._save(finished)
         return finished
 
+    @_session_update
     def fail(
         self,
         app_id: object,
@@ -457,6 +508,7 @@ class BaselineSessionRepository:
         self._save(failed)
         return failed
 
+    @_session_update
     def complete(
         self, app_id: object, session_id: str = ""
     ) -> BaselineSession | None:
@@ -471,6 +523,7 @@ class BaselineSessionRepository:
         self._save(completed)
         return completed
 
+    @_session_update
     def mark_unrepresentative(
         self, app_id: object, session_id: str, reason: str
     ) -> BaselineSession | None:
@@ -504,7 +557,10 @@ class BaselineSessionRepository:
             finished_at=datetime.now(UTC),
             exit_code=0,
         )
-        self._save(completed)
+        with self._session_lock(app_id):
+            if self.load(app_id) != session:
+                raise ValueError("The session changed while importing the log")
+            self._save(completed)
         return completed
 
     def load(self, app_id: object) -> BaselineSession | None:
@@ -572,14 +628,10 @@ class BaselineSessionRepository:
             raise ValueError("Unsupported measurement slot")
         key = validate_game_key(app_id)
         path = self.root / key / f"{slot}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        temporary.write_text(
+        _atomic_write(
+            path,
             json.dumps(measurement.to_dict(), ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
         )
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
         return path
 
     def load_measurement(
@@ -714,16 +766,12 @@ class BaselineSessionRepository:
 
     def _save(self, session: BaselineSession) -> None:
         path = self.root / session.app_id / "active.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         payload = session.to_dict()
         payload["runnerToken"] = session.runner_token
-        temporary.write_text(
+        _atomic_write(
+            path,
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
         )
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
 
     @staticmethod
     def _datetime(value: object) -> datetime | None:
