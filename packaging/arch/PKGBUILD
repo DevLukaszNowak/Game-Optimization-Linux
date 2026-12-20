@@ -1,5 +1,5 @@
 pkgname=gameopti
-pkgver=2.5.1
+pkgver=2.6.0
 pkgrel=1
 pkgdesc='Per-game Linux launch profiles and storage tools'
 arch=('x86_64')

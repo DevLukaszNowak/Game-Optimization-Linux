@@ -1,4 +1,4 @@
-# Game Optimization Linux 2.5.1 Beta
+# Game Optimization Linux 2.6.0 Beta
 
 This prerelease contains the HelixSR, Aqueous and desktop GUI changes validated from the Arch-tested v6 candidate. It targets x86_64 Linux and keeps the existing application ID and package name so it can update an installed 2.5.x build.
 
@@ -13,11 +13,11 @@ This prerelease contains the HelixSR, Aqueous and desktop GUI changes validated 
 
 | File | Use |
 | --- | --- |
-| `GameOpti-2.5.1-x86_64.flatpak` | Flatpak desktop application with app ID `io.github.DevVoidPL.GameOptimizationLinux` |
-| `Game-Optimization-Linux-2.5.1-x86_64.AppImage` | Portable desktop application |
-| `gameopti-2.5.1-1.fc45.x86_64.rpm` | Fedora 45 package |
-| `gameopti-2.5.1-1-x86_64.pkg.tar.zst` | Arch Linux package |
-| `gameopti-2.5.1.tar.gz` | Source archive |
+| `GameOpti-2.6.0-x86_64.flatpak` | Flatpak desktop application with app ID `io.github.DevVoidPL.GameOptimizationLinux` |
+| `Game-Optimization-Linux-2.6.0-x86_64.AppImage` | Portable desktop application |
+| `gameopti-2.6.0-1.fc45.x86_64.rpm` | Fedora 45 package |
+| `gameopti-2.6.0-1-x86_64.pkg.tar.zst` | Arch Linux package |
+| `gameopti-2.6.0.tar.gz` | Source archive |
 | `SHA256SUMS` | Checksums for the release assets |
 
 ## Verification

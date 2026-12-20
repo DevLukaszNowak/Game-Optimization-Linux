@@ -19,7 +19,7 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
-    <release version="2.5.1" date="2026-12-20" type="development">
+    <release version="2.6.0" date="2026-12-20" type="development">
       <description>HelixSR installation fixes, selectable Aqueous versions, fullscreen and cursor capture improvements, and lower CPU use while the desktop GUI is hidden.</description>
     </release>
     <release version="2.5.0" date="2026-12-12" type="stable">

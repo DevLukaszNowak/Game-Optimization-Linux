@@ -4,7 +4,7 @@
 %global debug_package %{nil}
 
 Name:           gameopti
-Version:        2.5.1
+Version:        2.6.0
 Release:        1%{?dist}
 Summary:        Linux game library, launch profiles and storage tools
 License:        MIT AND LGPL-2.1-or-later
