@@ -28,6 +28,6 @@ pkgbase = gameopti
 	optdepends = compsize: Btrfs physical size measurement
 	options = !debug
 	source = gameopti-2.6.0.tar.gz
-	sha256sums = 752af8a1f5a001bc80273ec30333a6939b128e3b8b1309f89834a887982babd9
+	sha256sums = 6d4db0d01c019fc4d8a6e109add8412c458eb3380279bfb2f9c16375935ed39c
 
 pkgname = gameopti
