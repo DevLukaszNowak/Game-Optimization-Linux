@@ -386,4 +386,4 @@ GameOpti does not bypass anti-cheat. Compatibility warnings are not a mechanism 
 | Frame generation | `services/frame_generation.py`, `services/frame_generation_artifacts.py`, `services/frame_generation_isolation.py` |
 | Post-processing | `services/post_processing.py`, `services/post_processing_artifacts.py`, `services/post_processing_catalog.py` |
 | Aqueous | `services/aqueous.py` |
-| Flatpak build and release packaging | `flatpak/README.md`, `flatpak/` |
+| Package formats | Release assets on the [2.6.0 Beta page](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0) |

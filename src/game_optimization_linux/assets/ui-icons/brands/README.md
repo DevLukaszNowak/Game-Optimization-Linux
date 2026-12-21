@@ -8,8 +8,8 @@ License declared in the original SVG metadata: [CC BY 4.0](https://creativecommo
 [Original SVG in the MangoHud repository](https://github.com/flightlessmango/MangoHud/blob/0292bf169e0e89b474494b1f31ac1a783edebc9b/data/io.github.flightlessmango.mangohud.svg).
 Verified on 2026-10-18; SHA-256:
 `5ff38b7e77f7501c35c6a23b5b10140c483ab080b49ceea1076ef9fe5fd19a43`.
-The untouched source, including its metadata, is retained in
-`scripts/icon-sources/mangohud-original.svg` at the repository root.
+The untouched source, including its metadata, is retained with the private
+release materials.
 
 `mangohud.svg` is the Qt-compatible copy: off-canvas variants and problematic
 nested clipping were removed. Visible path coordinates, their group transforms,

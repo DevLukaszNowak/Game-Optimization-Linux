@@ -35,11 +35,6 @@ reports export-ignore
 reports/** export-ignore
 tools export-ignore
 tools/** export-ignore
-flatpak/test_*.py export-ignore
-flatpak/desktop_entry.py export-ignore
-flatpak/desktop_release.py export-ignore
-flatpak/export-desktop.py export-ignore
-scripts/package-smoke.py export-ignore
 docs/development-*.md export-ignore
 docs/*verification*.md export-ignore
 docs/*preparation*.md export-ignore

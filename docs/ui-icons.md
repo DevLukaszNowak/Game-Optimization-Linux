@@ -7,10 +7,10 @@ strokes, gradients, translucency, filters, text or `currentColor`: every file
 is a 24 × 24 `viewBox` with plain `<path>` elements in one or two concrete
 colours, which Qt's SVG renderer rasterises exactly from 16 px to 4K tiles.
 
-Source geometry lives as Python polygons in `scripts/build-facet-icons.py`,
-which writes every packaged SVG and the Desktop `manifest.json`. The script
-uses only the standard library. Brand artwork (Steam, Heroic, Lutris,
-MangoHud, OptiScaler wordmark) is never generated; see `assets/ui-icons/brands/`.
+Source geometry is maintained with the private release materials and written
+into the packaged SVG files and Desktop `manifest.json`. Brand artwork (Steam,
+Heroic, Lutris, MangoHud, OptiScaler wordmark) is never generated; see
+`assets/ui-icons/brands/`.
 
 ## Visual contract
 
@@ -61,10 +61,7 @@ MangoHud, OptiScaler wordmark) is never generated; see `assets/ui-icons/brands/`
 
 ## Rebuild and verify
 
-```bash
-python3 scripts/build-facet-icons.py            # regenerate assets
-python3 scripts/build-facet-icons.py --check    # fail if packaged files drift
-```
+Generated icon assets are checked before each public release.
 
 `UiIcons.qml` picks Desktop light variants; `UiIcon.qml` keeps MultiEffect
 tinting for coloured buttons. Historical

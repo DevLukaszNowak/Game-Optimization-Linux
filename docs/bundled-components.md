@@ -17,11 +17,10 @@ dependencies.
 | Python 3.13.18 (AppImage) | [CPython source](https://github.com/python/cpython/tree/v3.13.18) and [standalone build](https://github.com/astral-sh/python-build-standalone/releases/tag/20261110) |
 | Type 2 runtime (AppImage) | [AppImage runtime source](https://github.com/AppImage/type2-runtime) |
 
-The [Flatpak manifest](../flatpak/io.github.DevVoidPL.GameOptimizationLinux.yml)
-lists the Python wheels and their digests. The [AppImage builder](../packaging/appimage/build.py)
-uses those wheels with libraries from Ubuntu 22.04. The AppImage contains
-the Ubuntu copyright notices for baseline libraries. Their corresponding
-sources are in the [Ubuntu source archive](https://archive.ubuntu.com/ubuntu/pool/).
+The 2.6.0 release assets contain the Flatpak and AppImage builds with their
+pinned dependencies. The AppImage uses libraries from Ubuntu 22.04 and includes
+the corresponding copyright notices. Their sources are in the [Ubuntu source
+archive](https://archive.ubuntu.com/ubuntu/pool/).
 
 Game-specific graphics components such as HelixSR models, OptiScaler and
 Lossless Scaling files come from separate downloads or existing user
