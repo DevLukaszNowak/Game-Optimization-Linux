@@ -4,22 +4,11 @@
 
 # Game-Optimization-Linux
 
-GameOpti is a Linux desktop app by **DevŁukaszNowak** for managing game optimizations, compressing game files and analyzing performance. Configure launch profiles, graphics tools and resource settings per game, compare MangoHud recordings, then start the game through Steam or another supported launcher.
+[**Download 2.6.0 Beta**](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0) for Linux x86_64. Choose AppImage, Flatpak, Fedora RPM or Arch package in the release assets. [**2.4.0 Stable**](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.4.0) is also available.
 
-**[Website, features and documentation](https://devlukasznowak.github.io/Game-Optimization-Linux/)**
+GameOpti is a Linux desktop app by **DevŁukaszNowak**. Set up launch and graphics profiles per game, compress game files and compare MangoHud recordings.
 
-## Download and run
-
-The public release is **2.4.0** for Linux x86_64. Download a [Flatpak, AppImage or Arch package](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.4.0). For the Flatpak:
-
-```sh
-flatpak install --user ./GameOpti-2.4.0-x86_64.flatpak
-flatpak run io.github.DevVoidPL.GameOptimizationLinux
-```
-
-See the [installation and first launch guide](https://devlukasznowak.github.io/Game-Optimization-Linux/documentation.html#install) for prerequisites and Steam setup.
-
-**2.5.0 Huge Fix Update** is in preparation. Its new features are marked as a preview on the website.
+[Website and installation guide](https://devlukasznowak.github.io/Game-Optimization-Linux/)
 
 ![GameOpti showing four Steam games in a Btrfs test library](site/assets/library.webp)
 
