@@ -82,6 +82,8 @@ h3 { font-size: clamp(1.45rem, 2.45vw, 1.9rem); }
 .steps li::marker { color: var(--mint); font-weight: 700; }
 .downloads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-block: 1.45rem 1rem; }
 .downloads .button { justify-content: flex-start; }
+.download-channel { margin-top: 1.6rem; }
+.download-channel + .download-channel { padding-top: 1.6rem; border-top: 1px solid var(--line); }
 
 .page-top { padding-block: clamp(2.3rem, 6vw, 5rem) clamp(1.9rem, 4vw, 3rem); }
 .page-top h1 { font-size: clamp(3.1rem, 6vw, 5.4rem); }

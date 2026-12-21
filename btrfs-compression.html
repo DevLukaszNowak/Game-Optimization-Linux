@@ -51,7 +51,7 @@
         <section id="workflow">
           <h2>Analyze, choose a profile and verify</h2>
 <ol class="steps">
-            <li>Open the game’s <strong>Compression</strong> tab. Check that the detected filesystem is <strong>btrfs</strong>. In the 2.5.0 preview, the <strong>Auto</strong> method selector displays the chosen method. For an ordinary Btrfs library it normally chooses native compression.</li>
+            <li>Open the game’s <strong>Compression</strong> tab. Check that the detected filesystem is <strong>btrfs</strong>. In the 2.6.0 Beta, the <strong>Auto</strong> method selector displays the chosen method. For an ordinary Btrfs library it normally chooses native compression.</li>
             <li>Run <strong>Analyze compression</strong> to estimate the benefit and see how much data could be rewritten. Analysis reads samples and checks the library state. Review the space estimate and shared-extent warnings.</li>
             <li>Let Steam finish library updates, then close Steam and the game. Keep them closed until verification finishes. Pick a compression level. If the estimate justifies the rewrite, choose <strong>Compress Game</strong> and review the confirmation.</li>
             <li>For a before-and-after result, have host <code>compsize</code> and the Polkit helper ready before starting the rewrite. GameOpti attempts the measurement during compression. Use <strong>Verify compression</strong> afterwards to check the current state and review the operation in the history. Steam’s file verification is a separate check for missing or damaged game files.</li>
@@ -66,7 +66,7 @@
             <a class="capture-link" href="assets/cyberpunk-btrfs.webp" aria-label="Open the full-size Btrfs screenshot">
               <img src="assets/cyberpunk-btrfs.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="The Compression tab detecting Btrfs in a Cyberpunk 2077 test library and selecting native compression">
             </a>
-            <figcaption>Native Btrfs selected in the 2.5.0 preview on a Btrfs test volume.</figcaption>
+            <figcaption>Native Btrfs selected on a Btrfs test volume.</figcaption>
           </figure>
         </section>
         <section id="measurement">
@@ -93,7 +93,7 @@
     <div class="wrap footer-inner">
       <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
       <div class="footer-links">
-        <a href="release-2.5.0.html">Release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">2.6.0 Beta release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
         <a href="https://paypal.me/lukaszNowakPL">Donate</a>
       </div>
