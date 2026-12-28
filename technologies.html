@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101318">
+  <meta name="theme-color" content="#0d0e10">
   <meta name="description" content="Learn which Linux tools GameOpti uses for compression, graphics and measurements.">
   <title>Technologies | GameOpti</title>
   <link rel="icon" href="assets/logo.png" type="image/png">
@@ -16,12 +16,12 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
-      <a href="features.html">Features</a>
-      <a href="comparisons.html">Comparisons</a>
-      <a href="technologies.html" aria-current="page">Technologies</a>
-      <a href="documentation.html">Documentation</a>
+        <a href="features.html">Features</a>
+        <a href="comparisons.html">Comparisons</a>
+        <a href="technologies.html" aria-current="page">Technologies</a>
+        <a href="documentation.html">Documentation</a>
       </nav>
-      <a class="header-download button button-small" href="index.html#download">Download</a>
+      <a class="button button-small" href="index.html#download">Download</a>
     </div>
   </header>
   <main id="content">
@@ -36,7 +36,7 @@
           <li><a href="#steam-runner">Steam runner</a></li>
           <li><a href="#storage">Storage</a></li>
           <li><a href="#smart-gpu">Smart GPU Scope and VRAM</a></li>
-          <li><a href="#mangohud">MangoHud</a></li>
+          <li><a href="#versehud">VerseHUD</a></li>
           <li><a href="#graphics">Graphics and frame generation</a></li>
           <li><a href="#compositors">Compositors</a></li>
         </ul>
@@ -45,13 +45,13 @@
 <section id="steam-runner">
           <h2>Steam runner</h2>
           <p>The runner reads the game profile at launch. Steam keeps handling the game, its Proton version and the launch arguments. GameOpti backs up the Launch Options it edits so you can restore them per game.</p>
-          <p>The full Flatpak registers the stable app ID <code>io.github.DevVoidPL.GameOptimizationLinux</code>. Host requirements and requirements inside a launcher Flatpak are checked separately.</p>
+          <p>The Flatpak registers the stable app ID <code>io.github.DevVoidPL.GameOptimizationLinux</code>. Host requirements and requirements inside a launcher Flatpak are checked separately.</p>
         </section>
         <section id="storage">
           <h2>Storage</h2>
           <dl class="details-list">
             <dt>Native Btrfs</dt><dd>Btrfs compresses file extents with Zstandard. GameOpti can estimate compressibility, check shared extents, apply a level and verify the result. Optional <code>compsize</code> measures physical usage. <a href="btrfs-compression.html">Native Btrfs guide</a></dd>
-            <dt>SquashFS</dt><dd><code>mksquashfs</code> builds a read-only archive. <code>squashfuse</code> and <code>fuse-overlayfs</code> expose a writable view of the Steam library. The candidate Flatpak includes <code>mksquashfs</code> 4.7.5. The mount helpers run on the host.</dd>
+            <dt>SquashFS</dt><dd><code>mksquashfs</code> builds a read-only archive. <code>squashfuse</code> and <code>fuse-overlayfs</code> expose a writable view of the Steam library. The Flatpak includes <code>mksquashfs</code>. The mount helpers run on the host. The system also needs FUSE 3, and native packages of GameOpti need <code>squashfs-tools</code>. The app lists what is missing. GameOpti picks this method automatically for native (non-Flatpak) Steam libraries on ext4 and XFS. On Btrfs, native compression is the default.</dd>
           </dl>
           <p>GameOpti can also analyze installed files for optional cleanup, such as language files and leftover logs. That workflow classifies files separately from filesystem compression. Review the plan before moving anything to quarantine.</p>
           <p><a href="documentation.html#compression">Choose a method and plan recovery</a></p>
@@ -62,16 +62,16 @@
           <p>GPU Memory Protection uses the Linux device-memory controller on supported systems. It gives the game’s allocations best-effort protection under memory pressure. The advanced panel reports whether the running game actually received protection.</p>
           <p><a href="smart-gpu-scope.html">CPU modes, GPU memory setup and testing</a></p>
         </section>
-        <section id="mangohud">
-          <h2>MangoHud</h2>
-          <p>Use MangoHud as an in-game overlay or to record metrics in a CSV. GameOpti can compare periodic frametime samples from two saved sessions. Supported MangoHud builds allow PCI device selection for monitoring.</p>
-          <p>When frame generation is active, where MangoHud loads in the layer chain determines whether it counts game frames or output frames. Write that down when comparing FPS.</p>
-          <p><a href="https://github.com/flightlessmango/MangoHud">MangoHud documentation</a></p>
+        <section id="versehud">
+          <h2 id="mangohud">VerseHUD</h2>
+          <p>GameOpti bundles the VerseHUD engine for recording frame times, CPU, GPU, RAM and VRAM readings when the driver exposes them. Recordings are .gobench files and last at most one hour. GameOpti also imports old MangoHud CSV logs.</p>
+          <p>The engine records Vulkan games, including Direct3D games run through Proton with DXVK or VKD3D-Proton. OpenGL games are not recorded. For an on-screen overlay, use VerseHUD, a separate free program. GameOpti no longer manages MangoHud.</p>
+          <p><a href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD website</a> · <a href="https://github.com/DevLukaszNowak/VerseHUD">VerseHUD on GitHub</a></p>
         </section>
         <section id="graphics">
           <h2>Graphics and frame generation</h2>
-          <p>OptiScaler can replace a supported in-game upscaler or frame generation path. The preview shows the saved choices beside upscaler and FG activity confirmed by the latest game log, with any fallback reason the log reports.</p>
-          <p>GameOpti manages per-game HelixSR setup for supported DX12 titles. It also integrates Vulkan frame-generation layers including MAKO Renderer, lsfg-vk and afmf-linux. Support depends on the game, the layer and its launch environment.</p>
+          <p>OptiScaler can replace a supported in-game upscaler or frame generation path. GameOpti shows the saved choices beside upscaler and FG activity confirmed by the latest game log, with any fallback reason the log reports.</p>
+          <p>GameOpti manages per-game HelixSR setup for supported games. HelixSR frame generation needs DX12. It also integrates Vulkan frame-generation layers including MAKO Renderer, lsfg-vk and afmf-linux. Support depends on the game, the layer and its launch environment.</p>
           <p>Managed MAKO 5.5 runs in SDR with a native launcher. Its own MAKO FG V1.30 model can be configured without the optional Lossless Scaling DLL. GameOpti fetches the official MAKO package on request and verifies its checksum. The renderer and model have separate licenses.</p>
           <p><a href="https://github.com/optiscaler/OptiScaler">OptiScaler</a> · <a href="https://github.com/lonewolf0622/HelixSR">HelixSR</a> · <a href="https://github.com/eugeniosegala/MAKO/releases/tag/render-v5.5.0">MAKO 5.5</a></p>
         </section>
@@ -89,10 +89,11 @@
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <p>GameOpti by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a>. Game titles and cover art belong to their respective owners.</p>
       <div class="footer-links">
-        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">2.6.0 Beta release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0">2.7.0 release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD</a>
         <a href="https://paypal.me/lukaszNowakPL">Donate</a>
       </div>
     </div>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101318">
+  <meta name="theme-color" content="#0d0e10">
   <meta name="description" content="Install GameOpti, connect a Steam game, manage compression and record a performance comparison.">
   <title>Documentation | GameOpti</title>
   <link rel="icon" href="assets/logo.png" type="image/png">
@@ -16,12 +16,12 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
-      <a href="features.html">Features</a>
-      <a href="comparisons.html">Comparisons</a>
-      <a href="technologies.html">Technologies</a>
-      <a href="documentation.html" aria-current="page">Documentation</a>
+        <a href="features.html">Features</a>
+        <a href="comparisons.html">Comparisons</a>
+        <a href="technologies.html">Technologies</a>
+        <a href="documentation.html" aria-current="page">Documentation</a>
       </nav>
-      <a class="header-download button button-small" href="index.html#download">Download</a>
+      <a class="button button-small" href="index.html#download">Download</a>
     </div>
   </header>
   <main id="content">
@@ -38,22 +38,30 @@
           <li><a href="#compression">Compression and recovery</a></li>
           <li><a href="#profiles">Graphics and resource profiles</a></li>
           <li><a href="#measurements">Record and compare</a></li>
+          <li><a href="#settings-analysis">Settings analysis and cause plans</a></li>
           <li><a href="#troubleshooting">Troubleshooting</a></li>
         </ul>
       </nav>
       <div class="prose">
 <section id="install">
           <h2>Install GameOpti</h2>
-          <p>Choose <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.4.0">2.4.0 Stable</a> or <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">2.6.0 Beta</a> for Linux x86_64. Download the package and <code>SHA256SUMS</code> from the same release. The beta includes AppImage, Flatpak, Fedora RPM and an Arch package.</p>
-          <p>Install Flatpak through your distribution if you need it. In a terminal, open the download directory and check the archive against the published checksum.</p>
+          <p>Download a package and <code>SHA256SUMS</code> from the <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0">2.7.0 release</a>. GameOpti runs on Linux x86_64 and is not on Flathub.</p>
+          <p>In a terminal, open the download directory and check the file against the published checksum.</p>
           <div class="command"><pre><code>sha256sum --ignore-missing -c SHA256SUMS</code></pre></div>
-          <p>Once the Flatpak reports <code>OK</code>, install it. The example uses 2.4.0 Stable. For the beta, use <code>GameOpti-2.6.0-x86_64.flatpak</code> in the install command. Flathub supplies the Freedesktop 25.08 runtime.</p>
+          <h3>Flatpak</h3>
+          <p>Install Flatpak through your distribution if you need it. Once the check reports <code>OK</code>, install the bundle. Flathub supplies the Freedesktop runtime it needs.</p>
           <div class="command"><pre><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user --bundle ./GameOpti-2.4.0-x86_64.flatpak
-flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre></div>
-          <p>If <code>stable</code> is already installed in the same scope, add <code>--reinstall</code> to the install command.</p>
-          <p>For <strong>AppImage</strong>, mark the file executable and run it. On <strong>Fedora 45</strong>, install the beta RPM with <code>sudo dnf install ./gameopti-2.6.0-1.fc45.x86_64.rpm</code>. On <strong>Arch Linux</strong>, use <code>sudo pacman -U</code> with the downloaded package on an up-to-date system. Flatpak and native packages store profiles in different directories. Back up your profiles before changing package formats.</p>
-          <p><a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/blob/v2.4.0/docs/install-2.4.0.md">2.4.0 Stable installation and migration guide</a></p>
+flatpak install --user --bundle ./GameOpti-2.7.0-x86_64.flatpak
+flatpak run --user io.github.DevVoidPL.GameOptimizationLinux</code></pre></div>
+          <p>If GameOpti is already installed in the same scope, add <code>--reinstall</code> to the install command.</p>
+          <h3>AppImage, Fedora and Arch</h3>
+          <dl class="details-list">
+            <dt>AppImage</dt><dd>Needs glibc 2.35 or newer. Mark <code>Game-Optimization-Linux-2.7.0-x86_64.AppImage</code> executable and run it.</dd>
+            <dt>Fedora 45</dt><dd><code>sudo dnf install ./gameopti-2.7.0-1.fc45.x86_64.rpm</code></dd>
+            <dt>Arch Linux</dt><dd><code>sudo pacman -U ./gameopti-2.7.0-1-x86_64.pkg.tar.zst</code> on an up-to-date system.</dd>
+          </dl>
+          <p>Flatpak and native packages store profiles in different directories. Back up your profiles before changing package formats.</p>
+          <p><a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/blob/v2.4.0/docs/install-2.4.0.md">Moving from 2.4.0: installation and migration notes</a></p>
         </section>
 
         <section id="steam">
@@ -69,32 +77,32 @@ flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre
 
         <section id="compression">
           <h2>Compression and recovery</h2>
-          <p>Close the game. Open <strong>Compression</strong> and read <strong>Detected filesystem</strong>. <strong>Analyze compression</strong> reads the library and estimates the work before any files are rewritten. Check the amount of data and free space required before confirming.</p>
+          <p>Close the game. Check the filesystem under the game title and open <strong>Compression</strong>. <strong>Analyze compression</strong> reads the library and estimates the work before any files are rewritten. Check the amount of data and free space required before confirming.</p>
           <h3>Native Btrfs</h3>
-          <p>In the 2.6.0 Beta, <strong>Auto</strong> normally selects native compression on Btrfs. Choose a compression level, review any shared-extent warnings and confirm <strong>Compress Game</strong>. When the host has <code>compsize</code> and the required permission helper, GameOpti can compare physical usage before and after the operation.</p>
+          <p>On Btrfs, <strong>Auto</strong> selects native compression. Choose a compression level, review any shared-extent warnings and confirm <strong>Compress Game</strong>. Compression works without <code>compsize</code>; only the exact size and saving cannot be measured.</p>
+          <p><strong>Verify compression</strong> is a basic check and does not run <code>compsize</code>. <strong>Exact measurement</strong> does, asks for the administrator password and shows the reason if it cannot run. Flatpak and installs with the measurement helper can measure before and after compression and may ask for the password. A native install without the helper does not ask during manual compression, so press <strong>Exact measurement</strong> before and after.</p>
           <p>Btrfs stores compressed extents behind the regular files in your library. Keep an independent backup if you need a byte-for-byte recovery of the original game data. For missing or corrupt game files, use Steam's file verification after you confirm the correct library is available.</p>
           <p><a href="btrfs-compression.html">Native Btrfs profiles, measurements and shared extents</a></p>
           <h3 id="squashfs">SquashFS with a writable layer</h3>
-          <p>The 2.6.0 Beta offers this method for supported ext4 and Btrfs libraries when the Steam client runs on the host. GameOpti itself can run from a Flatpak. GameOpti archives the selected game with Zstandard and mounts a writable view of the library's <code>steamapps</code>. Steam writes updates into that view. New XFS libraries still need verification.</p>
+          <p>GameOpti picks this method automatically for native (non-Flatpak) Steam libraries on ext4 and XFS. On Btrfs, native compression is the default. GameOpti itself can run from a Flatpak. GameOpti archives the selected game with Zstandard and mounts a writable view of the library's <code>steamapps</code>. Steam writes updates into that view. Newly created XFS libraries still need verification.</p>
           <ol class="steps">
-            <li>If the method is unavailable, open <strong>Settings</strong> and read the reported host requirements. Typical dependencies are <code>squashfuse</code>, <code>fuse-overlayfs</code>, <code>fusermount3</code> and access to <code>/dev/fuse</code>. The candidate Flatpak supplies <code>mksquashfs</code>.</li>
+            <li>Install <code>squashfuse</code>, <code>fuse-overlayfs</code> and FUSE 3 (<code>fusermount3</code>) on the system and check access to <code>/dev/fuse</code>. Native packages of GameOpti also need <code>squashfs-tools</code>; the Flatpak includes <code>mksquashfs</code>. If something is missing, GameOpti lists it.</li>
             <li>Exit Steam and all games that use the library. Review the space needed for staging and recovery. Choose <strong>Compress game</strong> and reopen Steam only after the mount is ready.</li>
             <li>If the mount goes offline, keep Steam closed and choose <strong>Remount library</strong>. To return to a regular directory, choose <strong>Restore regular files</strong> with Steam still closed. Reopen Steam after GameOpti reports that the mount is ready or the restore is complete. Confirm the game is in the intended library and starts before considering removal of recovery data.</li>
           </ol>
-          <p class="callout">The retained original uses disk space. The archive size covers only one part of the full operation. <a href="release-2.5.0.html#verification">See which recovery cases have been tested</a>.</p>
+          <p class="callout">The retained original uses disk space. The archive size covers only one part of the full operation. <a href="release-2.5.0.html#verification">Recovery cases tested in 2.5.0</a>.</p>
           <figure>
-            <a class="capture-link" href="assets/cyberpunk-btrfs.webp" aria-label="Open the full-size compression screenshot">
-              <img src="assets/cyberpunk-btrfs.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="Cyberpunk 2077 in GameOpti with the Compression tab detecting Btrfs and selecting native compression">
-            </a>
-            <figcaption>Native compression selected automatically for the Btrfs test library.</figcaption>
-          </figure>
+          <a class="capture-link" href="assets/screens/compression.webp" aria-label="Open the full-size screenshot: Compression tab for Grand Theft Auto IV on ext4, with SquashFS selected automatically">
+            <img src="assets/screens/compression.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="Compression tab for Grand Theft Auto IV on ext4, with SquashFS selected automatically">
+          </a>
+        </figure>
         </section>
 
         <section id="profiles">
           <h2>Graphics and resource profiles</h2>
-          <p>After the game launches normally through Steam, change one setting at a time. Open the game’s <strong>Optimization</strong> tab and use <strong>Launch plan preview</strong> to see what the saved profile adds to the next start.</p>
+          <p>After the game launches normally through Steam, change one setting at a time. Open the game’s <strong>Launch &amp; Proton</strong> tab, which has Proton, Compositor and Launch options sections. <strong>Launch plan preview</strong> shows what the saved profile adds to the next start.</p>
           <dl class="details-list">
-            <dt>CPU contention</dt><dd>Try Smart GPU Scope in Monitor mode first. Use Balanced for a second run if background CPU work coincides with stutter. <a href="smart-gpu-scope.html">Smart GPU Scope and GPU Memory Protection</a></dd>
+            <dt>CPU contention</dt><dd>In <strong>Optimize → GPU optimization</strong>, try Smart GPU Scope in Monitor mode first. Use the Balanced mode for a second run if background CPU work coincides with stutter. <a href="smart-gpu-scope.html">Smart GPU Scope and GPU Memory Protection</a></dd>
             <dt>Window and scaling</dt><dd>Choose a compositor and start with defaults. Once it works, set the game resolution or nested window size and check it in the same scene. <a href="aqueous.html">Aqueous setup</a></dd>
             <dt>Upscaling and interpolation</dt><dd>Check game compatibility before installing a graphics tool. Use one frame generation path and check the log or overlay for the mode that actually started. <a href="technologies.html#graphics">Graphics and frame generation</a></dd>
           </dl>
@@ -103,13 +111,31 @@ flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre
         <section id="measurements">
           <h2>Record and compare</h2>
           <ol class="steps">
-            <li>Check that MangoHud is available to the launcher that starts the game. In the 2.6.0 Beta, choose a PCI device to monitor if your version and driver support it. The selection applies to measurement only.</li>
-            <li>In <strong>Optimization → Auto optimization</strong> (called <strong>Recommendations</strong> in the side navigation), open <strong>Measured optimization</strong>, choose a goal and click <strong>Launch and record baseline</strong>. Play a repeatable scene for at least 90 seconds and exit normally.</li>
-            <li>Apply one candidate change with a restore point. Record the same scene with the same resolution, render settings, driver and game build where possible. If the experiment changes resolution or image quality on purpose, document it.</li>
-            <li>In the 2.6.0 Beta, choose <strong>Compare saved frametime sessions</strong>, select two records and choose a sample to see its time and frametime. You can also bring in an existing CSV with <strong>Performance analysis → Import MangoHud log</strong>.</li>
+            <li>Connect the game to the GameOpti runner. The VerseHUD recording engine is built in, so there is nothing else to install. It records Vulkan games, including Direct3D games through DXVK or VKD3D-Proton. OpenGL games are not recorded. GameOpti does not record when it detects anti-cheat. For Lutris games, record with VerseHUD and use <strong>Import recording</strong>.</li>
+            <li>Open <strong>Optimize → Benchmark</strong> and click <strong>Record baseline</strong>. Play a repeatable scene for at least 90 seconds and exit normally.</li>
+            <li>Change one thing. Record the same scene with <strong>Record comparison</strong>, keeping the resolution, settings, driver and game build the same where you can.</li>
+            <li>Under <strong>Frametime comparison</strong>, select Session A and Session B. Click a point on the chart to see its time and frametime. <strong>Import recording</strong> opens <code>.gobench</code> files and old MangoHud CSV logs.</li>
           </ol>
-          <p>The horizontal axis shows seconds since the first valid logged sample, which may have been recorded during loading. The vertical axis shows frame times in milliseconds. GameOpti requests a 100 ms recording interval. Imported CSVs may use other intervals. If a log has no timestamps, the comparison uses sample numbers. Periodic samples can miss short spikes. Keep the CSV files and record the hardware and test conditions if you share results.</p>
-          <p><a href="comparisons.html">See the compression measurements and how they were collected</a></p>
+          <p>The horizontal axis shows seconds since the first valid sample, which may have been recorded during loading. The vertical axis shows frame times in milliseconds. GameOpti records every frame, and in these VerseHUD recordings it counts stutters against neighbouring frames. MangoHud CSV files contain periodic samples, often every 100 ms, and can miss short spikes. Stutters in imported CSV logs are not counted that way. If a log has no timestamps, the chart uses sample numbers.</p>
+          <p><strong>Optimize → Measured optimization</strong> proposes one change at a time, applies it with a restore point and compares a second session with your baseline. You keep the change or revert it.</p>
+          <h3 id="versehud">MangoHud and VerseHUD</h3>
+          <p>Since 2.7.0, GameOpti no longer manages MangoHud. For an overlay there is now a separate project. <a href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD</a> is a light performance overlay with built-in benchmarks and frametime analysis, in the spirit of CapFrameX and MSI Afterburner. Its source is <a href="https://github.com/DevLukaszNowak/VerseHUD">on GitHub</a>.</p>
+          <p>Your MangoHud installation and its config files stay as they are. While GameOpti records a session, it switches the MangoHud overlay off for that run.</p>
+        </section>
+
+        <section id="settings-analysis">
+          <h2>Settings analysis and cause plans</h2>
+          <h3>Settings analysis</h3>
+          <p>GameOpti reads and writes settings files for Cyberpunk 2077, Dying Light 2 and compatible Unreal Engine games. In The Witcher 3 only motion blur can be changed for now. In other games, change settings in the game menu.</p>
+          <ol class="steps">
+            <li>Open <strong>Optimize → Game settings</strong> and choose <strong>Analyze Game</strong>. Pick the <strong>Quality</strong> or <strong>Performance</strong> goal. You can set a target FPS or leave it automatic. No recording is needed.</li>
+            <li>Tick the settings to change and choose their values, or use <strong>Select recommended</strong>.</li>
+            <li>Close the game and choose <strong>Apply selected</strong>. GameOpti backs up the files before it writes them. <strong>Revert settings bundle</strong> undoes the change.</li>
+          </ol>
+          <p>To check the effect on frame rate, record the same scene in <strong>Benchmark</strong> before and after applying.</p>
+          <h3>Plan by detected cause</h3>
+          <p>After a recording, <strong>Optimize → Measured optimization</strong> lists launch changes and manual steps for what it showed, such as a processor or graphics card limit, memory pressure or uneven frame pacing. Apply the launch changes and record one comparison in the same scene. GameOpti first checks that nothing got worse. The changes stay if average FPS rises by at least 5%, the 1% lows rise by at least 10%, or stutters drop clearly. Otherwise GameOpti reverts them and shows the reason.</p>
+          <p>You can apply a settings plan together with the launch changes and judge both with one comparison. An FPS limit is measured on its own, because it would hide the gain from graphics settings.</p>
         </section>
 
         <section id="troubleshooting">
@@ -117,10 +143,10 @@ flatpak run --user io.github.DevVoidPL.GameOptimizationLinux//stable</code></pre
           <h3>Steam opens but the game does not</h3>
           <p>Check that the Steam account matches the one selected during setup. If you changed the GameOpti package or Flatpak branch, reopen the intended GameOpti installation and apply the connection again. Try <strong>Restore</strong> to check whether the original Steam command still works.</p>
           <h3>The game stops when Aqueous is enabled</h3>
-          <p>In <strong>Optimization → Compositor</strong>, try <strong>None</strong> for the next launch. Keep the same game and mod settings so only the compositor changes. If the game works, record the GPU, driver and exact Aqueous error. If you can reproduce the error with the 2.6.0 Beta, the launch report can capture what the compositor received.</p>
+          <p>In <strong>Launch &amp; Proton → Compositor</strong>, try <strong>None</strong> for the next launch. Keep the same game and mod settings so only the compositor changes. If the game works, record the GPU, driver and exact Aqueous error. If you can reproduce the error, the launch report can capture what the compositor received.</p>
           <details id="aqueous-report" open>
             <summary>Collect an Aqueous launch report</summary>
-            <p>Use the 2.6.0 Beta Flatpak and a game profile with Aqueous enabled. Replace <code>1091500</code> with your game’s Steam AppID. Save the compositor profile, then run these commands to enable the report.</p>
+            <p>Use the Flatpak and a game profile with Aqueous enabled. Replace <code>1091500</code> with your game’s Steam AppID. Save the compositor profile, then run these commands to enable the report.</p>
             <div class="command"><pre><code>profile="$HOME/.var/app/io.github.DevVoidPL.GameOptimizationLinux/config/game-optimization-linux/games/1091500"
 test -f "$profile/scope.json" &amp;&amp; touch "$profile/scope-launch-diagnostics.enabled"</code></pre></div>
             <p>Press <strong>Play</strong> in native Steam, wait for the failure or close the game, then run these commands in the same terminal.</p>
@@ -130,8 +156,8 @@ rm "$profile/scope-launch-diagnostics.enabled"</code></pre></div>
           </details>
           <h3>Steam thinks a compressed game is missing</h3>
           <p>Exit Steam before retrying. Check the library mount in <strong>Compression</strong>. If <strong>Remount library</strong> fails, check host tools and FUSE access and try <strong>Restore regular files</strong>. If both actions fail, leave Steam closed and keep the recovery directory beside <code>steamapps</code>. Report the error shown by GameOpti.</p>
-          <h3>MangoHud or an upscaler shows no result</h3>
-          <p>Check MangoHud in the same launcher environment and game architecture. A host installation alone does not provide MangoHud inside Steam Flatpak. In the 2.6.0 Beta, check the OptiScaler log timestamp against your profile change. Run the game again if the log is older.</p>
+          <h3>A recording or an upscaler shows no result</h3>
+          <p>Start the game through the GameOpti runner and check that it uses Vulkan. A recording lasts at most one hour. For an upscaler, check the OptiScaler log timestamp against your profile change. Run the game again if the log is older.</p>
           <p><a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/issues">Report a problem on GitHub</a></p>
         </section>
       </div>
@@ -139,10 +165,11 @@ rm "$profile/scope-launch-diagnostics.enabled"</code></pre></div>
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <p>GameOpti by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a>. Game titles and cover art belong to their respective owners.</p>
       <div class="footer-links">
-        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">2.6.0 Beta release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0">2.7.0 release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD</a>
         <a href="https://paypal.me/lukaszNowakPL">Donate</a>
       </div>
     </div>
