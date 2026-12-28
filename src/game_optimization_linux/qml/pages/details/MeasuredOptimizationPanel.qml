@@ -16,11 +16,16 @@ SurfaceCard {
     readonly property string gameId: String(gameData && gameData.id || "")
     property var info: ({})
     property string errorMessage: ""
+    property bool showFrametimeHistory: true
     property bool technicalOpen: false
     property bool historyOpen: false
     property bool busy: false
     // Draft values, changed only by the user.
     property string goal: ""
+    // Initial goal before the user picks one here (the settings tab's analysis goal).
+    property string inheritedGoal: ""
+    property bool goalPickerOpen: false
+    property bool systemOpen: false
     property int fpsFloor: 60
     property bool qualityConsent: false
     property bool explicitExperiments: false
@@ -47,6 +52,9 @@ SurfaceCard {
     readonly property var candidate: (flowState === "baseline_ready" ? (info.proposal || ({})) : (workflow.candidate || ({})))
     readonly property bool activeWorkflow: Boolean(info.active)
     readonly property bool recording: flowState === "baseline_recording" || flowState === "candidate_recording"
+    // Older backends do not report it; only an explicit false hides upscaling.
+    readonly property bool upscalingSupported: info.upscalingSupported !== false
+    readonly property bool gameBusy: String(info.busy || "").length > 0
     readonly property var goalValues: ["maximum_performance", "balanced", "low_power", "lowest_latency", "stable_image", "best_quality"]
     readonly property var floorGoals: ["low_power", "best_quality"]
     padding: 16
@@ -59,12 +67,14 @@ SurfaceCard {
         var value = controller.getMeasuredOptimization(gameId) || ({})
         if (value.success === false) { errorMessage = tr(String(value.error || "")); return }
         info = value
-        prepareFingerprint(false)
+        if (visible) prepareFingerprint(false)
         var saved = (value.workflow || ({})).goal || ({})
         // Only an untouched draft follows the saved workflow.
         if (!draftDirty && saved.id) {
             goal = String(saved.id); fpsFloor = Number(saved.fpsFloor || fpsFloor)
             qualityConsent = Boolean(saved.qualityConsent); explicitExperiments = Boolean(saved.explicitExperiments)
+        } else if (!draftDirty) {
+            goal = goalValues.indexOf(inheritedGoal) >= 0 ? inheritedGoal : "balanced"
         }
     }
     function edit(name, value) { panel[name] = value; draftDirty = true }
@@ -83,7 +93,7 @@ SurfaceCard {
         return outcome.success !== false
     }
     function start() {
-        return call("startMeasuredOptimization", [goal, {"fpsFloor": fpsFloor, "qualityConsent": qualityConsent,
+        return call("startMeasuredOptimization", [goal, {"fpsFloor": fpsFloor, "qualityConsent": qualityConsent && upscalingSupported,
                                                           "explicitExperiments": explicitExperiments}],
                     function() { draftDirty = false })
     }
@@ -179,7 +189,8 @@ SurfaceCard {
         case "balanced": return qsTr("Better frame pacing without a large power, FPS or image-quality cost.")
         case "low_power": return qsTr("Lowest measured power while staying above your FPS floor.")
         case "lowest_latency": return qsTr("Rendered FPS and frame pacing; frame generation is penalized. Input latency itself is not measured.")
-        case "stable_image": return qsTr("Penalizes generated frames, lossy upscaling and unstable presentation; uses your observations.")
+        case "stable_image": return upscalingSupported ? qsTr("Penalizes generated frames, lossy upscaling and unstable presentation; uses your observations.")
+                                                       : qsTr("Penalizes generated frames and unstable presentation; uses your observations.")
         case "best_quality": return qsTr("Keeps native or chosen high-quality rendering while staying above your minimum FPS.")
         }
         return ""
@@ -226,6 +237,15 @@ SurfaceCard {
         switch (String(name)) {
         case "averageFps": return kind === "output" ? qsTr("Average output FPS (includes generated frames)") : qsTr("Average rendered FPS")
         case "onePercentLowFps": return kind === "output" ? qsTr("1% low output FPS") : qsTr("1% low rendered FPS")
+        case "gpuHotspotC": return qsTr("GPU hotspot")
+        case "vramTemperatureC": return qsTr("VRAM temperature")
+        case "gpuFanRpm":
+        case "gpuFanPercent": return qsTr("GPU fan")
+        case "memoryClockMhz": return qsTr("GPU memory clock")
+        case "gameCpuPercent": return qsTr("Game CPU usage")
+        case "gameRamMb": return qsTr("Game RAM usage")
+        case "gameVramMb": return qsTr("Game VRAM usage")
+        case "busiestCorePercent": return qsTr("Busiest CPU core")
         case "p50FrametimeMs": return qsTr("Frame time p50")
         case "p95FrametimeMs": return qsTr("Frame time p95")
         case "p99FrametimeMs": return qsTr("Frame time p99")
@@ -246,6 +266,10 @@ SurfaceCard {
     }
     function unit(name) {
         var value = String(name)
+        if (value === "gpuFanRpm") return " RPM"
+        if (value === "gpuHotspotC" || value === "vramTemperatureC") return " °C"
+        if (value === "gameCpuPercent" || value === "gpuFanPercent" || value === "busiestCorePercent") return " %"
+        if (value === "gameRamMb" || value === "gameVramMb") return " MiB"
         if (value.indexOf("Fps") >= 0) return " FPS"
         if (value.indexOf("Ms") >= 0) return " ms"
         if (value.indexOf("Mb") >= 0) return " MB"
@@ -318,9 +342,18 @@ SurfaceCard {
         return qsTr("Other game")
     }
 
+    onInheritedGoalChanged: if (!draftDirty && !activeWorkflow) refresh()
+    // Visible again (sub-tab switch): drop a stale busy reason such as "The game is running".
+    onVisibleChanged: if (visible) refresh()
     Component.onCompleted: refresh()
     onGameIdChanged: { draftDirty = false; info = ({}); refresh() }
-    Timer { interval: 2000; repeat: true; running: panel.visible && (panel.recording || panel.detecting || panel.flowState === "baseline_ready"); onTriggered: panel.refresh() }
+    PanelRefreshTimer {
+        view: panel
+        interval: 2000
+        // A busy reason (e.g. the game is running) must clear itself once the game closes.
+        polling: (panel.recording || panel.detecting || panel.flowState === "baseline_ready" || panel.gameBusy)
+        onTriggered: panel.refresh()
+    }
 
     component PadButton: AppButton {
         compact: true; textPixelSize: panel.bodySize
@@ -387,7 +420,7 @@ SurfaceCard {
                 color: App.Theme.danger; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
         Label { objectName: "measuredWorkflowError"; Layout.fillWidth: true; visible: panel.supported && String(panel.workflow.error || "").length > 0
                 text: panel.tr(String(panel.workflow.error || "")); color: App.Theme.warning; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
-        Label { Layout.fillWidth: true; visible: panel.supported && String(panel.info.busy || "").length > 0
+        Label { objectName: "measuredBusy"; Layout.fillWidth: true; visible: panel.supported && panel.gameBusy
                 text: panel.tr(String(panel.info.busy || "")); color: App.Theme.warning; font.pixelSize: panel.bodySize; wrapMode: Text.WordWrap }
 
         // 1. Goal
@@ -395,7 +428,7 @@ SurfaceCard {
         Flow {
             objectName: "measuredGoalChoices"
             Layout.fillWidth: true; spacing: 8
-            visible: panel.supported && !panel.activeWorkflow
+            visible: panel.supported && !panel.activeWorkflow && (panel.goalPickerOpen || panel.goal.length === 0)
             Repeater {
                 model: panel.goalValues
                 Choice {
@@ -407,12 +440,14 @@ SurfaceCard {
             }
         }
         Field { name: qsTr("Selected goal"); value: panel.goalLabel(panel.goal); visible: panel.supported; objectName: "measuredGoalValue" }
-        Field { objectName: "measuredCurrentConfiguration"; visible: panel.supported && String((panel.info.configuration || ({})).preset || "").length > 0
+        PadButton { objectName: "measuredChangeGoal"; visible: panel.supported && !panel.activeWorkflow && !panel.goalPickerOpen && panel.goal.length > 0
+                    kind: "secondary"; text: qsTr("Change goal"); onClicked: panel.goalPickerOpen = true }
+        Field { objectName: "measuredCurrentConfiguration"; visible: panel.goalPickerOpen && panel.supported && String((panel.info.configuration || ({})).preset || "").length > 0
                 name: qsTr("Current configuration"); value: panel.presetLabel((panel.info.configuration || ({})).preset) }
-        Caption { objectName: "automaticProfileNote"; visible: panel.supported && String((panel.info.configuration || ({})).preset || "") === "automatic"
+        Caption { objectName: "automaticProfileNote"; visible: panel.goalPickerOpen && panel.supported && String((panel.info.configuration || ({})).preset || "") === "automatic"
                   text: qsTr("Automatic uses only compatible local results that you kept after a measured comparison for this game and system. Without such evidence it stays conservative and adds no runtime tools; it may recommend no change.") }
         Caption { visible: panel.supported && !panel.activeWorkflow
-                  text: qsTr("The goal is chosen only here. The current configuration is your saved launch setup; a kept result changes only the tested settings.") }
+                  text: qsTr("A kept result changes only the tested settings.") }
         Caption { text: panel.goalHint(panel.goal); visible: panel.supported && panel.goal.length > 0 }
         RowLayout {
             Layout.fillWidth: true
@@ -426,17 +461,23 @@ SurfaceCard {
                 FocusRing { visible: floorSpin.activeFocus }
             }
         }
-        PadSwitch { objectName: "measuredQualityConsent"; visible: panel.supported && !panel.activeWorkflow
+        PadSwitch { objectName: "measuredQualityConsent"; visible: panel.supported && !panel.activeWorkflow && panel.upscalingSupported
                     text: qsTr("Allow candidates that lower image quality (upscaling)"); checked: panel.qualityConsent
                     onToggled: panel.edit("qualityConsent", checked) }
         PadSwitch { objectName: "measuredExplicitExperiments"; visible: panel.supported && !panel.activeWorkflow
                     text: qsTr("Allow explicit experiments (ntsync, GPU-memory priority, no_upload_hvv)"); checked: panel.explicitExperiments
                     onToggled: panel.edit("explicitExperiments", checked) }
-        PadButton { objectName: "measuredStart"; visible: panel.supported && !panel.activeWorkflow; kind: "primary"
+        PadButton { objectName: "measuredStart"; visible: panel.supported && !panel.activeWorkflow; kind: "secondary"
                     enabled: panel.goal.length > 0 && !panel.busy; text: qsTr("Start with this goal"); onClicked: panel.start() }
 
         // 2. Fingerprint
-        Heading { text: qsTr("2. Game and system"); visible: panel.supported || panel.info.manual !== undefined }
+        PadButton { objectName: "measuredSystemToggle"; kind: "ghost"; visible: panel.supported || panel.info.manual !== undefined
+                    text: (panel.systemOpen ? "\u25BE " : "\u25B8 ") + qsTr("2. Game and system"); onClicked: panel.systemOpen = !panel.systemOpen }
+        ColumnLayout {
+        objectName: "measuredSystem"
+        visible: panel.systemOpen
+        Layout.fillWidth: true
+        spacing: 10
         Field { objectName: "measuredIdentity"; visible: panel.info.manual !== undefined
                 name: qsTr("Custom game identity"); value: String((panel.info.manual || ({})).identity || "") }
         Field { visible: panel.info.manual !== undefined; name: qsTr("Executable"); value: String((panel.info.manual || ({})).executable || "") }
@@ -474,6 +515,8 @@ SurfaceCard {
                         onClicked: { panel.prepareFingerprint(true); panel.refresh() } }
         }
 
+        }
+
         // 3. Baseline
         Heading { text: qsTr("3. Baseline"); visible: panel.supported && panel.activeWorkflow || panel.flowState === "no_candidate" }
         ColumnLayout {
@@ -488,7 +531,7 @@ SurfaceCard {
                     value: String(((panel.baselineData.context || ({})).config || ({})).revision || "") }
             Body { visible: panel.flowState === "baseline_recording"; objectName: "measuredBaselineProgress"; text: panel.recordingLabel() }
             Caption { visible: panel.flowState === "goal_selected"
-                      text: qsTr("GameOpti starts the game now with private MangoHud logging and your current settings. Play a representative scene for at least 90 seconds, then exit normally.") }
+                      text: qsTr("VerseHUD records Vulkan, DXVK and VKD3D games without an overlay. Play a representative scene for at least 90 seconds, then exit normally.") }
             PadButton { objectName: "measuredRecordBaseline"; kind: "primary"; visible: panel.flowState === "goal_selected" || panel.flowState === "baseline_ready"
                         enabled: !panel.busy && String(panel.info.busy || "").length === 0
                         text: panel.flowState === "baseline_ready" ? qsTr("Record the baseline again") : qsTr("Launch and record baseline")
@@ -660,9 +703,14 @@ SurfaceCard {
                     text: panel.flowState === "candidate_applied" || panel.flowState === "candidate_recording" || panel.flowState === "awaiting_confirmation" || panel.flowState === "result_ready"
                           ? qsTr("Cancel and restore") : qsTr("Cancel"); enabled: !panel.busy; onClicked: panel.cancel() }
 
-        FrametimeHistory {
-            controller: panel.controller
-            gameId: panel.gameId
+        Loader {
+            Layout.fillWidth: true
+            active: panel.showFrametimeHistory
+            visible: active
+            sourceComponent: FrametimeHistory {
+                controller: panel.controller
+                gameId: panel.gameId
+            }
         }
 
         // 10. History
@@ -696,7 +744,7 @@ SurfaceCard {
         }
 
         // Technical details
-        PadButton { objectName: "measuredTechnicalToggle"; visible: panel.supported || (panel.info.matrix || []).length > 0
+        PadButton { objectName: "measuredTechnicalToggle"; kind: "ghost"; visible: panel.supported || (panel.info.matrix || []).length > 0
                     text: (panel.technicalOpen ? "▾ " : "▸ ") + qsTr("Technical details"); onClicked: panel.technicalOpen = !panel.technicalOpen }
         ColumnLayout {
             objectName: "measuredTechnical"

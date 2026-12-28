@@ -1,7 +1,11 @@
 pragma Singleton
 import QtQuick
+import "pages/details" as Details
 
 QtObject {
+    // Blocked reasons of launch plan items come from the measured-optimization candidates.
+    property QtObject measured: Details.MeasuredOptimizationText {}
+
     function text(value) {
         return String(value === undefined || value === null ? "" : value)
     }
@@ -21,6 +25,27 @@ QtObject {
     }
 
     // disabled | waiting_for_game | manual | missing | running | error.
+
+    // lspci describes the chip and its PCI identifiers; people know the card name.
+    function cardName(raw) {
+        const value = String(raw || "").replace(/\s*\(rev [\da-f]+\)/i, "").replace(/\s*\[[\da-f]{4}:[\da-f]{4}\]/i, "").trim()
+        const vendor = value.match(/^(Advanced Micro Devices, Inc\.( \[AMD\/ATI\])?|NVIDIA Corporation|Intel Corporation)\s*/)
+        if (!vendor) return value
+        const brand = vendor[1].startsWith("Advanced") ? "AMD" : vendor[1].split(" ")[0]
+        const rest = value.substring(vendor[0].length)
+        const names = rest.match(/\[([^\]]+)\]/g)
+        if (!names) return brand + " " + rest
+        const models = names[names.length - 1].slice(1, -1).split("/").map(part => part.trim())
+        const desktop = models.filter(part => !/^\d{3,4}[MS]( XT)?$/.test(part))
+        return brand + " " + (desktop.length ? desktop : models).join(" / ")
+    }
+
+    function graphicsCard(controller) {
+        const info = controller && controller.systemInfo || ({})
+        const name = String(info.gpu || info.gpuModel || info.vulkanDevice || "").trim()
+        return !name || /^Device \[.*\]/i.test(name) || /^(unknown|not checked|unavailable|n\/a|-)$/i.test(name)
+            ? qsTr("Graphics card not detected") : qsTr("Graphics card · %1").arg(cardName(name))
+    }
 
     function profile(value) {
         switch (text(value)) {
@@ -86,6 +111,7 @@ QtObject {
         case "measurement failed": return qsTr("Measurement failed")
         case "measurement unavailable": return qsTr("Measurement unavailable")
         case "moderate": return qsTr("Moderate")
+        case "medium": return qsTr("Moderate")
         case "moderate benefit": return qsTr("Moderate benefit")
         case "needs attention": return qsTr("Needs attention")
         case "never": return qsTr("Never")
@@ -138,6 +164,23 @@ QtObject {
         case "measurement_unavailable": return qsTr("Measurement unavailable")
         default: return qsTr("Measurement unavailable")
         }
+    }
+
+    // Footer and list text for a game whose card does not show a Btrfs measurement.
+    function compressionEngine(filesystem, engine, state, missing) {
+        const name = text(filesystem)
+        if (name === "" || name.toLowerCase() === "unknown")
+            return qsTr("Filesystem unknown")
+        if (engine === "")
+            return qsTr("%1 · no compression").arg(name)
+        if (state === "error")
+            return qsTr("%1 · tool check failed").arg(name)
+        if (state === "missing") {
+            const first = text(missing[0])
+            return qsTr("%1 · missing %2").arg(name)
+                .arg(missing.length > 1 ? first + " +" + (missing.length - 1) : first)
+        }
+        return qsTr("%1 · %2").arg(name).arg(engine === "btrfs" ? "zstd" : "SquashFS")
     }
 
     function updateStatus(value) {
@@ -225,6 +268,7 @@ QtObject {
     }
 
     function taskLabel(value) {
+        if (value === "Game analysis") return qsTr("Analysis")
         var original = text(value)
         var match
         switch (original) {
@@ -299,13 +343,69 @@ QtObject {
         return original
     }
 
+    function decimal(value) {
+        var point = Qt.locale().decimalPoint
+        return point === "." ? String(value) : String(value).replace(/(\d)\.(\d)/g, "$1" + point + "$2")
+    }
+
+    // "one" / "few" (2-4, not 12-14) / "many", as Polish numerals require.
+    function pluralForm(count) {
+        var n = Math.abs(Number(count))
+        if (n === 1) return 0
+        if (Qt.locale().name.indexOf("pl") !== 0) return 1
+        var tens = n % 100
+        return n % 10 >= 2 && n % 10 <= 4 && (tens < 12 || tens > 14) ? 1 : 2
+    }
+    function games(count) {
+        return [qsTr("%1 game", "one"), qsTr("%1 games", "few"), qsTr("%1 games", "many")][pluralForm(count)].arg(count)
+    }
+    function needsAttention(count) {
+        return [qsTr("Needs attention", "one"), qsTr("Need attention", "few"), qsTr("Need attention", "many")][pluralForm(count)]
+    }
+    function gamesOf(shown, total) {
+        return (Number(total) === 1 ? qsTr("%1 of %2 game") : qsTr("%1 of %2 games")).arg(shown).arg(total)
+    }
+    function cores(count) {
+        return [qsTr("%1 core", "one"), qsTr("%1 cores", "few"), qsTr("%1 cores", "many")][pluralForm(count)].arg(count)
+    }
+    function threads(count) {
+        return [qsTr("%1 thread", "one"), qsTr("%1 threads", "few"), qsTr("%1 threads", "many")][pluralForm(count)].arg(count)
+    }
+
     function message(value) {
         var progressText = text(value)
         if (progressText.indexOf("Checking removal safety: ") === 0)
             return qsTr("Checking removal safety: %1").arg(progressText.substring(25))
         var original = text(value)
+        if (original.indexOf("\n") >= 0)
+            return original.split("\n").map(message).join("\n")
         var match
+        match = original.match(/^(.+) detected on the host$/)
+        if (match)
+            return qsTr("%1 detected on the host").arg(match[1])
+        match = original.match(/^(.+) was not detected on the host PATH$/)
+        if (match)
+            return qsTr("%1 was not detected on the host PATH").arg(match[1])
+        match = original.match(/^The game will render at (\d+[×x]\d+) and display at (\d+[×x]\d+)$/)
+        if (match)
+            return qsTr("The game will render at %1 and display at %2").arg(match[1]).arg(match[2])
         switch (original) {
+        case "Gamescope chooses the render and output size automatically": return qsTr("Gamescope chooses the render and output size automatically")
+        case "The Steam installation of this game was not found": return qsTr("The Steam installation of this game was not found")
+        case "HelixSR is installed in this game. Remove it on the HelixSR tab first": return qsTr("HelixSR is installed in this game. Remove it on the HelixSR tab first")
+        case "Existing files are not managed by this installation; they are preserved": return qsTr("Existing files are not managed by this installation; they are preserved")
+        case "Recording unavailable. VerseHUD requires Vulkan, DXVK or VKD3D and cannot record native OpenGL.": return qsTr("Recording unavailable. VerseHUD requires Vulkan, DXVK or VKD3D and cannot record native OpenGL.")
+        case "Recording is disabled for games with anti-cheat.": return qsTr("Recording is disabled for games with anti-cheat.")
+        case "The VerseHUD recording is damaged or incomplete.": return qsTr("The VerseHUD recording is damaged or incomplete.")
+        case "Record both sessions with the same recorder.": return qsTr("Record both sessions with the same recorder.")
+        case "Recording exceeded four hours.": return qsTr("Recording exceeded four hours.")
+        case "No usable frames remain after trimming the recording.": return qsTr("No usable frames remain after trimming the recording.")
+        case "Game process detected; VerseHUD records until the game exits": return qsTr("Game process detected; VerseHUD records until the game exits")
+        case "Game exited; the recording is ready for processing": return qsTr("Game exited; the recording is ready for processing")
+        case "Recording detected; waiting for runner completion": return qsTr("Recording detected; waiting for runner completion")
+        case "Runner completion received; recording is ready for processing": return qsTr("Runner completion received; recording is ready for processing")
+        case "VerseHUD recording": return qsTr("VerseHUD recording")
+        case "Recording settings apply only to the game.": return qsTr("Recording settings apply only to the game.")
         case "Optimization profiles require a supported game": return qsTr("Optimization profiles require a supported game")
         case "Invalid Aqueous application matcher": return qsTr("Invalid Aqueous application matcher")
         case "Aqueous layout must be game or floating": return qsTr("Aqueous layout must be game or floating")
@@ -347,27 +447,12 @@ QtObject {
         case "gamemoderun or gamemoded is not installed": return qsTr("gamemoderun or gamemoded is not installed")
         case "GameMode is installed, but its service is unavailable": return qsTr("GameMode is installed, but its service is unavailable")
         case "GameMode is available (service diagnostic passed)": return qsTr("GameMode is available (service diagnostic passed)")
+        case "Gamescope is unavailable. GameOpti launches without a compositor wrapper.": return qsTr("Gamescope is unavailable. GameOpti launches without a compositor wrapper.")
+        case "Aqueous needs an available installation, a parent display and the native Steam runner. GameOpti launches without a compositor wrapper.": return qsTr("Aqueous needs an available installation, a parent display and the native Steam runner. GameOpti launches without a compositor wrapper.")
         case "gamescope is not installed": return qsTr("gamescope is not installed")
         case "Gamescope is available": return qsTr("Gamescope is available")
         case "gamescope --help failed": return qsTr("gamescope --help failed")
         case "Done": return qsTr("Done")
-        case "The game is 32-bit, but its launcher runtime has no 32-bit MangoHud layer. Install the matching MangoHud package or extension, then refresh.": return qsTr("The game is 32-bit, but its launcher runtime has no 32-bit MangoHud layer. Install the matching MangoHud package or extension, then refresh.")
-        case "MangoHud is not available inside this launcher Flatpak. Install its matching MangoHud extension, then refresh.": return qsTr("MangoHud is not available inside this launcher Flatpak. Install its matching MangoHud extension, then refresh.")
-        case "Existing MangoHud configuration is not managed by GameOpti": return qsTr("Existing MangoHud configuration is not managed by GameOpti")
-        case "MangoHud detected": return qsTr("MangoHud detected")
-        case "MangoHud Flatpak layer detected":
-            return qsTr("MangoHud Flatpak layer detected")
-        case "MangoHud profile unavailable for this Steam installation":
-            return qsTr("MangoHud profile unavailable for this Steam installation")
-        case "MangoHud is not installed or its Vulkan layer is unavailable":
-            return qsTr("MangoHud is not installed or its Vulkan layer is unavailable")
-        case "MangoHud disabled for this game":
-            return qsTr("MangoHud disabled for this game")
-        case "MangoHud profile ready": return qsTr("MangoHud profile ready")
-        case "MangoHud profiles require a Steam AppID":
-            return qsTr("MangoHud profiles require a Steam AppID")
-        case "Steam is already running without this Game Optimization MangoHud profile. Close Steam completely, then launch the game from Game Optimization.":
-            return qsTr("Steam is already running without this Game Optimization MangoHud profile. Close Steam completely, then launch the game from Game Optimization.")
         case "Manual game entries are available only in Demo mode":
             return qsTr("Manual game entries are available only in Demo mode")
         case "The selected game could not be found":
@@ -454,6 +539,11 @@ QtObject {
             return qsTr("The sample test stopped at its time limit.")
         case "ZSTD sampling support is unavailable; no numeric savings estimate was generated.":
             return qsTr("ZSTD sampling support is unavailable; no numeric savings estimate was generated.")
+        case "Exact compsize measurement is unavailable because the optional privileged host component is not installed":
+            return qsTr("Exact compsize measurement is unavailable because the optional privileged host component is not installed")
+        case "compsize measurement is unavailable":
+        case "Privileged compsize measurement is unavailable":
+            return qsTr("Privileged compsize measurement is unavailable")
         case "compsize not installed":
             return qsTr("compsize not installed")
         case "compsize returned an unrecognized report":
@@ -476,6 +566,14 @@ QtObject {
             return qsTr("The game is not on a verified Btrfs filesystem")
         case "The game directory is not writable":
             return qsTr("The game directory is not writable")
+        case "The downloaded release is missing HelixSR Scaler.":
+            return qsTr("The downloaded release is missing HelixSR Scaler.")
+        case "Build the HLX DLSS network before applying HelixSR Scaler.":
+            return qsTr("Build the HLX DLSS network before applying HelixSR Scaler.")
+        case "Build the FSR drop-in before applying it to the game.":
+            return qsTr("Build the FSR drop-in before applying it to the game.")
+        case "An FSR file is in a folder GameOpti cannot write to":
+            return qsTr("An FSR file is in a folder GameOpti cannot write to")
         case "The game is currently running":
             return qsTr("The game is currently running")
         case "Steam is currently installing or updating this game":
@@ -516,16 +614,39 @@ QtObject {
             return qsTr("The game library is unavailable")
         case "Compression state requires verification after an interrupted operation":
             return qsTr("Compression state requires verification after an interrupted operation")
-        case "Automatic recording is not available for Lutris games yet. Record a MangoHud log in the game (logging key) and use Import MangoHud log":
-            return qsTr("Automatic recording is not available for Lutris games yet. Record a MangoHud log in the game (logging key) and use Import MangoHud log")
+        case "Automatic recording is not available for Lutris games yet. Record the game in the VerseHUD application and use Import recording":
+            return qsTr("Automatic recording is not available for Lutris games yet. Record the game in the VerseHUD application and use Import recording")
+        case "Record a comparison or revert the pending Automatic Optimization test first": return qsTr("Record a comparison or revert the pending Automatic Optimization test first")
+        case "Record a comparison or revert the pending setting test first": return qsTr("Record a comparison or revert the pending setting test first")
+        case "Baseline recording requires an available game": return qsTr("Baseline recording requires an available game")
+        case "Install GameOpti Runner first": return qsTr("Install GameOpti Runner first")
+        case "DLSS and FSR cannot be enabled together": return qsTr("DLSS and FSR cannot be enabled together")
+        case "Record a baseline before the comparison": return qsTr("Record a baseline before the comparison")
+        case "No optimization change is pending comparison": return qsTr("No optimization change is pending comparison")
+        case "A comparison has already been saved for this settings bundle": return qsTr("A comparison has already been saved for this settings bundle")
+        case "Record a representative baseline before applying a setting test": return qsTr("Record a representative baseline before applying a setting test")
+        case "Record a new representative baseline after the graphics settings change": return qsTr("Record a new representative baseline after the graphics settings change")
+        case "HelixSR does not list this GPU.": return qsTr("HelixSR does not list this GPU.")
+        case "HelixSR's test GPU: every upscaler is tested.": return qsTr("HelixSR's test GPU: every upscaler is tested.")
+        case "This card has NVIDIA DLSS. HelixSR is made for cards without it.": return qsTr("This card has NVIDIA DLSS. HelixSR is made for cards without it.")
+        case "Expected to work: HLX DLSS, Preset K and HLX FSR 4 (no HLX FSR 4 Full).": return qsTr("Expected to work: HLX DLSS, Preset K and HLX FSR 4 (no HLX FSR 4 Full).")
+        case "Expected to work on the 32-bit path: HLX DLSS and HLX FSR 4 only.": return qsTr("Expected to work on the 32-bit path: HLX DLSS and HLX FSR 4 only.")
+        case "Should work: HLX DLSS, Preset K and HLX FSR 4. Not tested by HelixSR.": return qsTr("Should work: HLX DLSS, Preset K and HLX FSR 4. Not tested by HelixSR.")
+        case "RDNA 1: every upscaler is expected to work. Not tested by HelixSR.": return qsTr("RDNA 1: every upscaler is expected to work. Not tested by HelixSR.")
+        case "RDNA 2: every upscaler is expected to work, with 8-bit paths. Not tested by HelixSR.": return qsTr("RDNA 2: every upscaler is expected to work, with 8-bit paths. Not tested by HelixSR.")
+        case "RDNA 3 or newer: may work; HLX FSR 4 Full is expected on RDNA 3. These cards also run AMD's own FSR 4.": return qsTr("RDNA 3 or newer: may work; HLX FSR 4 Full is expected on RDNA 3. These cards also run AMD's own FSR 4.")
+        case "Experimental: HLX DLSS and HLX FSR 4 only.": return qsTr("Experimental: HLX DLSS and HLX FSR 4 only.")
         case "Recording cancelled":
             return qsTr("Recording cancelled")
         case "No measurement is running for this game":
             return qsTr("No measurement is running for this game")
         case "GameOpti cannot see running games here, so it could not tell when the game ends":
             return qsTr("GameOpti cannot see running games here, so it could not tell when the game ends")
-        case "Baseline recording exceeded the four-hour MangoHud limit":
-            return qsTr("Baseline recording exceeded the four-hour MangoHud limit")
+        case "A comparison recording is already active for this game": return qsTr("A comparison recording is already active for this game")
+        case "The current measurement is being saved.": return qsTr("The current measurement is being saved.")
+        case "Finish the game session first. The measurement saves automatically.": return qsTr("Finish the game session first. The measurement saves automatically.")
+        case "Finish the game session first, then launch the comparison.": return qsTr("Finish the game session first, then launch the comparison.")
+        case "Comparison measurement saved": return qsTr("Comparison measurement saved")
         case "A baseline recording is already active for this game":
             return qsTr("A baseline recording is already active for this game")
         case "Could not reach GitHub. Check the internet connection and try again":
@@ -596,9 +717,150 @@ QtObject {
             return qsTr("OptiScaler operation was cancelled")
         case "An OptiScaler task for this game is already active":
             return qsTr("An OptiScaler task for this game is already active")
+        case "Game settings": return qsTr("Game settings")
+        case "System": return qsTr("System")
+        case "Processor-bound": return qsTr("Processor-bound")
+        case "Graphics card-bound": return qsTr("Graphics card-bound")
+        case "Video memory pressure": return qsTr("Video memory pressure")
+        case "System memory pressure": return qsTr("System memory pressure")
+        case "Uneven frame pacing": return qsTr("Uneven frame pacing")
+        case "Graphics card thermal limit": return qsTr("Graphics card thermal limit")
+        case "Graphics card power limit": return qsTr("Graphics card power limit")
+        case "FPS limit": return qsTr("FPS limit")
+        case "Steadier frame delivery; average FPS will not rise above the limit": return qsTr("Steadier frame delivery; average FPS will not rise above the limit")
+        case "The recording has no stable frame rate to derive a limit from": return qsTr("The recording has no stable frame rate to derive a limit from")
+        case "A frame limit already appears to be active; do not add a second one": return qsTr("A frame limit already appears to be active; do not add a second one")
+        case "A frame limit is already set in your launch configuration; do not add a second one": return qsTr("A frame limit is already set in your launch configuration; do not add a second one")
+        case "A Gamescope refresh or frame limit is already set; do not add a second one": return qsTr("A Gamescope refresh or frame limit is already set; do not add a second one")
+        case "Set the limit in the game menu; Gamescope is not active for this game": return qsTr("Set the limit in the game menu; Gamescope is not active for this game")
+        case "The game already has a limit at or below this value": return qsTr("The game already has a limit at or below this value")
+        case "Smart GPU Scope CPU priority": return qsTr("Smart GPU Scope CPU priority")
+        case "Background applications compete with the game for the busy processor": return qsTr("Background applications compete with the game for the busy processor")
+        case "The game gets a larger CPU share when opted-in background apps compete; no effect without them": return qsTr("The game gets a larger CPU share when opted-in background apps compete; no effect without them")
+        case "The launcher Flatpak cannot reach the host systemd scope": return qsTr("The launcher Flatpak cannot reach the host systemd scope")
+        case "Open the GPU memory card to check that resource control is available": return qsTr("Open the GPU memory card to check that resource control is available")
+        case "Smart GPU Scope resource control is already enabled": return qsTr("Smart GPU Scope resource control is already enabled")
+        case "The processor limits the frame rate": return qsTr("The processor limits the frame rate")
+        case "Already enabled for this game": return qsTr("Already enabled for this game")
+        case "Already enabled": return qsTr("Already enabled")
+        case "Requests performance CPU scheduling while the game runs": return qsTr("Requests performance CPU scheduling while the game runs")
+        case "A limit the processor can hold reduces swings in frame time": return qsTr("A limit the processor can hold reduces swings in frame time")
+        case "Lower processor-heavy settings": return qsTr("Lower processor-heavy settings")
+        case "Use the settings plan under Settings analysis; crowd and detail distance cost processor time": return qsTr("Use the settings plan under Settings analysis; crowd and detail distance cost processor time")
+        case "Proton synchronization (ntsync/fsync)": return qsTr("Proton synchronization (ntsync/fsync)")
+        case "Leave it at the Proton default. The ntsync override stays a manual Proton Tweaks choice": return qsTr("Leave it at the Proton default. The ntsync override stays a manual Proton Tweaks choice")
+        case "The graphics card is fully loaded": return qsTr("The graphics card is fully loaded")
+        case "Rendering fewer pixels reduces graphics card load": return qsTr("Rendering fewer pixels reduces graphics card load")
+        case "Higher frame rate is likely; image becomes softer": return qsTr("Higher frame rate is likely; image becomes softer")
+        case "Gamescope FSR upscaling": return qsTr("Gamescope FSR upscaling")
+        case "The OptiScaler state could not be read; check Upscaling and effects": return qsTr("The OptiScaler state could not be read; check Upscaling and effects")
+        case "OptiScaler is installed for this game; do not stack Gamescope FSR on it": return qsTr("OptiScaler is installed for this game; do not stack Gamescope FSR on it")
+        case "OptiScaler upscaling": return qsTr("OptiScaler upscaling")
+        case "In-game upscaling or OptiScaler": return qsTr("In-game upscaling or OptiScaler")
+        case "Choose one upscaler under Upscaling and effects or in the game menu": return qsTr("Choose one upscaler under Upscaling and effects or in the game menu")
+        case "Performance settings goal": return qsTr("Performance settings goal")
+        case "Use the Performance goal of the settings plan to lower the costliest graphics options": return qsTr("Use the Performance goal of the settings plan to lower the costliest graphics options")
+        case "Stutters coincided with full video memory": return qsTr("Stutters coincided with full video memory")
+        case "GPU memory protection (dmem.low)": return qsTr("GPU memory protection (dmem.low)")
+        case "Other applications are less likely to push the game's video memory out": return qsTr("Other applications are less likely to push the game's video memory out")
+        case "vkd3d no_upload_hvv": return qsTr("vkd3d no_upload_hvv")
+        case "Frees video memory used by upload buffers; frame rate may change either way": return qsTr("Frees video memory used by upload buffers; frame rate may change either way")
+        case "Lower texture quality": return qsTr("Lower texture quality")
+        case "Use the settings plan; lower textures need less video memory": return qsTr("Use the settings plan; lower textures need less video memory")
+        case "GPU memory protection setup": return qsTr("GPU memory protection setup")
+        case "Host preparation needs administrator rights and is done on the GPU memory card": return qsTr("Host preparation needs administrator rights and is done on the GPU memory card")
+        case "Close background applications": return qsTr("Close background applications")
+        case "System memory was nearly full and swap grew": return qsTr("System memory was nearly full and swap grew")
+        case "Fewer pauses while memory is reclaimed": return qsTr("Fewer pauses while memory is reclaimed")
+        case "Frame times were uneven": return qsTr("Frame times were uneven")
+        case "Variable refresh rate and present mode": return qsTr("Variable refresh rate and present mode")
+        case "If the monitor supports VRR, enable it; otherwise try the game's V-Sync setting": return qsTr("If the monitor supports VRR, enable it; otherwise try the game's V-Sync setting")
+        case "Warm up the shader cache": return qsTr("Warm up the shader cache")
+        case "Repeat the same scene; first-run shader compilation stutters usually fade": return qsTr("Repeat the same scene; first-run shader compilation stutters usually fade")
+        case "Compositor settings": return qsTr("Compositor settings")
+        case "GameOpti does not change the compositor automatically": return qsTr("GameOpti does not change the compositor automatically")
+        case "The graphics card reported a thermal limit": return qsTr("The graphics card reported a thermal limit")
+        case "The graphics card reported a power limit": return qsTr("The graphics card reported a power limit")
+        case "Check cooling and airflow": return qsTr("Check cooling and airflow")
+        case "Check the power profile": return qsTr("Check the power profile")
+        case "GameOpti changes no voltage, fan or power setting; review these manually": return qsTr("GameOpti changes no voltage, fan or power setting; review these manually")
+        case "Not verified for this launcher": return qsTr("Not verified for this launcher")
+        case "Record a VerseHUD baseline to apply and verify launch changes": return qsTr("Record a VerseHUD baseline to apply and verify launch changes")
+        case "Select at least one launch change": return qsTr("Select at least one launch change")
+        case "Measure the FPS limit on its own; it would hide the gain from graphics settings": return qsTr("Measure the FPS limit on its own; it would hide the gain from graphics settings")
+        case "The plan changed. Review it before applying.": return qsTr("The plan changed. Review it before applying.")
+        case "A settings plan is available.": return qsTr("A settings plan is available.")
+        case "Configuration files were invalid or unsupported.": return qsTr("Configuration files were invalid or unsupported.")
+        case "No safely modifiable settings were found.": return qsTr("No safely modifiable settings were found.")
+        case "No supported existing configuration file was found.": return qsTr("No supported existing configuration file was found.")
+        case "A representative baseline is required before recommending a settings change.": return qsTr("A representative baseline is required before recommending a settings change.")
+        case "The saved baseline is not representative enough for measured settings recommendations.": return qsTr("The saved baseline is not representative enough for measured settings recommendations.")
+        case "No changes needed": return qsTr("No changes needed")
+        case "No supported changes meet this settings goal.": return qsTr("No supported changes meet this settings goal.")
+        case "Turns off a visual effect because you asked to; do not expect a higher frame rate": return qsTr("Turns off a visual effect because you asked to; do not expect a higher frame rate")
+        case "The selected setting is not safely editable": return qsTr("The selected setting is not safely editable")
+        case "The config changed after analysis": return qsTr("The config changed after analysis")
+        case "The config changed while it was being saved": return qsTr("The config changed while it was being saved")
+        case "Some tested settings were already restored in the game. Revert the settings bundle and record a new baseline.": return qsTr("Some tested settings were already restored in the game. Revert the settings bundle and record a new baseline.")
+        case "MangoHud log is not a supported file": return qsTr("MangoHud log is not a supported file")
+        case "MangoHud log header was not found": return qsTr("MangoHud log header was not found")
+        case "MangoHud log contains no performance samples": return qsTr("MangoHud log contains no performance samples")
+        case "MangoHud log contains no frametime samples": return qsTr("MangoHud log contains no frametime samples")
+        case "Game is unavailable": return qsTr("Game is unavailable")
+        case "The config file was moved": return qsTr("The config file was moved")
+        case "The config was changed outside GameOpti": return qsTr("The config was changed outside GameOpti")
+        case "The settings transaction could not restore every config file": return qsTr("The settings transaction could not restore every config file")
+        case "Optimization backup hash verification failed": return qsTr("Optimization backup hash verification failed")
+        case "The settings plan changed. Review it before applying.": return qsTr("The settings plan changed. Review it before applying.")
+        case "Finish the current comparison cycle before applying another change": return qsTr("Finish the current comparison cycle before applying another change")
+        case "The game is running": return qsTr("The game is running")
+        case "Steam is updating the game": return qsTr("Steam is updating the game")
+        case "Wait for the current measurement to finish": return qsTr("Wait for the current measurement to finish")
+        case "Record a comparison to verify this settings bundle": return qsTr("Record a comparison to verify this settings bundle")
+        case "Config path is outside the game or its Proton prefix": return qsTr("Config path is outside the game or its Proton prefix")
+        case "Config symlinks are not modified": return qsTr("Config symlinks are not modified")
+        case "Selected the most active stable contiguous frametime segment": return qsTr("Selected the most active stable contiguous frametime segment")
+        case "No stable contiguous measurement window was found": return qsTr("No stable contiguous measurement window was found")
+        case "Multiple equally active rendering regimes had incompatible frametimes": return qsTr("Multiple equally active rendering regimes had incompatible frametimes")
+        case "A stable segment could not be selected because sample timestamps are missing": return qsTr("A stable segment could not be selected because sample timestamps are missing")
+        case "A stable segment could not be selected because sample timestamps are not continuous": return qsTr("A stable segment could not be selected because sample timestamps are not continuous")
+        case "The recorded session was shorter than 10 seconds": return qsTr("The recorded session was shorter than 10 seconds")
+        case "Fewer than 100 performance samples were recorded": return qsTr("Fewer than 100 performance samples were recorded")
+        case "The processor was also heavily loaded, so it may limit performance too.": return qsTr("The processor was also heavily loaded, so it may limit performance too.")
+        case "Average FPS": return qsTr("Average FPS")
+        case "1% low": return qsTr("1% low")
+        case "95th percentile frametime": return qsTr("95th percentile frametime")
+        case "99th percentile frametime": return qsTr("99th percentile frametime")
+        case "GPU usage": return qsTr("GPU usage")
+        case "VRAM usage": return qsTr("VRAM usage")
+        case "Detected Unreal config and measured VRAM pressure": return qsTr("Detected Unreal config and measured VRAM pressure")
         default:
             break
         }
+        match = original.match(/^Manual change detected in the game settings: (.*)\. Automatic revert is paused and the settings file was not changed\. Record a new baseline\.$/)
+        if (match)
+            return qsTr("Manual change detected in the game settings: %1. Automatic revert is paused and the settings file was not changed. Record a new baseline.").arg(match[1])
+        match = original.match(/^99th percentile frametime was ([0-9.,]+) ms versus a ([0-9.,]+) ms average$/)
+        if (match)
+            return qsTr("99th percentile frametime was %1 ms versus a %2 ms average").arg(match[1]).arg(match[2])
+        match = original.match(/^1% low was ([0-9.,]+) FPS versus a ([0-9.,]+) FPS average$/)
+        if (match)
+            return qsTr("1% low was %1 FPS versus a %2 FPS average").arg(match[1]).arg(match[2])
+        match = original.match(/^Only ([0-9.,]+)% of samples belonged to the selected stable segment$/)
+        if (match)
+            return qsTr("Only %1% of samples belonged to the selected stable segment").arg(match[1])
+        match = original.match(/^Excluded ([0-9]+) samples from other or unstable rendering regimes$/)
+        if (match)
+            return qsTr("Excluded %1 samples from other or unstable rendering regimes").arg(match[1])
+        match = original.match(/^Manual change detected in the game settings: (.+)\. Automatic revert is paused and the settings file was not changed\. Record a new baseline\.$/)
+        if (match)
+            return qsTr("Manual change detected in the game settings: %1. Automatic revert is paused and the settings file was not changed. Record a new baseline.").arg(match[1])
+        match = original.match(/^(CPU|GPU|RAM|VRAM) utilization was not present in the MangoHud log$/)
+        if (match)
+            return qsTr("%1 utilization was not present in the MangoHud log").arg(match[1])
+        match = original.match(/^(.+) already limits frames in your launch configuration$/)
+        if (match)
+            return qsTr("%1 already limits frames in your launch configuration").arg(match[1])
         // OptiScaler (backend reasons with a variable part).
         match = original.match(/^(\S+) is not available in the (\S+) Flatpak environment \(runtime (.+)\)$/)
         if (match)
@@ -629,12 +891,6 @@ QtObject {
             return qsTr("The Flatpak remote does not provide this extension")
         if (original === "Gamescope cannot reach the game inside the UMU container of the Heroic Flatpak; GameOpti turns on Heroic's Disable UMU option for this game while Gamescope is used (Proton runs without the Steam Runtime container and UMU game fixes)")
             return qsTr("Gamescope cannot reach the game inside the UMU container of the Heroic Flatpak; GameOpti turns on Heroic's Disable UMU option for this game while Gamescope is used (Proton runs without the Steam Runtime container and UMU game fixes)")
-        match = original.match(/^MangoHud together with Gamescope is not confirmed for (\S+) yet \(Gamescope would draw MangoHud with --mangoapp\); turn one of them off and test them separately$/)
-        if (match)
-            return qsTr("MangoHud together with Gamescope is not confirmed for %1 yet (Gamescope would draw MangoHud with --mangoapp); turn one of them off and test them separately").arg(match[1])
-        match = original.match(/^The (\S+) Flatpak cannot read ~\/\.config\/MangoHud \(permission xdg-config\/MangoHud\); MangoHud is not applied$/)
-        if (match)
-            return qsTr("The %1 Flatpak cannot read ~/.config/MangoHud (permission xdg-config/MangoHud); MangoHud is not applied").arg(match[1])
         match = original.match(/^Could not save optimization profile: ([\s\S]+)$/)
         if (match)
             return qsTr("Could not save optimization profile. %1").arg(message(match[1]))
@@ -642,22 +898,12 @@ QtObject {
                 || original.match(/^(fullscreen|vrr|hdr|keepRender|xwayland) must be boolean$/)
         if (match)
             return qsTr("Invalid value for Aqueous setting %1").arg(match[1])
-        match = original.match(/^The MangoHud config is outdated: (.+)$/)
-        if (match)
-            return qsTr("The MangoHud config is outdated: %1").arg(match[1])
-        if (original === "The MangoHud config is outdated")
-            return qsTr("The MangoHud config is outdated")
-        if (original === "The launcher uses a MangoHud config GameOpti does not manage; it was not changed")
-            return qsTr("The launcher uses a MangoHud config GameOpti does not manage; it was not changed")
         match = original.match(/^Close (\S+) first; GameOpti starts it for the measurement$/)
         if (match)
             return qsTr("Close %1 first; GameOpti starts it for the measurement").arg(match[1])
         match = original.match(/^The game did not start within (\d+) seconds after (\S+) was opened$/)
         if (match)
             return qsTr("The game did not start within %1 seconds after %2 was opened").arg(match[1]).arg(match[2])
-        match = original.match(/^The game ran, but MangoHud did not write a log; check that MangoHud is available in (\S+) and that the game uses Vulkan, DXVK or VKD3D$/)
-        if (match)
-            return qsTr("The game ran, but MangoHud did not write a log; check that MangoHud is available in %1 and that the game uses Vulkan, DXVK or VKD3D").arg(match[1])
         match = original.match(/^Checking the (\S+) Flatpak sandbox; try again in a moment$/)
         if (match)
             return qsTr("Checking the %1 Flatpak sandbox; try again in a moment").arg(match[1])
@@ -780,7 +1026,7 @@ QtObject {
         match = original.match(/^The Steam appmanifest could not be verified: (.+)$/)
         if (match)
             return qsTr("The Steam appmanifest could not be verified: %1").arg(match[1])
-        return original
+        return measured.text(original)
     }
 
     function analysisMessage(value) {
@@ -789,8 +1035,46 @@ QtObject {
         switch (original) {
         case "not determined": return qsTr("not determined")
         case "not detected": return qsTr("not detected")
-        case "A MangoHud baseline with FPS, frametime, CPU and GPU metrics is required":
-            return qsTr("A MangoHud baseline with FPS, frametime, CPU and GPU metrics is required")
+        case "No supported existing setting matches the measured bottleneck.":
+            return qsTr("No supported existing setting matches the measured bottleneck.")
+        case "A baseline with FPS, frametime, CPU and GPU metrics is required":
+            return qsTr("A baseline with FPS, frametime, CPU and GPU metrics is required")
+        case "frame_limit": return qsTr("Possible FPS limit or VSync")
+        case "gpu_thermal_limit": return qsTr("GPU temperature limit")
+        case "gpu_power_limit": return qsTr("GPU power limit")
+        case "vram_occupancy": return qsTr("Video memory is nearly full")
+        case "diagnosis_data_missing": return qsTr("Data not collected")
+        case "gpu_bottleneck_explanation": return qsTr("The graphics card averaged close to full load in the measured section.")
+        case "cpu_bottleneck_explanation": return qsTr("One or a few processor cores were very busy while the graphics card had room to do more.")
+        case "total_cpu_load_explanation": return qsTr("Nearly all processor capacity was in use while the graphics card had room to do more.")
+        case "frame_limit_explanation": return qsTr("The game held a steady frame rate with graphics capacity to spare, which can happen with an FPS limit or VSync.")
+        case "gpu_thermal_limit_explanation": return qsTr("The graphics card reported that heat was limiting its speed under load.")
+        case "gpu_power_limit_explanation": return qsTr("The graphics card reported that its power limit was restricting its speed under load.")
+        case "frame_pacing_problem_explanation": return qsTr("Some frames took much longer than usual, causing visible hitches during play.")
+        case "pacing_with_limits_explanation": return qsTr("Some frames took much longer than usual, and the limits listed above could contribute.")
+        case "vram_hitch_correlation": return qsTr("Slow frames took longer relative to typical frames when video memory was nearly full.")
+        case "vram_pressure_explanation": return qsTr("Video memory may have contributed to hitches in this recording.")
+        case "vram_occupancy_explanation": return qsTr("Video memory was nearly full during a recording with stutters.")
+        case "ram_pressure_explanation": return qsTr("Available RAM was low and swap use grew while you played, which can contribute to hitches.")
+        case "diagnosis_data_missing_explanation": return qsTr("These readings could help identify what limited performance.")
+        case "reduce_gpu_settings": return qsTr("Try lowering render resolution or demanding effects such as ray tracing.")
+        case "reduce_cpu_settings": return qsTr("Try lowering crowd density or view distance, then replay the same scene.")
+        case "try_stable_fps_cap": return qsTr("Try a frame-rate limit the game can hold in demanding scenes.")
+        case "check_background_apps": return qsTr("Close unused apps and record the same scene again.")
+        case "check_frame_limit": return qsTr("Check the game's FPS limit and VSync settings if you want a higher frame rate.")
+        case "check_gpu_cooling": return qsTr("Check the graphics card's cooling and airflow.")
+        case "check_gpu_power": return qsTr("Check whether your power profile applies a lower graphics power limit.")
+        case "repeat_same_scene": return qsTr("Replay the same scene after it has loaded and compare the hitches.")
+        case "test_lower_textures": return qsTr("Try lowering texture quality one step and compare the same scene.")
+        case "gpu_load_missing": return qsTr("Graphics card load")
+        case "busiest_core_missing": return qsTr("Busiest processor core load")
+        case "game_thread_load_missing": return qsTr("Load from individual game threads")
+        case "active_frame_limit_missing": return qsTr("Active FPS limit or VSync setting")
+        case "vram_eviction_missing": return qsTr("Data moved out of video memory")
+        case "memory_stalls_missing": return qsTr("Time lost waiting for memory, swap activity and zram details")
+        case "disk_wait_missing": return qsTr("Time lost waiting for disk reads and writes")
+        case "shader_events_missing": return qsTr("When the game compiled shaders")
+        case "gpu_limit_data_missing": return qsTr("GPU limit reasons under load")
         case "gpu_bottleneck": return qsTr("GPU bottleneck")
         case "cpu_bottleneck": return qsTr("CPU bottleneck")
         case "vram_pressure": return qsTr("VRAM pressure")
@@ -941,6 +1225,26 @@ QtObject {
         if (match) return qsTr("The stable regime continued for %1 seconds").arg(match[1])
         match = original.match(/^GPU load averaged ([0-9.,]+)%, leaving measured headroom$/)
         if (match) return qsTr("GPU load averaged %1%, leaving measured headroom").arg(match[1])
+        match = original.match(/^The busiest processor core averaged ([0-9.,]+)%$/)
+        if (match) return qsTr("The busiest processor core averaged %1% load").arg(match[1])
+        match = original.match(/^GPU limit reported in ([0-9.,]+)% of high-load samples$/)
+        if (match) return qsTr("GPU limit reported in %1% of high-load samples").arg(match[1])
+        match = original.match(/^GPU clock was ([0-9.,]+)% lower with the limit active$/)
+        if (match) return qsTr("GPU clock was %1% lower with the limit active").arg(match[1])
+        match = original.match(/^GPU temperature averaged ([0-9.,]+) °C$/)
+        if (match) return qsTr("GPU temperature averaged %1 °C").arg(match[1])
+        match = original.match(/^GPU power averaged ([0-9.,]+) W$/)
+        if (match) return qsTr("GPU power averaged %1 W").arg(match[1])
+        match = original.match(/^VRAM use averaged ([0-9.,]+)% of detected capacity$/)
+        if (match) return qsTr("VRAM use averaged %1% of detected capacity").arg(match[1])
+        match = original.match(/^RAM use averaged ([0-9.,]+)% of detected capacity$/)
+        if (match) return qsTr("RAM use averaged %1% of detected capacity").arg(match[1])
+        match = original.match(/^Swap use grew by ([0-9.,]+) MiB$/)
+        if (match) return qsTr("Swap use grew by %1 MiB").arg(match[1])
+        match = original.match(/^([0-9.,]+) stutters per minute were recorded$/)
+        if (match) return qsTr("%1 stutters per minute were recorded").arg(match[1])
+        match = original.match(/^The busiest processor core averaged ([0-9.,]+)%, so the game waits for one thread$/)
+        if (match) return qsTr("The busiest processor core averaged %1%, so the game waits for one thread").arg(match[1])
         match = original.match(/^Total CPU load averaged ([0-9.,]+)%$/)
         if (match) return qsTr("Total CPU load averaged %1%").arg(match[1])
         match = original.match(/^VRAM use reached ([0-9.,]+)% of detected capacity$/)

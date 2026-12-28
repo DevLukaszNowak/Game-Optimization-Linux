@@ -13,12 +13,16 @@ Item {
     signal optiScalerRequested()
     signal integrationRequested()
     signal diagnosticsRequested()
-    readonly property var panelIds: ["general", "gpu", "compositor", "proton", "auto"]
-    readonly property var panelTitles: [qsTr("General"), qsTr("GPU & Memory"), qsTr("Compositor"), qsTr("Proton"), qsTr("Auto optimization")]
+    readonly property bool optimizeSection: section === "optimize"
+    readonly property var panelIds: optimizeSection ? ["settings", "measured", "benchmark", "gpu"]
+                                                   : ["proton", "compositor", "commands"]
+    readonly property var panelTitles: optimizeSection
+        ? [qsTr("Game settings"), qsTr("Measured optimization"), qsTr("Benchmark"), qsTr("GPU optimization")]
+        : [qsTr("Proton"), qsTr("Compositor"), qsTr("Launch options")]
     property bool workspaceLayout: false
     readonly property bool useSectionRail: workspaceLayout && visible && width >= 820
-    readonly property bool showWorkspace: !embedded && shows("performance")
-    property var visitedPanels: ({general: true})
+    readonly property bool showWorkspace: !embedded && (shows("launch") || shows("optimize"))
+    property var visitedPanels: ({})
     readonly property int panelIndex: sectionNavigation.currentIndex
 
     onPanelIndexChanged: {
@@ -30,7 +34,6 @@ Item {
     property bool aqueousDetailsOpen: false
     property bool protonDirty: false
     property bool customLaunchDirty: false
-    property bool mangoHudLimitDirty: false
 
     function visitPanel() {
         const name = panelIds[panelIndex]
@@ -80,14 +83,18 @@ Item {
     readonly property var pendingEditors: [
         dirty ? qsTr("Profile") : "",
         protonDirty ? qsTr("Proton") : "",
-        customLaunchDirty ? qsTr("Commands") : "",
-        mangoHudLimitDirty ? "MangoHud" : ""
+        customLaunchDirty ? qsTr("Commands") : ""
     ].filter(name => name.length > 0)
     property bool showLaunchPreview: false
     property bool showScopeDiagnostics: false
     function showPanel(panel) {
-        return shows("performance") && panelIds[panelIndex] === panel
+        return shows("launch") && panelIds[panelIndex] === panel
     }
+
+    function showStep(step) {
+        return section === "all" || (optimizeSection && panelIds[panelIndex] === step)
+    }
+    function panelVisited(panel) { return !workspaceLayout || visitedPanels[panel] === true }
     function scrollToTop() {
         const flickable = optimizationScrollView.contentItem as Flickable
         if (flickable) {
@@ -109,7 +116,7 @@ Item {
             controller.openHelp(topic)
     }
     // Which part of the former single page this instance shows:
-    // "performance" | "diagnostics" | "integrations", or "all" (the previous
+    // "optimize" | "launch" | "integrations", or "all" (the previous
     // single long page; default when embedded without a section). Cards of
     // other parts are not created (Loader inactive) except the runtime
     // wrappers card, whose text field is used by a page-level copy function.
@@ -163,7 +170,10 @@ Item {
     property string aqueousAnchor: "center"
     property string aqueousSize: "native"
     property string aqueousBufferPolicy: "native"
+    property string aqueousDisplayId: ""
+    property var aqueousDisplays: []
     readonly property var aqueousDefaults: ({resolution: "", refresh: 0, outputScale: 0, scaleFilter: "", keepRender: false,
+        disableEffects: false, adaptiveSync: false, outerFullscreen: true, capturePointer: true, hostOutput: "",
         xwayland: true, xwaylandScaling: "legacy", gpuPolicy: "follow", renderGpu: "auto", presentation: "auto"})
     property var aqueousOptions: ({})
     function setAqueousOption(key, value) {
@@ -188,6 +198,7 @@ Item {
         aqueousAnchor = String(scopeProfile.anchor || "center")
         aqueousSize = String(scopeProfile.size || "native")
         aqueousBufferPolicy = String(scopeProfile.buffer_scale_policy || "native")
+        aqueousDisplayId = String(scopeProfile.displayId || scopeProfile.output || "")
         var options = {}
         for (var key in aqueousDefaults)
             options[key] = scopeProfile[key] !== undefined ? scopeProfile[key] : aqueousDefaults[key]
@@ -196,8 +207,22 @@ Item {
     function aqueousProfileDraft() {
         return Object.assign({}, aqueousDefaults, aqueousOptions, {
             fullscreen: aqueousFullscreen, layout: aqueousLayout, appId: aqueousAppId, output: aqueousOutput,
-            workspace: aqueousWorkspace > 0 ? aqueousWorkspace : null, anchor: aqueousAnchor, size: aqueousSize, buffer_scale_policy: aqueousBufferPolicy
+            displayId: aqueousDisplayId, workspace: aqueousWorkspace > 0 ? aqueousWorkspace : null, anchor: aqueousAnchor, size: aqueousSize, buffer_scale_policy: aqueousBufferPolicy
         })
+    }
+    function refreshAqueousDisplays() {
+        if (controller && controller.aqueousDisplays)
+            aqueousDisplays = controller.aqueousDisplays() || []
+    }
+    function selectAqueousDisplay(display) {
+        aqueousDisplayId = String(display ? (display.display_id || display.id || "") : "")
+        var next = Object.assign({}, aqueousOptions, {hostOutput: String(display ? display.name || "" : "")})
+        if (display && display.width && display.height) {
+            next.resolution = String(display.width) + "x" + String(display.height)
+            next.refresh = Math.round(Number(display.refreshRate || 0))
+        }
+        aqueousOptions = next
+        changeScopeOptions()
     }
     function refreshScope() {
         if (dirty) preview()
@@ -216,15 +241,7 @@ Item {
         launcherPollCount = launcherStatus.pending ? launcherPollCount + 1 : 0
     }
     property int launcherPollCount: 0
-    property int launcherSyncPolls: 0
-    // MangoHud config sync runs on a worker: refresh while it is in progress.
-    Timer {
-        interval: 500
-        repeat: true
-        running: tab.launcherGame && tab.launcherStatus.state === "syncing" && tab.launcherSyncPolls < 120
-        onTriggered: { tab.launcherSyncPolls += 1; tab.refreshLauncher() }
-    }
-    // Missing launcher-sandbox tools (MangoHud/Gamescope Flatpak extensions).
+    // Missing launcher-sandbox tools (Gamescope Flatpak extension).
     property var launcherComponents: ({})
     property bool componentsConfirm: false
     property int componentsPollCount: 0
@@ -270,10 +287,7 @@ Item {
         var status = launcherStatus || ({})
         var name = String(status.launcher || (gameData && gameData.launcher) || "")
         if (status.launcherRunning) return qsTr("Close %1 first; it can overwrite the game settings").arg(name)
-        if (status.state === "applied" && status.configCurrent) return qsTr("Applied - configuration is current")
         if (status.state === "applied") return qsTr("%1 starts this game with the GameOpti settings").arg(name)
-        if (status.state === "syncing") return qsTr("Synchronizing...")
-        if (status.state === "config_outdated") return App.I18n.message(String(status.message || qsTr("The MangoHud config is outdated")))
         if (status.state === "unavailable") return App.I18n.message(String(status.message || ""))
         if ((status.blockers || []).length > 0 && status.state !== "applied") return App.I18n.message(String(status.message || ""))
         return qsTr("Saved, but not applied to %1").arg(name)
@@ -285,8 +299,7 @@ Item {
     }
     property bool loading: false
     property bool dirty: false
-    property int profileRevision: 0
-    property bool recommendationDetailsExpanded: false
+    property var legacyHud: ({})
     property string errorMessage: ""
     property string appId: ""
     property string preset: "automatic"
@@ -360,20 +373,83 @@ Item {
     property var protonOverrides: []
     property bool showSteamInstructions: false
     property var gameAnalysis: ({ "status": "not_analyzed" })
+    property bool measurementDetailsOpen: false
+    // Both follow the analysis goal and target FPS on the Game settings screen.
+    property string settingsGoal: ["maximum_performance", "low_power", "lowest_latency"].indexOf(preset) >= 0
+                                  ? "performance" : "quality"
+    property int settingsTarget: targetFpsMode === "manual" ? targetFps : 0
+    property bool settingsPreferences: false
+    readonly property var settingsPlan: gameAnalysis.status === "completed" && controller
+                                        && controller.getSettingsPlan && gameId
+                                        ? controller.getSettingsPlan(gameId, settingsGoal, settingsTarget, settingsPreferences)
+                                        : ({})
+    readonly property var settingsBundle: gameAnalysis.settingsBundle || ({})
+    readonly property bool bundleApplied: gameAnalysis.appliedChange
+                                          ? gameAnalysis.appliedChange.kind === "settings_bundle" : false
+
+    function settingsPlanMessage() {
+        if (settingsPlan.error) return App.I18n.message(String(settingsPlan.error))
+        switch (settingsPlan.state) {
+        case "target_met": return qsTr("No changes needed")
+        case "baseline_missing": return qsTr("A representative baseline is required before recommending a settings change.")
+        case "baseline_unrepresentative": return qsTr("The saved baseline is not representative enough for measured settings recommendations.")
+        case "baseline_stale": return qsTr("Record a new baseline after changing graphics settings.")
+        default: return ""
+        }
+    }
+
+    function settingsBundleResult() {
+        var result = settingsBundle.comparison || ({})
+        switch (result.reason) {
+        case "average_gain": return qsTr("Settings kept. Average FPS rose by at least 5%.")
+        case "smoother": return qsTr("Settings kept. The 1% lows or stutter rate improved.")
+        case "regression": return qsTr("Settings reverted because performance regressed.")
+        case "no_clear_gain": return qsTr("Settings reverted because the comparison showed no clear improvement.")
+        case "insufficient_data": return qsTr("Settings reverted because the comparison could not be evaluated.")
+        case "preference": return qsTr("Settings kept. Visual preferences do not aim for more FPS.")
+        case "manual_revert": return qsTr("Settings bundle reverted.")
+        default: return ""
+        }
+    }
+
+    // Settings ticked on the Game settings screen: instance id -> value.
+    property var settingSelection: ({})
+    readonly property int selectedCount: Object.keys(settingSelection).length
+    property bool settingsDocumentedUnsupported: false
+    readonly property bool settingsUnsupported: settingsDocumentedUnsupported
+        || (gameAnalysis.status === "completed"
+            && ["generic", "unsupported"].indexOf(String((gameAnalysis.settingsAnalysis || ({})).status || "")) >= 0)
+    function applySettingSelection() {
+        var list = Object.keys(settingSelection).map(id => ({"instanceId": id, "value": settingSelection[id]}))
+        var result = controller.applySettingsSelection(gameId, list)
+        if (result && result.success) {
+            settingSelection = ({})
+            toastRequested(qsTr("Settings saved in the game"), "success")
+        } else {
+            toastRequested(App.I18n.message(String(result && result.error || qsTr("Optimization could not be applied"))), "error")
+        }
+        loadProfile()
+    }
+    function useAutomaticFps() {
+        targetFpsMode = "automatic"
+        var overrides = Object.assign({}, manualOverrides)
+        delete overrides.fps
+        manualOverrides = overrides
+        changed()
+    }
+    function importComparison() { settingsComparisonDialog.open() }
+
     property var runnerPreflight: ({})
-    property var settingPreview: ({})
-    property bool automaticPreviewOpen: false
+    readonly property bool hasMeasurement: Boolean(gameAnalysis && gameAnalysis.measurement && gameAnalysis.measurement.totalSamples > 0)
 
     readonly property var presetValues: ["automatic", "maximum_performance", "balanced", "low_power", "lowest_latency", "stable_image", "best_quality", "custom"]
     readonly property var presetLabels: [qsTr("Automatic"), qsTr("Maximum Performance"), qsTr("Balanced"), qsTr("Low Power"), qsTr("Lowest Latency"), qsTr("Stable Image"), qsTr("Best Quality"), qsTr("Custom")]
-    readonly property var categoryValues: ["competitive", "fast_action", "cinematic", "platformer_2d", "strategy_simulation", "retro", "unknown", "custom"]
-    readonly property var categoryLabels: [qsTr("Competitive"), qsTr("Fast action"), qsTr("Cinematic single-player"), qsTr("Platformer / 2D"), qsTr("Strategy / simulation"), qsTr("Retro"), qsTr("Unknown"), qsTr("Custom")]
     readonly property var goalValues: ["lowest_latency", "stable_image", "best_quality", "low_power", "custom"]
     readonly property var goalLabels: [qsTr("Lowest latency"), qsTr("Stable image"), qsTr("Best quality"), qsTr("Low power"), qsTr("Custom")]
     readonly property var gamescopeModeValues: ["disabled", "automatic", "native", "performance", "quality", "custom"]
     readonly property var gamescopeModeLabels: [qsTr("Disabled"), qsTr("Automatic"), qsTr("Native"), qsTr("Performance"), qsTr("Quality"), qsTr("Custom")]
     readonly property var displayValues: displays.map(function(item) { return String(item.id || "") })
-    readonly property var displayLabels: displays.map(function(item) { return String(item.label || item.name || "") })
+    readonly property var displayLabels: displays.map(function(item) { return String(item.label || item.name || "").replace(/^Display /, qsTr("Display") + " ") })
     readonly property var draft: {
         var values = {
             "preset": preset, "gameCategory": gameCategory, "userGoal": userGoal,
@@ -448,6 +524,12 @@ Item {
             preservedOverrides.category = true
         if (manualOverrides.display)
             preservedOverrides.display = true
+        // The analysis goal never switches GameMode or removes a compositor.
+        preservedOverrides.gamemode = true
+        if (targetFpsMode === "manual")
+            preservedOverrides.fps = true
+        if (manualOverrides.gamescope || gamescopeEnabled)
+            preservedOverrides.gamescope = true
         manualOverrides = preservedOverrides
         loading = false
         dirty = true
@@ -460,7 +542,6 @@ Item {
     }
     function fpsOwnerLabel() {
         if (fpsLimitOwner === "gamescope") return "Gamescope"
-        if (fpsLimitOwner === "mangohud") return "MangoHud"
         return qsTr("None")
     }
     function frameRateLimitLabel() {
@@ -470,33 +551,6 @@ Item {
         if (result.state === "not_detected")
             return qsTr("Not detected")
         return qsTr("Unknown")
-    }
-    function emptyRecommendationMessage() {
-        var state = String(gameAnalysis.settingsAnalysis
-                           && gameAnalysis.settingsAnalysis.recommendationState || "")
-        if (state === "unsupported_engine")
-            return qsTr("Automatic graphics settings optimization is not available for this game yet.")
-        if (state === "missing_config")
-            return qsTr("No supported existing configuration file was found.")
-        if (state === "invalid_config")
-            return qsTr("Configuration files were invalid or unsupported.")
-        if (state === "no_supported_settings")
-            return qsTr("No safely modifiable settings were found")
-        if (state === "baseline_missing")
-            return qsTr("A representative baseline is required before recommending a settings change.")
-        if (state === "baseline_unrepresentative")
-            return qsTr("The saved baseline is not representative enough for measured settings recommendations.")
-        if (state === "baseline_stale")
-            return qsTr("The saved baseline predates the current graphics settings. Record a new baseline before using measured Automatic recommendations.")
-        if (state === "bottleneck_low_confidence")
-            return qsTr("Bottleneck confidence is too low for a conservative settings change.")
-        if (state === "capped_with_headroom")
-            return qsTr("No graphics reductions are recommended because the game appears frame-limited and the hardware has available headroom.")
-        if (state === "balanced")
-            return qsTr("No graphics reductions are recommended because the measured workload is balanced.")
-        if (state === "no_matching_setting")
-            return qsTr("No supported existing setting matches the measured bottleneck.")
-        return qsTr("No safe optimization recommendations were found")
     }
     function applyDisplayDefaults() {
         var display = selectedDisplay()
@@ -687,13 +741,14 @@ Item {
         runnerStatus = result.runner || ({ "installed": false })
         launchPlanText = String(result.launchPlanText || "%command%")
         launchPlan = result.launchPlan || ({})
+        legacyHud = result.legacyHud || ({})
         planSource = result.planSource || ({})
         launcherPreview = result.launcherPreview || ({})
         steamLaunchCommand = String(result.steamLaunchCommand || "")
         renderingSummary = String(result.renderingSummary || "")
         fpsLimitOwner = String(result.fpsLimitOwner || result.launchPlan && result.launchPlan.fpsLimitOwner || "none")
         protonOverrides = result.protonOverrides ? Array.from(result.protonOverrides) : []
-        gameAnalysis = result.gameAnalysis || ({ "status": "not_analyzed" })
+        if (result.gameAnalysis !== undefined) gameAnalysis = result.gameAnalysis
         recommendationAnalyzed = false
         dirty = false; loading = false
     }
@@ -702,6 +757,8 @@ Item {
             applyResult(controller.getOptimizationProfile(gameId, false))
         refreshLauncher()
         refreshComponents()
+        settingsDocumentedUnsupported = Boolean(optimizeSection && controller && controller.getSettingsSupport && gameId
+                                                && (controller.getSettingsSupport(gameId) || ({})).unsupported)
     }
     function preview() {
         if (!controller || !controller.previewOptimizationProfile || !gameId) return
@@ -741,7 +798,7 @@ Item {
         if (!controller || !controller.saveOptimizationProfile || !dirty) return
         previewTimer.stop()
         var result = controller.saveOptimizationProfile(gameId, draft)
-        if (result && result.success) { applyResult(result); profileRevision += 1; refreshLauncher(); refreshComponents() }
+        if (result && result.success) { applyResult(result); refreshLauncher(); refreshComponents(); return true }
         else errorMessage = String(result && result.error || qsTr("Could not save optimization profile"))
     }
     function analyzeGame() {
@@ -783,16 +840,20 @@ Item {
             toastRequested(errorMessage, "error")
         }
     }
-    function recordComparison() {
+    function recordComparison(retry) {
         if (!controller || !controller.recordOptimizationComparison || !gameId)
             return
-        var result = controller.recordOptimizationComparison(gameId)
+        var result = retry ? controller.recordOptimizationComparison(gameId, true)
+                           : controller.recordOptimizationComparison(gameId)
         if (result && result.success) {
+            errorMessage = ""
             gameAnalysis = Object.assign({}, gameAnalysis, {
                 "baselineSession": result.baselineSession || ({ "status": "waiting_for_steam", "kind": "comparison" })
             })
         } else {
-            errorMessage = String(result && result.error || qsTr("Comparison recording could not start"))
+            errorMessage = result && result.error ? App.I18n.message(String(result.error))
+                                                  : qsTr("Comparison recording could not start")
+            toastRequested(errorMessage, "error")
         }
     }
     function baselineStatus() {
@@ -823,14 +884,14 @@ Item {
         var value = gameAnalysis.measurement && gameAnalysis.measurement[name]
         if (value === undefined || value === null || !isFinite(Number(value)))
             return qsTr("Unavailable")
-        return Number(value).toFixed(decimals) + suffix
+        return App.I18n.decimal(Number(value).toFixed(decimals) + suffix)
     }
     function comparisonValue(group, name, decimals, suffix) {
         var values = gameAnalysis[group] || ({})
         var value = values[name]
         if (value === undefined || value === null || !isFinite(Number(value)))
             return qsTr("Unavailable")
-        return Number(value).toFixed(decimals) + suffix
+        return App.I18n.decimal(Number(value).toFixed(decimals) + suffix)
     }
     function comparisonDelta(name) {
         var before = Number(gameAnalysis.beforeMeasurement
@@ -840,7 +901,17 @@ Item {
         if (!isFinite(before) || !isFinite(after) || before === 0)
             return qsTr("Unavailable")
         var value = (after - before) / before * 100
-        return (value >= 0 ? "+" : "") + value.toFixed(1) + "%"
+        return App.I18n.decimal((value >= 0 ? "+" : "") + value.toFixed(1) + "%")
+    }
+    // Green or red only where a direction is better: higher FPS, shorter frame times.
+    function comparisonColor(name) {
+        var before = Number(gameAnalysis.beforeMeasurement && gameAnalysis.beforeMeasurement[name])
+        var after = Number(gameAnalysis.afterMeasurement && gameAnalysis.afterMeasurement[name])
+        if (!isFinite(before) || !isFinite(after) || before === 0
+                || Math.abs(after - before) / before < 0.0005)
+            return App.Theme.text
+        return (name.indexOf("Frametime") >= 0 ? after < before : after > before)
+                ? App.Theme.success : App.Theme.danger
     }
     function comparisonOutcome() {
         var outcome = String(gameAnalysis.comparison
@@ -857,84 +928,14 @@ Item {
             return qsTr("No meaningful change")
         return outcome
     }
-    function automaticState() {
-        return gameAnalysis.automaticOptimization || ({})
-    }
-    function automaticSession() {
-        return automaticState().session || ({})
-    }
-    function automaticProblemLabel() {
-        var kind = String(automaticState().problem
-                          && automaticState().problem.kind || "insufficient_data")
-        if (kind === "gpu_bound") return qsTr("GPU bound")
-        if (kind === "cpu_bound") return qsTr("CPU bound")
-        if (kind === "frame_pacing") return qsTr("Frame pacing")
-        if (kind === "frame_limited") return qsTr("Frame limited")
-        if (kind === "balanced") return qsTr("Balanced")
-        if (kind === "memory_pressure") return qsTr("Memory pressure")
-        return qsTr("Insufficient data")
-    }
-    function automaticOutcomeLabel(value) {
-        var outcome = String(value || "")
-        if (outcome === "improved") return qsTr("Improved")
-        if (outcome === "degraded") return qsTr("Degraded")
-        if (outcome === "marginal") return qsTr("Marginal")
-        if (outcome === "headroom_improved") return qsTr("Headroom improved")
-        if (outcome === "target_already_met") return qsTr("Target already met")
-        if (outcome === "insufficient_data") return qsTr("Insufficient comparable data")
-        return qsTr("Not measured")
-    }
-    function startAutomatic(candidateId) {
-        if (!controller || !controller.startAutomaticOptimization)
-            return
-        var result = controller.startAutomaticOptimization(
-            gameId, String(candidateId || ""))
-        if (result && result.success) {
-            automaticPreviewOpen = false
-            toastRequested(qsTr("Runtime optimization applied. Record a comparison before keeping it."), "success")
-            loadProfile()
-        } else {
-            toastRequested(App.I18n.analysisMessage(
-                               String(result && result.error
-                                      || qsTr("Automatic Optimization could not start"))),
-                           "error")
-        }
-    }
     function activeChangeValue(name) {
         var change = gameAnalysis.appliedChange || ({})
         return String(change[name] || "")
     }
-    function previewSetting(instanceId, proposedValue) {
-        if (!controller || !controller.previewGameSettingChange)
-            return
-        var result = controller.previewGameSettingChange(
-            gameId, String(instanceId || ""), String(proposedValue || ""))
-        if (result && result.success)
-            settingPreview = result
-        else
-            toastRequested(String(result && result.error || qsTr("Setting preview could not be created")), "error")
-    }
-    function applySettingPreview() {
-        if (!controller || !controller.applyGameSettingChange
-                || !settingPreview.success)
-            return
-        var result = controller.applyGameSettingChange(
-            gameId,
-            String(settingPreview.settingInstanceId || ""),
-            String(settingPreview.proposedValue || ""))
+    function revertActiveChange(changeId) {
+        var result = controller.revertOptimizationChange(gameId,
+            String(changeId || (gameAnalysis.appliedChange && gameAnalysis.appliedChange.id) || ""))
         if (result && result.success) {
-            settingPreview = ({})
-            toastRequested(qsTr("Setting change applied and verified"), "success")
-            loadProfile()
-        } else {
-            toastRequested(String(result && result.error || qsTr("Setting change could not be applied")), "error")
-        }
-    }
-    function revertActiveChange() {
-        var result = controller.revertOptimizationChange(
-            gameId, String(gameAnalysis.appliedChange && gameAnalysis.appliedChange.id || ""))
-        if (result && result.success) {
-            settingPreview = ({})
             loadProfile()
         } else {
             toastRequested(String(result && result.error || qsTr("Changes could not be reverted")), "error")
@@ -944,7 +945,6 @@ Item {
         var result = controller.keepOptimizationChange(
             gameId, String(gameAnalysis.appliedChange && gameAnalysis.appliedChange.id || ""))
         if (result && result.success) {
-            settingPreview = ({})
             loadProfile()
         } else {
             toastRequested(String(result && result.error || qsTr("Change could not be kept")), "error")
@@ -964,7 +964,6 @@ Item {
         useRail: tab.useSectionRail
         objectName: "optimizationSubtabs"
         titles: tab.panelTitles
-        railTitles: titles.map((name, index) => index === 4 ? qsTr("Recommendations") : name)
     }
 
     SurfaceCard {
@@ -973,7 +972,8 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: visible ? implicitHeight : 0
-        visible: tab.showWorkspace
+        visible: tab.showWorkspace && (tab.shows("launch") || tab.errorMessage.length > 0
+                                       || (tab.showStep("settings") && (!tab.settingsUnsupported || tab.dirty)))
         padding: 8
 
         contentItem: ColumnLayout {
@@ -995,7 +995,9 @@ Item {
                     objectName: "optimizationSaveState"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: tab.pendingEditors.length
+                    text: tab.optimizeSection && tab.selectedCount > 0
+                          ? qsTr("Selected settings: %1").arg(tab.selectedCount)
+                          : tab.pendingEditors.length
                           ? qsTr("Unsaved changes (%1)").arg(tab.pendingEditors.join(", "))
                           : qsTr("All changes saved")
                     color: tab.pendingEditors.length ? App.Theme.warning : App.Theme.textSecondary
@@ -1005,6 +1007,7 @@ Item {
 
                 AppButton {
                     objectName: "launchPreviewToggle"
+                    visible: !tab.optimizeSection
                     compact: true
                     kind: "secondary"
                     text: qsTr("Launch plan preview")
@@ -1013,12 +1016,18 @@ Item {
 
                 AppButton {
                     objectName: "saveOptimizationProfileButton"
-                    text: qsTr("Save profile")
+                    text: tab.optimizeSection ? qsTr("Apply selected") : qsTr("Save profile")
                     compact: true
                     kind: "primary"
                     iconSource: App.UiIcons.actionApply
-                    enabled: tab.dirty && tab.recommendationAnalyzed
-                    onClicked: tab.saveProfile()
+                    enabled: (!tab.dirty || tab.recommendationAnalyzed)
+                             && (tab.dirty || (tab.optimizeSection && tab.selectedCount > 0))
+                             && !tab.measurementActive() && tab.baselineStatus() !== "processing"
+                    onClicked: {
+                        const write = tab.optimizeSection && tab.selectedCount > 0
+                        if (tab.dirty && !tab.saveProfile()) return
+                        if (write) tab.applySettingSelection()
+                    }
                 }
             }
         }
@@ -1032,8 +1041,9 @@ Item {
         anchors.left: tab.useSectionRail ? sectionNavigation.right : parent.left
         anchors.leftMargin: tab.useSectionRail ? 12 : 0
         anchors.right: parent.right
-        anchors.bottom: tab.showWorkspace ? optimizationHeader.top : parent.bottom
-        anchors.bottomMargin: tab.showWorkspace ? 8 : 0
+        anchors.bottom: optimizationHeader.visible ? optimizationHeader.top : parent.bottom
+        anchors.bottomMargin: optimizationHeader.visible ? 8 : 0
+        rightPadding: tab.embedded ? 0 : 14
         contentWidth: availableWidth
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ScrollBar.vertical.policy: tab.embedded ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
@@ -1045,7 +1055,7 @@ Item {
             Loader {
                 objectName: "launchPlanLoader"
                 Layout.fillWidth: true
-                active: tab.shows("performance") && tab.showLaunchPreview
+                active: tab.showWorkspace && tab.showLaunchPreview
                 visible: active
                 sourceComponent: Component {
                 ColumnLayout {
@@ -1056,7 +1066,7 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             Label { Layout.fillWidth: true; text: qsTr("Launch plan preview"); color: App.Theme.text; font.pixelSize: 18; font.weight: Font.Bold }
-                            AppButton { compact: true; kind: "ghost"; text: qsTr("Close"); onClicked: tab.showLaunchPreview = false }
+                            AppButton { compact: true; kind: "secondary"; text: qsTr("Close"); onClicked: tab.showLaunchPreview = false }
                         }
                         Label { Layout.fillWidth: true; text: qsTr("Compositor: %1").arg(tab.scopeLabel(tab.effectiveCompositor)); color: App.Theme.textSecondary }
                         Label {
@@ -1066,7 +1076,7 @@ Item {
                             color: App.Theme.warning
                             wrapMode: Text.Wrap
                         }
-                        Label { Layout.fillWidth: true; text: tab.renderingSummary; visible: tab.effectiveCompositor === "gamescope"; color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
+                        Label { Layout.fillWidth: true; text: App.I18n.message(tab.renderingSummary); visible: tab.effectiveCompositor === "gamescope"; color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
                         Label { objectName: "fpsLimitOwnerLabel"; Layout.fillWidth: true; text: qsTr("FPS limit owner: %1").arg(tab.fpsOwnerLabel()); color: App.Theme.textSecondary; font.weight: Font.DemiBold }
                         Label { Layout.fillWidth: true; visible: (tab.launchPlan.warnings || []).length > 0; text: qsTr("Warnings: %1").arg((tab.launchPlan.warnings || []).join("; ")); color: App.Theme.warning; wrapMode: Text.WordWrap }
                         LaunchEnvironmentDetails {
@@ -1091,15 +1101,18 @@ Item {
             }
 
             Loader {
+                objectName: "gameSettingsLoader"
                 Layout.fillWidth: true
-                active: tab.shows("performance") && (!tab.workspaceLayout || tab.visitedPanels.gpu === true)
-                visible: active && tab.showPanel("gpu")
+                active: tab.optimizeSection
+                visible: active && tab.showStep("settings")
+                sourceComponent: GameSettingsPanel { host: tab }
+            }
+
+            Loader {
+                Layout.fillWidth: true
+                active: tab.shows("optimize") && tab.panelVisited("gpu")
+                visible: active && tab.showStep("gpu")
                 sourceComponent: ColumnLayout {
-                    RowLayout {
-                        Layout.fillWidth: true
-                        AppButton { kind: "ghost"; compact: true; text: qsTr("GPU Memory Protection help"); onClicked: tab.showHelp("gpu-memory") }
-                        AppButton { kind: "ghost"; compact: true; text: qsTr("Smart GPU Scope help"); onClicked: tab.showHelp("smart-gpu-scope") }
-                    }
                     GpuMemoryCard { Layout.fillWidth: true; controller: tab.controller; gameData: tab.gameData }
                 }
             }
@@ -1107,222 +1120,88 @@ Item {
             Loader {
                 objectName: "performanceCardsLoader"
                 Layout.fillWidth: true
-                active: tab.shows("performance")
-                visible: active && ["general", "proton", "auto"].includes(tab.panelIds[tab.panelIndex])
+                active: tab.shows("launch") || tab.shows("optimize")
+                visible: active && (tab.showPanel("proton") || tab.showPanel("commands") || tab.showStep("settings"))
                 sourceComponent: Component {
                 ColumnLayout {
                 spacing: 14
-                SurfaceCard {
-                    id: displaySettings
-                    objectName: "optimizationGoalAndFps"
-                    visible: tab.showPanel("general")
+
+                ColumnLayout {
+                    visible: tab.showStep("settings") && Boolean(tab.legacyHud.enabled)
                     Layout.fillWidth: true
-                    padding: 14
-                    contentItem: ColumnLayout {
-                        spacing: 9
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("Monitor and frame rate")
-                            color: App.Theme.text
-                            font.pixelSize: App.Theme.fontTitle
-                            font.bold: true
-                        }
-
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: displaySettings.availableWidth >= 560 ? 2 : 1
-                            uniformCellWidths: true
-                            columnSpacing: 20
-                            rowSpacing: 12
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                spacing: 4
-
-                                Label { Layout.fillWidth: true; text: qsTr("Reference monitor"); color: App.Theme.text; font.weight: Font.DemiBold }
-                                AppComboBox {
-                                    objectName: "optimizationReferenceMonitor"
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    enabled: tab.displays.length > 0
-                                    model: tab.displayLabels
-                                    currentIndex: tab.indexOf(tab.displayValues, tab.targetDisplayId, 0)
-                                    Accessible.name: qsTr("Reference monitor")
-                                    onActivated: function(index) {
-                                        tab.targetDisplayId = tab.displayValues[index]
-                                        tab.applyDisplayDefaults()
-                                        tab.changed("display")
-                                    }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("Sets the screen size and refresh rate used for recommendations and Gamescope defaults.")
-                                    color: App.Theme.textSecondary
-                                    font.pixelSize: App.Theme.fontCaption
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                spacing: 4
-
-                                Label { Layout.fillWidth: true; text: qsTr("Target FPS"); color: App.Theme.text; font.weight: Font.DemiBold }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    AppComboBox {
-                                        objectName: "optimizationFpsMode"
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        readonly property var values: ["automatic", "manual", "unlimited"]
-                                        model: [qsTr("Automatic"), qsTr("Manual"), qsTr("Unlimited")]
-                                        currentIndex: tab.indexOf(values, tab.targetFpsMode, 0)
-                                        Accessible.name: qsTr("Target FPS")
-                                        onActivated: function(index) { tab.targetFpsMode = values[index]; tab.changed("fps") }
-                                    }
-                                    AppTextField {
-                                        objectName: "optimizationTargetFps"
-                                        Layout.preferredWidth: 76
-                                        visible: tab.targetFpsMode === "manual"
-                                        text: String(tab.targetFps)
-                                        validator: IntValidator { bottom: 15; top: 1000 }
-                                        Accessible.name: qsTr("Target FPS")
-                                        onTextEdited: if (acceptableInput) { tab.targetFps = Number(text); tab.changed("fps") }
-                                        onActiveFocusChanged: if (!activeFocus && !acceptableInput) text = Qt.binding(() => String(tab.targetFps))
-                                    }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: tab.effectiveCompositor === "gamescope"
-                                          ? qsTr("Gamescope uses the target as its default virtual refresh rate. The FPS limit is under Compositor.")
-                                          : qsTr("A target for performance analysis. Set a limit in MangoHud or the game.")
-                                    color: App.Theme.textSecondary
-                                    font.pixelSize: App.Theme.fontCaption
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
+                    spacing: 3
+                    Label {
+                        objectName: "legacyHudNotice"
+                        Layout.fillWidth: true
+                        text: qsTr("The in-game HUD is now available in %1.").arg('<a href="https://github.com/DevLukaszNowak/VerseHUD">VerseHUD</a>')
+                        textFormat: Text.RichText
+                        onLinkActivated: link => Qt.openUrlExternally(link)
+                        color: App.Theme.textSecondary
+                        font.pixelSize: App.Theme.fontCaption
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        objectName: "legacyLimitNotice"
+                        visible: Boolean(tab.legacyHud.limited)
+                        Layout.fillWidth: true
+                        text: qsTr("The old MangoHud FPS limit no longer applies. Set a new limit in Gamescope.")
+                        color: App.Theme.textSecondary
+                        font.pixelSize: App.Theme.fontCaption
+                        wrapMode: Text.WordWrap
                     }
                 }
 
+            SurfaceCard {
+                objectName: "gameModeCard"
+                visible: tab.showPanel("proton")
+                Layout.fillWidth: true
+                padding: 18
+                contentItem: ColumnLayout {
+                    SettingRow { Layout.fillWidth: true; title: qsTr("GameMode"); description: App.I18n.message(String(tab.gamemodeStatus.message || ""))
+                        AppButton { text: qsTr("Help"); compact: true; kind: "secondary"; onClicked: tab.showHelp("gamemode") }
+                        AppSwitch {
+                            objectName: "optimizationGameMode"
+                            enabled: Boolean(tab.gamemodeStatus.available)
+                            checked: tab.gamemodeEnabled
+                            onToggled: { tab.gamemodeEnabled = checked; tab.changed("gamemode") }
+                        }
+                    }
+                }
+            }
+
                 ProtonTweaksSection {
-                    visible: tab.showPanel("general") || tab.showPanel("proton")
+                    visible: tab.showPanel("proton")
                     onIntegrationRequested: tab.integrationRequested()
                     objectName: "protonTweaksSection"
                     Layout.fillWidth: true
                     controller: tab.controller
                     gameData: tab.gameData
                     canShowAdvanced: tab.showPanel("proton")
-                    onAdvancedRequested: sectionNavigation.currentIndex = 3
                     onDirtyChanged: tab.protonDirty = dirty
                 }
 
                 Loader {
                     id: customLaunchLoader
                     Layout.fillWidth: true
-                    active: tab.visitedPanels.proton === true
-                    visible: tab.showPanel("proton")
+                    active: tab.visitedPanels.commands === true
+                    visible: tab.showPanel("commands")
                     sourceComponent: CustomLaunchSection {
                         objectName: "customLaunchSection"
-                        collapsible: true
+                        collapsible: !tab.workspaceLayout
                         controller: tab.controller
                         gameData: tab.gameData
                         onDirtyChanged: tab.customLaunchDirty = dirty
                     }
                 }
 
-                SurfaceCard {
-                    visible: tab.showPanel("auto")
-                    Layout.fillWidth: true
-                    padding: 14
-                    contentItem: ColumnLayout {
-                        spacing: 8
-                        Label { Layout.fillWidth: true; text: qsTr("Game category"); color: App.Theme.text; font.pixelSize: App.Theme.fontTitle; font.bold: true }
-                        SettingRow {
-                            Layout.fillWidth: true
-                            title: qsTr("Category")
-                            description: qsTr("Guides automatic recommendations and presets.")
-                            AppComboBox {
-                                objectName: "optimizationCategory"
-                                Layout.preferredWidth: 230
-                                model: tab.categoryLabels
-                                currentIndex: tab.indexOf(tab.categoryValues, tab.gameCategory, 6)
-                                onActivated: function(index) { tab.gameCategory = tab.categoryValues[index]; tab.preset = "custom"; tab.changed("category") }
-                            }
-                        }
-                        Label { Layout.fillWidth: true; text: qsTr("Classification source: %1, confidence: %2%").arg(String(tab.categoryClassification.source || qsTr("not detected"))).arg(Math.round(Number(tab.categoryClassification.confidence || 0) * 100)); color: App.Theme.textSecondary; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap }
-                    }
-                }
-
-                SurfaceCard {
-                    Layout.fillWidth: true
-                    visible: tab.showPanel("general") && tab.effectiveCompositor !== "gamescope"
-                    padding: 14
-                    contentItem: MangoHudFpsLimitEditor {
-                        controller: tab.controller
-                        gameId: tab.gameId
-                        refreshRevision: tab.profileRevision
-                        onDirtyChanged: tab.mangoHudLimitDirty = dirty
-                    }
-                }
-
-                SurfaceCard {
-                    visible: tab.showPanel("auto")
-                    Layout.fillWidth: true; padding: 18
-                    contentItem: ColumnLayout {
-                        spacing: 9
-                        Label {
-                            text: tab.gameAnalysis.baselineAvailable ? qsTr("Suggested settings") : qsTr("Preliminary settings")
-                            color: App.Theme.text
-                            font.pixelSize: 19
-                            font.weight: Font.Bold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: qsTr("This recommendation describes the profile under review. Apply the profile to use it for the next launch. Compare measurements to confirm the effect.")
-                            color: App.Theme.textSecondary
-                            wrapMode: Text.WordWrap
-                        }
-                        StatusBadge { text: tab.recommendation.preliminary === false ? qsTr("Based on measurements") : qsTr("Needs measurement"); status: tab.recommendation.preliminary === false ? "available" : "warning" }
-                        Label { Layout.fillWidth: true; text: qsTr("Target: %1 FPS").arg(Number(tab.recommendation.targetFps || tab.targetFps)); color: App.Theme.accent; font.pixelSize: 17; font.weight: Font.Bold }
-                        AppButton { text: qsTr("Why these settings?"); kind: "ghost"; onClicked: tab.recommendationDetailsExpanded = !tab.recommendationDetailsExpanded }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            visible: tab.recommendationDetailsExpanded
-                            Repeater { model: tab.recommendation.reasons || []; Label { required property string modelData; Layout.fillWidth: true; text: "• " + App.I18n.message(modelData); color: App.Theme.textSecondary; wrapMode: Text.WordWrap } }
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            AppButton { text: qsTr("Preview changes"); kind: "secondary"; onClicked: tab.openLaunchPreview() }
-                            AppButton { text: qsTr("Auto optimization help"); kind: "ghost"; onClicked: tab.showHelp("auto-optimization") }
-                            AppButton { text: qsTr("Performance analysis"); kind: "ghost"; onClicked: tab.diagnosticsRequested() }
-                        }
-                    }
-                }
-
                 }
                 }
             }
 
-            SurfaceCard {
-                objectName: "gameModeCard"
-                visible: tab.showPanel("general")
-                Layout.fillWidth: true
-                padding: 18
-                contentItem: ColumnLayout {
-                    SettingRow { Layout.fillWidth: true; title: qsTr("GameMode"); description: App.I18n.message(String(tab.gamemodeStatus.message || ""))
-                        AppButton { text: qsTr("Help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("gamemode") }
-                        AppSwitch { enabled: Boolean(tab.gamemodeStatus.available); checked: tab.gamemodeEnabled; onToggled: { tab.gamemodeEnabled = checked; tab.preset = "custom"; tab.changed("gamemode") } }
-                    }
-                }
-            }
 
             Loader {
                 Layout.fillWidth: true
-                active: tab.shows("performance") && (!tab.workspaceLayout || tab.visitedPanels.compositor === true)
+                active: tab.shows("launch") && tab.panelVisited("compositor")
                 visible: active && tab.showPanel("compositor")
                 sourceComponent: ColumnLayout {
                     spacing: 12
@@ -1346,8 +1225,8 @@ Item {
                     }
                     RowLayout {
                         Layout.fillWidth: true
-                        AppButton { text: qsTr("Gamescope help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("gamescope") }
-                        AppButton { text: qsTr("Aqueous help"); compact: true; kind: "ghost"; onClicked: tab.showHelp("aqueous") }
+                        AppButton { text: qsTr("Gamescope help"); compact: true; kind: "secondary"; onClicked: tab.showHelp("gamescope") }
+                        AppButton { text: qsTr("Aqueous help"); compact: true; kind: "secondary"; onClicked: tab.showHelp("aqueous") }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -1371,7 +1250,7 @@ Item {
                             }
                             AppButton {
                                 text: qsTr("Refresh")
-                                kind: "ghost"
+                                kind: "secondary"
                                 compact: true
                                 visible: Boolean(tab.controller && tab.controller.aqueousLastLaunch)
                                 onClicked: tab.refreshAqueousLaunch()
@@ -1455,12 +1334,12 @@ Item {
                     }
                     Loader {
                         Layout.fillWidth: true
-                        active: tab.shows("performance") && tab.selectedScope === "aqueous"
+                        active: tab.shows("launch") && tab.selectedScope === "aqueous"
                         visible: tab.showPanel("compositor") && active
                         sourceComponent: AqueousInstallPanel {
                             controller: tab.controller
                             installed: Boolean(tab.scopeProfile.available)
-                            onChanged: tab.refreshScope()
+                            onChanged: Qt.callLater(tab.refreshScope)
                         }
                     }
                     Label {
@@ -1477,9 +1356,32 @@ Item {
                         enabled: Boolean(tab.scopeProfile.success)
                         Layout.fillWidth: true
                         Label { text: tab.scopeProfile.available ? qsTr("Available") : qsTr("Not installed"); color: tab.scopeProfile.available ? App.Theme.text : App.Theme.warning }
+                        Label {
+                            objectName: "aqueousRunnerSelection"
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            color: App.Theme.text
+                            readonly property var runner: tab.aqueousLastMeasurement.runner || ({})
+                            visible: Boolean(runner.path)
+                            text: (["starting", "running"].indexOf(tab.aqueousLastMeasurement.launchState) >= 0
+                                   ? qsTr("Running with %1") : qsTr("Last launched with %1"))
+                                  .arg(runner.variant === "patch GameOpti"
+                                       ? qsTr("%1 + patch GameOpti").arg(runner.version)
+                                       : String(runner.version || qsTr("Unknown")))
+                        }
+                        Label { objectName: "aqueousWindowCapabilities"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textSecondary
+                            readonly property var caps: tab.scopeProfile.aqueousCapabilities || ({})
+                            text: qsTr("External window fullscreen: %1 · Cursor capture: %2").arg(caps.outerFullscreen ? qsTr("available") : qsTr("unavailable"))
+                                  .arg(caps.forcedCursorCapture ? qsTr("available") : qsTr("unavailable")) }
                         Label { Layout.fillWidth: true; text: qsTr("Experimental native / Flatpak host-bridge integration. Matching uses Wayland app_id or XWayland WM_CLASS. Rule placement is not GPU-memory protection."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Fullscreen")
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Fullscreen inside Aqueous")
                             AppSwitch { checked: tab.aqueousFullscreen; onToggled: { tab.aqueousFullscreen = checked; tab.changeScopeOptions() } }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Aqueous window fullscreen"); description: qsTr("Requires the GameOpti build and a Wayland session.")
+                            AppSwitch { enabled: Boolean((tab.scopeProfile.aqueousCapabilities || ({})).outerFullscreen); checked: Boolean(tab.aqueousOptions.outerFullscreen); onToggled: tab.setAqueousOption("outerFullscreen", checked) }
+                        }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Confine pointer while focused"); description: qsTr("Requires the GameOpti build and Wayland pointer constraints.")
+                            AppSwitch { enabled: Boolean((tab.scopeProfile.aqueousCapabilities || ({})).forcedCursorCapture); checked: Boolean(tab.aqueousOptions.capturePointer); onToggled: tab.setAqueousOption("capturePointer", checked) }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Layout")
                             AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Game"), qsTr("Floating")]; currentIndex: tab.aqueousLayout === "floating" ? 1 : 0; onActivated: function(index) { tab.aqueousLayout = index === 1 ? "floating" : "game"; tab.changeScopeOptions() } }
@@ -1490,17 +1392,24 @@ Item {
                         SettingRow { Layout.fillWidth: true; title: qsTr("Output connector"); description: qsTr("Optional, for example DP-1. Missing outputs use normal placement.")
                             AppTextField { Layout.preferredWidth: 220; text: tab.aqueousOutput; onTextEdited: { tab.aqueousOutput = text; tab.changeScopeOptions() } }
                         }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Physical KDE monitor"); description: qsTr("Virtual outputs such as WL-1 remain diagnostics-only.")
+                            AppComboBox { objectName: "aqueousMonitor"; Layout.preferredWidth: 300
+                                readonly property var physicalDisplays: tab.aqueousDisplays.filter(function(d) { return d.physical !== false })
+                                model: [qsTr("Automatic")].concat(physicalDisplays.map(function(d) { return String(d.label || d.name) }))
+                                currentIndex: 1 + physicalDisplays.map(function(d) { return String(d.display_id || d.id) }).indexOf(tab.aqueousDisplayId)
+                                onActivated: function(index) { if (index >= 0) tab.selectAqueousDisplay(index === 0 ? null : physicalDisplays[index - 1]) } }
+                        }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Workspace (0 = default)")
                             SpinBox { objectName: "aqueousWorkspace"; from: 0; to: 1024; value: tab.aqueousWorkspace; onValueModified: { tab.aqueousWorkspace = value; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Anchor")
-                            AppComboBox { Layout.preferredWidth: 220; model: ["center", "top", "bottom", "left", "right"]; currentIndex: model.indexOf(tab.aqueousAnchor); onActivated: function(index) { tab.aqueousAnchor = model[index]; tab.changeScopeOptions() } }
+                            AppComboBox { Layout.preferredWidth: 220; readonly property var values: ["center", "top", "bottom", "left", "right"]; model: [qsTr("Centre"), qsTr("Top"), qsTr("Bottom"), qsTr("Left"), qsTr("Right")]; currentIndex: values.indexOf(tab.aqueousAnchor); onActivated: function(index) { tab.aqueousAnchor = values[index]; tab.changeScopeOptions() } }
                         }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Game-mode size (native or WxH)")
-                            AppTextField { Layout.preferredWidth: 220; text: tab.aqueousSize; onTextEdited: { tab.aqueousSize = text; tab.changeScopeOptions() } }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Game-mode size (empty or WxH)")
+                            AppTextField { objectName: "aqueousSize"; Layout.preferredWidth: 220; placeholderText: qsTr("Native"); text: tab.aqueousSize === "native" ? "" : tab.aqueousSize; onTextEdited: { tab.aqueousSize = text.length ? text : "native"; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Client buffer scaling"); description: qsTr("Integer-ceil may use larger buffers and more GPU memory.")
-                            AppComboBox { Layout.preferredWidth: 220; model: ["native", "integer-ceil"]; currentIndex: tab.aqueousBufferPolicy === "integer-ceil" ? 1 : 0; onActivated: function(index) { tab.aqueousBufferPolicy = model[index]; tab.changeScopeOptions() } }
+                            AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Native"), qsTr("Rounded up to a whole number")]; currentIndex: tab.aqueousBufferPolicy === "integer-ceil" ? 1 : 0; onActivated: function(index) { tab.aqueousBufferPolicy = index === 1 ? "integer-ceil" : "native"; tab.changeScopeOptions() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Window resolution"); description: qsTr("Size of the nested Aqueous window, for example 2560x1440. Empty uses the default.")
                             AppTextField { objectName: "aqueousResolution"; Layout.preferredWidth: 220; placeholderText: "1920x1080"
@@ -1520,7 +1429,7 @@ Item {
                         SettingRow { Layout.fillWidth: true; title: qsTr("Scaling filter"); description: qsTr("How Aqueous resamples the game when its buffer scale differs from the output. This is not an upscaler such as FSR.")
                             AppComboBox { readonly property var values: ["", "auto", "bilinear", "nearest", "high-quality"]
                                 Layout.preferredWidth: 220
-                                model: [qsTr("Default"), "auto", "bilinear", "nearest", "high-quality"]
+                                model: [qsTr("Default"), qsTr("Automatic"), qsTr("Bilinear"), qsTr("Nearest pixel"), qsTr("High quality")]
                                 currentIndex: Math.max(0, values.indexOf(String(tab.aqueousOptions.scaleFilter || "")))
                                 onActivated: function(index) { tab.setAqueousOption("scaleFilter", values[index]) } }
                         }
@@ -1531,10 +1440,10 @@ Item {
                             AppSwitch { checked: tab.aqueousOptions.xwayland !== false; onToggled: tab.setAqueousOption("xwayland", checked) }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("XWayland scaling"); description: qsTr("Native gives X11 games sharp output with fractional scaling.")
-                            AppComboBox { Layout.preferredWidth: 220; model: ["legacy", "native"]
+                            AppComboBox { Layout.preferredWidth: 220; model: [qsTr("Scaled by the desktop"), qsTr("Native")]
                                 enabled: tab.aqueousOptions.xwayland !== false
                                 currentIndex: tab.aqueousOptions.xwaylandScaling === "native" ? 1 : 0
-                                onActivated: function(index) { tab.setAqueousOption("xwaylandScaling", model[index]) } }
+                                onActivated: function(index) { tab.setAqueousOption("xwaylandScaling", index === 1 ? "native" : "legacy") } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Game GPU"); description: qsTr("Follow sets the game's GPU to the one Aqueous renders on. Inherit keeps the GPU chosen by the launch settings.")
                             AppComboBox { readonly property var values: ["follow", "inherit"]
@@ -1554,6 +1463,12 @@ Item {
                                 currentIndex: Math.max(0, values.indexOf(String(tab.aqueousOptions.presentation || "auto")))
                                 onActivated: function(index) { tab.setAqueousOption("presentation", values[index]) } }
                         }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Adaptive Sync"); description: qsTr("Requested for this output. A nested window cannot report whether KWin applied it.")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.adaptiveSync); onToggled: tab.setAqueousOption("adaptiveSync", checked) } }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Disable Aqueous effects")
+                            AppSwitch { checked: Boolean(tab.aqueousOptions.disableEffects); onToggled: tab.setAqueousOption("disableEffects", checked) } }
+                        Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
+                            text: qsTr("Adaptive Sync state: requested %1 · applied: unknown for a nested window").arg(tab.aqueousOptions.adaptiveSync ? qsTr("on") : qsTr("off")) }
                         Label { objectName: "aqueousHdrNote"; Layout.fillWidth: true; wrapMode: Text.WordWrap; color: App.Theme.textMuted
                             text: qsTr("HDR and VRR only work when Aqueous drives the display directly; the nested window GameOpti starts is SDR.") }
                     }
@@ -1573,7 +1488,7 @@ Item {
                         color: App.Theme.textSecondary
                         wrapMode: Text.WordWrap
                     }
-                    SettingRow { Layout.fillWidth: true; title: qsTr("Gamescope mode"); description: tab.renderingSummary
+                    SettingRow { Layout.fillWidth: true; title: qsTr("Gamescope mode"); description: App.I18n.message(tab.renderingSummary)
                         AppComboBox { Layout.preferredWidth: 220; enabled: Boolean(tab.gamescopeStatus.available); model: tab.gamescopeModeLabels.slice(1); currentIndex: Math.max(0, tab.indexOf(tab.gamescopeModeValues, tab.gamescopeMode, 1) - 1); onActivated: function(index) { tab.applyGamescopeMode(tab.gamescopeModeValues[index + 1]) } }
                     }
                     Label {
@@ -1591,27 +1506,32 @@ Item {
                         SettingRow { Layout.fillWidth: true; title: qsTr("Window mode"); description: qsTr("Only one mode is used at a time")
                             AppComboBox { objectName: "gamescopeWindowModeCombo"; Layout.preferredWidth: 220; property var values: ["windowed", "borderless", "fullscreen"]; model: [qsTr("Window"), qsTr("Borderless"), qsTr("Fullscreen")]; currentIndex: tab.indexOf(values, tab.gamescopeWindowMode, 2); onActivated: function(index) { tab.gamescopeWindowMode = values[index]; tab.gamescopeFullscreen = values[index] === "fullscreen"; tab.gsChanged() } }
                         }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Game render resolution"); description: qsTr("-w / -h: the size the game renders at")
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Game resolution"); description: qsTr("The size the game renders at. Lower than the screen means more FPS and a softer image.")
                             RowLayout {
                                 AppComboBox { objectName: "gamescopeInputResolution"; Layout.preferredWidth: 160; model: [qsTr("Automatic")].concat(tab.resolutionValues.slice(1, -1)).concat([qsTr("Custom")]); currentIndex: tab.resolutionIndex(tab.inputAuto, tab.inputCustom, tab.inputWidth, tab.inputHeight); onActivated: function(index) { tab.chooseResolution("input", tab.resolutionValues[index]) } }
                                 AppTextField { visible: tab.inputCustom; Layout.preferredWidth: 80; placeholderText: qsTr("Width"); text: String(tab.inputWidth); validator: IntValidator { bottom: 320; top: 16384 } onTextEdited: { if (acceptableInput) { tab.inputWidth = Number(text); tab.gsChanged() } } }
                                 AppTextField { visible: tab.inputCustom; Layout.preferredWidth: 80; placeholderText: qsTr("Height"); text: String(tab.inputHeight); validator: IntValidator { bottom: 320; top: 16384 } onTextEdited: { if (acceptableInput) { tab.inputHeight = Number(text); tab.gsChanged() } } }
                             }
                         }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Gamescope output resolution"); description: qsTr("-W / -H: the size of the Gamescope window or screen")
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Screen resolution"); description: qsTr("The size of the picture you see on the monitor.")
                             RowLayout {
                                 AppComboBox { objectName: "gamescopeOutputResolution"; Layout.preferredWidth: 160; model: [qsTr("Native / automatic")].concat(tab.resolutionValues.slice(1, -1)).concat([qsTr("Custom")]); currentIndex: tab.resolutionIndex(tab.outputAuto, tab.outputCustom, tab.outputWidth, tab.outputHeight); onActivated: function(index) { tab.chooseResolution("output", tab.resolutionValues[index]) } }
                                 AppTextField { visible: tab.outputCustom; Layout.preferredWidth: 80; placeholderText: qsTr("Width"); text: String(tab.outputWidth); validator: IntValidator { bottom: 320; top: 16384 } onTextEdited: { if (acceptableInput) { tab.outputWidth = Number(text); tab.gsChanged() } } }
                                 AppTextField { visible: tab.outputCustom; Layout.preferredWidth: 80; placeholderText: qsTr("Height"); text: String(tab.outputHeight); validator: IntValidator { bottom: 320; top: 16384 } onTextEdited: { if (acceptableInput) { tab.outputHeight = Number(text); tab.gsChanged() } } }
                             }
                         }
-                        SettingRow { visible: tab.gsSupports("--display-index"); Layout.fillWidth: true; title: qsTr("Monitor"); description: qsTr("--display-index; Gamescope's numbering may differ from the list of screens")
+                    }
+
+                    GsSection {
+                        objectName: "gamescopeSectionAdvanced"
+                        title: qsTr("Advanced window options")
+                        SettingRow { visible: tab.gsSupports("--display-index"); Layout.fillWidth: true; title: qsTr("Monitor"); description: qsTr("--display-index. Gamescope may number screens differently from this list.")
                             AppComboBox { objectName: "gamescopeDisplayIndex"; Layout.preferredWidth: 260; model: [qsTr("Automatic")].concat(tab.displayLabels.map(function(label, index) { return index + ": " + label })); currentIndex: Math.max(0, tab.displayIndex + 1); onActivated: function(index) { tab.displayIndex = index - 1; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--force-windows-fullscreen"); Layout.fillWidth: true; title: qsTr("Force full-size game window inside Gamescope"); description: "--force-windows-fullscreen"
+                        SettingRow { visible: tab.gsSupports("--force-windows-fullscreen"); Layout.fillWidth: true; title: qsTr("Stretch the game window to the whole Gamescope screen"); description: "--force-windows-fullscreen"
                             AppSwitch { objectName: "gamescopeForceWindowsFullscreen"; checked: tab.forceWindowsFullscreen; onToggled: { tab.forceWindowsFullscreen = checked; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--backend") && tab.backendValues.length > 1; Layout.fillWidth: true; title: qsTr("Backend"); description: qsTr("Only nested desktop backends listed by the local Gamescope")
+                        SettingRow { visible: tab.gsSupports("--backend") && tab.backendValues.length > 1; Layout.fillWidth: true; title: qsTr("Gamescope backend"); description: qsTr("--backend. How Gamescope draws its window on the desktop.")
                             AppComboBox { objectName: "gamescopeBackend"; Layout.preferredWidth: 220; model: tab.backendValues.map(function(item) { return item === "auto" ? qsTr("Automatic (recommended)") : item === "wayland" ? "Wayland" : "SDL" }); currentIndex: tab.indexOf(tab.backendValues, tab.gamescopeBackend, 0); onActivated: function(index) { tab.gamescopeBackend = tab.backendValues[index]; tab.gsChanged() } }
                         }
                     }
@@ -1624,9 +1544,9 @@ Item {
                             AppComboBox { objectName: "gamescopeScalerCombo"; Layout.preferredWidth: 220; model: tab.scalerValues.map(function(item) { return item === "auto" ? qsTr("Auto") : item === "fit" ? qsTr("Fit / keep aspect ratio") : item === "fill" ? qsTr("Fill / crop") : item === "stretch" ? qsTr("Stretch") : qsTr("Integer scaling") }); currentIndex: tab.indexOf(tab.scalerValues, tab.gamescopeScaler, 0); onActivated: function(index) { tab.gamescopeScaler = tab.scalerValues[index]; tab.gsChanged() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Filter"); description: tab.filterHint(tab.gamescopeFilter)
-                            AppComboBox { objectName: "gamescopeFilterCombo"; Layout.preferredWidth: 220; model: tab.filterValues.map(function(item) { return item === "linear" ? "Linear" : item === "nearest" ? "Nearest" : item.toUpperCase() === "PIXEL" ? "Pixel" : item.toUpperCase() }); currentIndex: tab.indexOf(tab.filterValues, tab.gamescopeFilter, 0); onActivated: function(index) { tab.gamescopeFilter = tab.filterValues[index]; tab.gsChanged() } }
+                            AppComboBox { objectName: "gamescopeFilterCombo"; Layout.preferredWidth: 220; model: tab.filterValues.map(function(item) { return item === "linear" ? qsTr("Linear") : item === "nearest" ? qsTr("Nearest pixel") : item.toUpperCase() === "PIXEL" ? "Pixel" : item.toUpperCase() }); currentIndex: tab.indexOf(tab.filterValues, tab.gamescopeFilter, 0); onActivated: function(index) { tab.gamescopeFilter = tab.filterValues[index]; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("-m"); Layout.fillWidth: true; title: qsTr("Maximum scale"); description: "-m / --max-scale"
+                        SettingRow { visible: tab.gsSupports("-m"); Layout.fillWidth: true; title: qsTr("Maximum scale")
                             GsOptionalSlider { objectName: "gamescopeMaxScale"; from: 1; to: 8; stepSize: 0.5; decimals: 1; defaultValue: 2; unit: "x"; value: tab.maxScale; onEdited: function(value) { tab.maxScale = value < 0 ? 0 : value; tab.gsChanged() } }
                         }
                         SettingRow { Layout.fillWidth: true; title: qsTr("Sharpness"); description: tab.sharpnessApplies() ? qsTr("0% = least, 100% = most sharpening") : qsTr("Used only by the FSR and NIS filters")
@@ -1639,8 +1559,8 @@ Item {
                         objectName: "gamescopeSectionFps"
                         title: qsTr("Smoothness and frame limit")
                         expanded: true
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Virtual refresh rate (Hz)"); description: qsTr("-r: empty uses the FPS target of this profile")
-                            AppTextField { objectName: "gamescopeNestedRefresh"; Layout.preferredWidth: 100; placeholderText: qsTr("Automatic"); text: tab.nestedRefresh > 0 ? String(tab.nestedRefresh) : ""; validator: IntValidator { bottom: 1; top: 1000 } onTextEdited: { if (text === "" || acceptableInput) { tab.nestedRefresh = text === "" ? 0 : Number(text); tab.gsChanged() } } }
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Virtual refresh rate (Hz)"); description: qsTr("Empty uses the target FPS of this game.")
+                            AppTextField { objectName: "gamescopeNestedRefresh"; Layout.preferredWidth: 220; placeholderText: qsTr("Automatic"); text: tab.nestedRefresh > 0 ? String(tab.nestedRefresh) : ""; validator: IntValidator { bottom: 1; top: 1000 } onTextEdited: { if (text === "" || acceptableInput) { tab.nestedRefresh = text === "" ? 0 : Number(text); tab.gsChanged() } } }
                         }
                         SettingRow { visible: tab.gsSupports("--framerate-limit"); Layout.fillWidth: true; title: qsTr("Gamescope FPS limit"); description: qsTr("Gamescope may round the limit to a divisor of the refresh rate")
                             RowLayout {
@@ -1648,7 +1568,7 @@ Item {
                                 AppTextField { visible: tab.framerateCustom; Layout.preferredWidth: 80; text: tab.framerateLimit > 0 ? String(tab.framerateLimit) : ""; validator: IntValidator { bottom: 1; top: 1000 } onTextEdited: { if (acceptableInput) { tab.framerateLimit = Number(text); tab.gsChanged() } } }
                             }
                         }
-                        SettingRow { visible: tab.gsSupports("-o"); Layout.fillWidth: true; title: qsTr("Limit when unfocused"); description: "-o / --nested-unfocused-refresh"
+                        SettingRow { visible: tab.gsSupports("-o"); Layout.fillWidth: true; title: qsTr("Limit when unfocused")
                             RowLayout {
                                 AppComboBox { objectName: "gamescopeUnfocusedRefresh"; Layout.preferredWidth: 140; model: tab.unfocusedValues.map(function(item) { return item === 0 ? qsTr("Off") : item < 0 ? qsTr("Custom") : String(item) }); currentIndex: tab.rateIndex(tab.unfocusedValues, tab.unfocusedRefresh, tab.unfocusedCustom); onActivated: function(index) { var value = tab.unfocusedValues[index]; tab.unfocusedCustom = value < 0; if (value >= 0) tab.unfocusedRefresh = value; tab.gsChanged() } }
                                 AppTextField { visible: tab.unfocusedCustom; Layout.preferredWidth: 80; text: tab.unfocusedRefresh > 0 ? String(tab.unfocusedRefresh) : ""; validator: IntValidator { bottom: 1; top: 1000 } onTextEdited: { if (acceptableInput) { tab.unfocusedRefresh = Number(text); tab.gsChanged() } } }
@@ -1669,22 +1589,22 @@ Item {
                             model: tab.hdrReadiness.notes || []
                             delegate: Label { required property string modelData; Layout.fillWidth: true; text: "\u2022 " + tab.hdrNote(modelData); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: App.Theme.fontCaption }
                         }
-                        SettingRow { Layout.fillWidth: true; title: qsTr("Enable HDR"); description: "--hdr-enabled"
+                        SettingRow { Layout.fillWidth: true; title: qsTr("Enable HDR")
                             AppSwitch { objectName: "gamescopeHdr"; enabled: tab.gsSupports("--hdr-enabled"); checked: tab.gamescopeHdr; onToggled: { tab.gamescopeHdr = checked; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--hdr-sdr-content-nits"); Layout.fillWidth: true; title: qsTr("SDR content brightness in HDR"); description: "--hdr-sdr-content-nits"
+                        SettingRow { visible: tab.gsSupports("--hdr-sdr-content-nits"); Layout.fillWidth: true; title: qsTr("SDR content brightness in HDR")
                             GsOptionalSlider { objectName: "gamescopeHdrSdrContentNits"; enabled: tab.gsHdrActive; from: 80; to: 1000; stepSize: 10; defaultValue: 400; unit: " nits"; value: tab.hdrSdrContentNits; onEdited: function(value) { tab.hdrSdrContentNits = value < 0 ? 0 : Math.round(value); tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--sdr-gamut-wideness"); Layout.fillWidth: true; title: qsTr("SDR gamut wideness"); description: "--sdr-gamut-wideness"
+                        SettingRow { visible: tab.gsSupports("--sdr-gamut-wideness"); Layout.fillWidth: true; title: qsTr("SDR gamut wideness")
                             GsOptionalSlider { objectName: "gamescopeSdrGamutWideness"; enabled: tab.gsHdrActive; from: 0; to: 1; stepSize: 0.05; decimals: 2; defaultValue: 0.5; value: tab.sdrGamutWideness; onEdited: function(value) { tab.sdrGamutWideness = value; tab.gsChanged() } }
                         }
                         SettingRow { visible: tab.gsSupports("--hdr-itm-enabled") || tab.gsSupports("--hdr-itm-enable"); Layout.fillWidth: true; title: qsTr("Convert SDR games to HDR (inverse tone mapping)"); description: qsTr("Only for SDR games; never applied to native HDR automatically")
                             AppSwitch { objectName: "gamescopeHdrItm"; enabled: tab.gsHdrActive; checked: tab.hdrItm; onToggled: { tab.hdrItm = checked; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--hdr-itm-sdr-nits"); Layout.fillWidth: true; title: qsTr("SDR source brightness"); description: "--hdr-itm-sdr-nits"
+                        SettingRow { visible: tab.gsSupports("--hdr-itm-sdr-nits"); Layout.fillWidth: true; title: qsTr("SDR source brightness")
                             GsOptionalSlider { objectName: "gamescopeHdrItmSdrNits"; enabled: tab.gsItmActive; from: 80; to: 1000; stepSize: 10; defaultValue: 100; unit: " nits"; value: tab.hdrItmSdrNits; onEdited: function(value) { tab.hdrItmSdrNits = value < 0 ? 0 : Math.round(value); tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--hdr-itm-target-nits"); Layout.fillWidth: true; title: qsTr("Target HDR brightness"); description: "--hdr-itm-target-nits"
+                        SettingRow { visible: tab.gsSupports("--hdr-itm-target-nits"); Layout.fillWidth: true; title: qsTr("Target HDR brightness")
                             GsOptionalSlider { objectName: "gamescopeHdrItmTargetNits"; enabled: tab.gsItmActive; from: 200; to: 10000; stepSize: 50; defaultValue: 1000; unit: " nits"; value: tab.hdrItmTargetNits; onEdited: function(value) { tab.hdrItmTargetNits = value < 0 ? 0 : Math.round(value); tab.gsChanged() } }
                         }
                     }
@@ -1692,22 +1612,22 @@ Item {
                     GsSection {
                         objectName: "gamescopeSectionInput"
                         title: qsTr("Input and window behavior")
-                        SettingRow { visible: tab.gsSupports("-g"); Layout.fillWidth: true; title: qsTr("Grab the keyboard"); description: "-g / --grab"
+                        SettingRow { visible: tab.gsSupports("-g"); Layout.fillWidth: true; title: qsTr("Grab the keyboard")
                             AppSwitch { objectName: "gamescopeGrabKeyboard"; checked: tab.gamescopeGrabKeyboard; onToggled: { tab.gamescopeGrabKeyboard = checked; tab.gsChanged() } }
                         }
                         SettingRow { visible: tab.gsSupports("--force-grab-cursor"); Layout.fillWidth: true; title: qsTr("Always grab the cursor"); description: qsTr("You may need Super+G to release the grab")
                             AppSwitch { objectName: "gamescopeForceGrabCursor"; checked: tab.forceGrabCursor; onToggled: { tab.forceGrabCursor = checked; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("-C"); Layout.fillWidth: true; title: qsTr("Hide the cursor after a delay"); description: "-C / --hide-cursor-delay"
+                        SettingRow { visible: tab.gsSupports("-C"); Layout.fillWidth: true; title: qsTr("Hide the cursor after a delay")
                             GsOptionalSlider { objectName: "gamescopeHideCursorDelay"; from: 100; to: 60000; stepSize: 100; defaultValue: 3000; unit: " ms"; value: tab.hideCursorDelay; onEdited: function(value) { tab.hideCursorDelay = value < 0 ? 0 : Math.round(value); tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("-s"); Layout.fillWidth: true; title: qsTr("Mouse sensitivity"); description: "-s / --mouse-sensitivity"
+                        SettingRow { visible: tab.gsSupports("-s"); Layout.fillWidth: true; title: qsTr("Mouse sensitivity")
                             GsOptionalSlider { objectName: "gamescopeMouseSensitivity"; from: 0.1; to: 10; stepSize: 0.1; decimals: 1; defaultValue: 1; unit: "x"; value: tab.mouseSensitivity; onEdited: function(value) { tab.mouseSensitivity = value < 0 ? 0 : value; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("--expose-wayland"); Layout.fillWidth: true; title: qsTr("Native Wayland clients"); description: "--expose-wayland"
+                        SettingRow { visible: tab.gsSupports("--expose-wayland"); Layout.fillWidth: true; title: qsTr("Native Wayland clients")
                             AppSwitch { objectName: "gamescopeExposeWayland"; checked: tab.exposeWayland; onToggled: { tab.exposeWayland = checked; tab.gsChanged() } }
                         }
-                        SettingRow { visible: tab.gsSupports("-e"); Layout.fillWidth: true; title: qsTr("Steam integration (advanced)"); description: qsTr("-e / --steam; never enabled automatically, intended for Steam games")
+                        SettingRow { visible: tab.gsSupports("-e"); Layout.fillWidth: true; title: qsTr("Steam integration (advanced)"); description: qsTr("Never enabled automatically; intended for Steam games.")
                             AppSwitch { objectName: "gamescopeSteamIntegration"; checked: tab.steamIntegration; onToggled: { tab.steamIntegration = checked; tab.gsChanged() } }
                         }
                     }
@@ -1721,10 +1641,9 @@ Item {
                             StatusBadge { objectName: "gamescopeAvailabilityBadge"; text: tab.gamescopeStatus.available ? qsTr("Available") : qsTr("Missing"); status: tab.gamescopeStatus.available ? "available" : "warning" }
                             AppButton { objectName: "refreshGamescopeDetection"; compact: true; kind: "secondary"; text: qsTr("Refresh detection"); onClicked: tab.refreshGamescope() }
                         }
-                        Label { Layout.fillWidth: true; visible: String(tab.launchPlan.mangoHudActivationOwner || "") === "mangoapp"; text: qsTr("MangoHud is drawn by Gamescope (--mangoapp) with this game's MangoHud profile; the game gets no second overlay."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap; font.pixelSize: App.Theme.fontCaption }
                         RowLayout {
                             Layout.fillWidth: true
-                            AppButton { objectName: "gamescopeArgumentsToggle"; Layout.fillWidth: true; compact: true; kind: "secondary"; text: (tab.gamescopeArgumentsExpanded ? "\u25BE " : "\u25B8 ") + qsTr("Generated Gamescope arguments"); onClicked: tab.gamescopeArgumentsExpanded = !tab.gamescopeArgumentsExpanded }
+                            AppButton { objectName: "gamescopeArgumentsToggle"; compact: true; kind: "secondary"; text: (tab.gamescopeArgumentsExpanded ? "\u25BE " : "\u25B8 ") + qsTr("Generated Gamescope arguments"); onClicked: tab.gamescopeArgumentsExpanded = !tab.gamescopeArgumentsExpanded }
                             AppButton { objectName: "copyGamescopeLaunchOptions"; compact: true; kind: "secondary"; enabled: tab.gamescopeSteamLaunchOptions.length > 0; text: qsTr("Copy Steam launch options"); onClicked: tab.copyGamescopeLaunchOptions() }
                         }
                         Rectangle {
@@ -1751,550 +1670,16 @@ Item {
                 }
             }
 
-            Loader {
-                objectName: "measuredOptimizationCardsLoader"
-                Layout.fillWidth: true
-                active: tab.shows("performance") && (!tab.workspaceLayout || tab.visitedPanels.auto === true)
-                visible: active && tab.showPanel("auto")
-                sourceComponent: Component {
-                    ColumnLayout {
-                        spacing: 14
-                Label {
-                    Layout.fillWidth: true
-                    visible: tab.dirty
-                    text: qsTr("Measurements use the saved profile. Apply your draft before applying another recommendation.")
-                    color: App.Theme.warning
-                    wrapMode: Text.WordWrap
-                }
-                MeasuredOptimizationPanel {
-                    objectName: "measuredOptimizationPanel"
-                    Layout.fillWidth: true
-                    controller: tab.controller
-                    gameData: tab.gameData
-                }
-                SurfaceCard {
-                    id: automaticOptimizationCard
-                    objectName: "automaticOptimizationCard"
-                    visible: gameAnalysis.status === "completed"
-                    Layout.fillWidth: true
-                    padding: 18
-                    selected: String(tab.automaticSession().state || "") === "candidate_applied"
-                              || String(tab.automaticSession().state || "") === "comparison_recording"
-                              || String(tab.automaticSession().state || "") === "result_ready"
-                    contentItem: ColumnLayout {
-                        spacing: 10
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("Automatic Optimization")
-                                color: App.Theme.text
-                                font.pixelSize: 18
-                                font.weight: Font.Bold
-                            }
-                            StatusBadge {
-                                text: tab.automaticSession().state === "candidate_applied"
-                                      ? qsTr("Applied - waiting for comparison")
-                                      : tab.automaticSession().state === "comparison_recording"
-                                        ? qsTr("Comparison recording")
-                                      : tab.automaticSession().state === "result_ready"
-                                        ? qsTr("Result ready")
-                                      : tab.automaticSession().state === "kept"
-                                        ? qsTr("Kept")
-                                      : tab.automaticSession().state === "reverted"
-                                        ? qsTr("Reverted")
-                                      : gameAnalysis.baselineAvailable
-                                        ? qsTr("Ready") : qsTr("Baseline required")
-                                status: tab.automaticSession().state === "candidate_applied"
-                                        || tab.automaticSession().state === "comparison_recording"
-                                        ? "warning"
-                                        : tab.automaticSession().state === "result_ready"
-                                          || tab.automaticSession().state === "kept"
-                                          ? "available" : "neutral"
-                            }
-                        }
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: tab.width > 880 ? 3 : 1
-                            columnSpacing: 12
-                            rowSpacing: 8
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Measured problem")
-                                value: tab.automaticProblemLabel()
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Confidence")
-                                value: Math.round(Number(tab.automaticState().problem
-                                                         && tab.automaticState().problem.confidence || 0) * 100) + "%"
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Target")
-                                value: App.I18n.analysisMessage(tab.automaticState().problem
-                                                               && tab.automaticState().problem.target || "")
-                            }
-                            LabeledValue {
-                                visible: String(tab.automaticState().noOpOutcome || "").length > 0
-                                Layout.fillWidth: true
-                                label: qsTr("Result")
-                                value: tab.automaticOutcomeLabel(
-                                           tab.automaticState().noOpOutcome)
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: App.I18n.analysisMessage(tab.automaticState().message || "")
-                            color: tab.automaticState().canStart
-                                   ? App.Theme.textSecondary : App.Theme.warning
-                            wrapMode: Text.WordWrap
-                        }
-                        Label {
-                            visible: Boolean(tab.automaticState().canStart)
-                                     && String(tab.automaticSession().state || "") !== "candidate_applied"
-                                     && String(tab.automaticSession().state || "") !== "comparison_recording"
-                                     && String(tab.automaticSession().state || "") !== "result_ready"
-                            text: qsTr("Available experiments: %1").arg(
-                                  Number(tab.automaticState().availableCount || 0))
-                            color: App.Theme.text
-                            font.weight: Font.Bold
-                        }
-                        Repeater {
-                            model: tab.automaticPreviewOpen
-                                   ? (tab.automaticState().availableCandidates || []) : []
-                            SurfaceCard {
-                                id: automaticCandidateCard
-                                objectName: "automaticRuntimeCandidate"
-                                required property var modelData
-                                Layout.fillWidth: true
-                                padding: 13
-                                contentItem: ColumnLayout {
-                                    spacing: 6
-                                    Label {
-                                        text: App.I18n.analysisMessage(automaticCandidateCard.modelData.name || "")
-                                        color: App.Theme.text
-                                        font.weight: Font.Bold
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Goal: %1").arg(
-                                              App.I18n.analysisMessage(automaticCandidateCard.modelData.expectedGoal || ""))
-                                        color: App.Theme.textSecondary
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Risk: %1").arg(
-                                              App.I18n.analysisMessage(automaticCandidateCard.modelData.risk || ""))
-                                        color: App.Theme.warning
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Image quality impact: %1").arg(
-                                              App.I18n.analysisMessage(automaticCandidateCard.modelData.qualityImpact || ""))
-                                        color: App.Theme.textSecondary
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Activation must be verified in the measured runner plan before the result is judged.")
-                                        color: App.Theme.textMuted
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Item { Layout.fillWidth: true }
-                                        AppButton {
-                                            objectName: "startAutomaticOptimizationButton"
-                                            text: qsTr("Apply for comparison")
-                                            kind: "primary"
-                                            enabled: !tab.dirty
-                                            onClicked: tab.startAutomatic(
-                                                String(automaticCandidateCard.modelData.id || ""))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        RowLayout {
-                            visible: Boolean(tab.automaticState().canStart)
-                                     && String(tab.automaticSession().state || "") !== "candidate_applied"
-                                     && String(tab.automaticSession().state || "") !== "comparison_recording"
-                                     && String(tab.automaticSession().state || "") !== "result_ready"
-                            Layout.fillWidth: true
-                            AppButton {
-                                objectName: "previewAutomaticPlanButton"
-                                text: tab.automaticPreviewOpen
-                                      ? qsTr("Hide proposal") : qsTr("Preview proposed optimization")
-                                kind: "secondary"
-                                onClicked: tab.automaticPreviewOpen = !tab.automaticPreviewOpen
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
-                        SurfaceCard {
-                            visible: String(tab.automaticSession().state || "") === "candidate_applied"
-                                     || String(tab.automaticSession().state || "") === "comparison_recording"
-                            Layout.fillWidth: true
-                            padding: 13
-                            selected: true
-                            contentItem: ColumnLayout {
-                                spacing: 7
-                                Label {
-                                    text: qsTr("Optimization test in progress")
-                                    color: App.Theme.warning
-                                    font.weight: Font.Bold
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: App.I18n.analysisMessage(tab.automaticSession().candidate
-                                                                  && tab.automaticSession().candidate.name || "")
-                                    color: App.Theme.text
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: tab.automaticSession().state === "comparison_recording"
-                                          ? qsTr("The comparison session is running or being processed.")
-                                          : qsTr("The change is applied. Launch and record a representative comparison before deciding whether to keep it.")
-                                    color: App.Theme.textSecondary
-                                    wrapMode: Text.WordWrap
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    AppButton {
-                                        objectName: "automaticRecordComparisonButton"
-                                        text: qsTr("Launch and record comparison")
-                                        kind: "primary"
-                                        enabled: tab.automaticSession().state === "candidate_applied"
-                                                 || ["failed", "recorded_unrepresentative", "completed"].indexOf(tab.baselineStatus()) >= 0
-                                        onClicked: tab.recordComparison()
-                                    }
-                                    AppButton {
-                                        text: qsTr("Revert")
-                                        kind: "secondary"
-                                        onClicked: tab.revertActiveChange()
-                                    }
-                                }
-                            }
-                        }
-                        SurfaceCard {
-                            visible: String(tab.automaticSession().state || "") === "result_ready"
-                            Layout.fillWidth: true
-                            padding: 13
-                            selected: true
-                            contentItem: ColumnLayout {
-                                spacing: 7
-                                Label {
-                                    text: qsTr("Measured result: %1").arg(
-                                          tab.automaticOutcomeLabel(tab.automaticSession().result
-                                                                    && tab.automaticSession().result.outcome))
-                                    color: tab.automaticSession().result
-                                           && tab.automaticSession().result.recommendRevert
-                                           ? App.Theme.danger : App.Theme.text
-                                    font.weight: Font.Bold
-                                }
-                                Repeater {
-                                    model: tab.automaticSession().result
-                                           && tab.automaticSession().result.evidence || []
-                                    Label {
-                                        required property string modelData
-                                        Layout.fillWidth: true
-                                        text: "• " + App.I18n.analysisMessage(modelData)
-                                        color: App.Theme.textSecondary
-                                        wrapMode: Text.WordWrap
-                                    }
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: App.I18n.analysisMessage(tab.automaticSession().result
-                                                                  && tab.automaticSession().result.activationReason || "")
-                                    color: tab.automaticSession().result
-                                           && tab.automaticSession().result.activationVerified
-                                           ? App.Theme.success : App.Theme.warning
-                                    wrapMode: Text.WordWrap
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    AppButton {
-                                        visible: Boolean(tab.automaticSession().result)
-                                                 && tab.automaticSession().result.outcome === "insufficient_data"
-                                        text: qsTr("Retry comparison")
-                                        kind: "primary"
-                                        onClicked: tab.recordComparison()
-                                    }
-                                    AppButton {
-                                        visible: Boolean(tab.automaticSession().result)
-                                                 && tab.automaticSession().result.outcome !== "insufficient_data"
-                                        text: tab.automaticSession().result
-                                              && tab.automaticSession().result.recommendKeep
-                                              ? qsTr("Keep recommended") : qsTr("Keep anyway")
-                                        kind: tab.automaticSession().result
-                                              && tab.automaticSession().result.recommendKeep
-                                              ? "primary" : "secondary"
-                                        onClicked: tab.keepActiveChange()
-                                    }
-                                    AppButton {
-                                        text: tab.automaticSession().result
-                                              && tab.automaticSession().result.recommendRevert
-                                              ? qsTr("Revert recommended") : qsTr("Revert")
-                                        kind: tab.automaticSession().result
-                                              && tab.automaticSession().result.recommendRevert
-                                              ? "danger" : "secondary"
-                                        onClicked: tab.revertActiveChange()
-                                    }
-                                }
-                            }
-                        }
-                        ColumnLayout {
-                            visible: (tab.automaticState().history || []).length > 0
-                            Layout.fillWidth: true
-                            spacing: 5
-                            Label {
-                                text: qsTr("Optimization history")
-                                color: App.Theme.text
-                                font.weight: Font.Bold
-                            }
-                            Repeater {
-                                model: tab.automaticState().history || []
-                                Label {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    text: qsTr("%1 - %2 - %3").arg(
-                                          App.I18n.analysisMessage(modelData.candidateName || modelData.candidateId || ""))
-                                          .arg(tab.automaticOutcomeLabel(modelData.outcome || ""))
-                                          .arg(App.I18n.status(modelData.action || "pending"))
-                                    color: App.Theme.textSecondary
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-                    }
-                }
-
-                SurfaceCard {
-                    visible: gameAnalysis.status === "completed"
-                    Layout.fillWidth: true
-                    padding: 18
-                    contentItem: ColumnLayout {
-                        spacing: 10
-                        Label {
-                            text: qsTr("Recommendations")
-                            color: App.Theme.text
-                            font.pixelSize: 18
-                            font.weight: Font.Bold
-                        }
-                        Label {
-                            objectName: "emptyOptimizationRecommendation"
-                            visible: gameAnalysis.noSafeRecommendations === true
-                            Layout.fillWidth: true
-                            text: tab.emptyRecommendationMessage()
-                            color: App.Theme.textSecondary
-                            wrapMode: Text.WordWrap
-                        }
-                        Repeater {
-                            model: gameAnalysis.candidates || []
-                            SurfaceCard {
-                                id: candidateCard
-                                objectName: "optimizationCandidateCard"
-                                required property var modelData
-                                property bool previewOpen: false
-                                Layout.fillWidth: true
-                                padding: 13
-                                contentItem: ColumnLayout {
-                                    spacing: 6
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: App.I18n.analysisMessage(modelData.mechanism || "")
-                                            color: App.Theme.text
-                                            font.weight: Font.Bold
-                                        }
-                                        StatusBadge {
-                                            text: modelData.reversible ? qsTr("Reversible") : qsTr("Manual rollback")
-                                            status: modelData.reversible ? "available" : "warning"
-                                        }
-                                    }
-                                    Label { Layout.fillWidth: true; text: qsTr("Why: %1").arg(App.I18n.joinAnalysis(modelData.evidence || [], "; ")); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                                    ColumnLayout {
-                                        visible: candidateCard.previewOpen
-                                        Layout.fillWidth: true
-                                        spacing: 5
-                                        Label { Layout.fillWidth: true; text: qsTr("Change: %1 → %2").arg(String(modelData.currentValue || "")).arg(String(modelData.proposedValue || "")); color: App.Theme.accent; wrapMode: Text.WordWrap }
-                                        Label { Layout.fillWidth: true; text: qsTr("Expected effect: %1").arg(App.I18n.analysisMessage(modelData.expectedEffect || "")); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                                        Label { Layout.fillWidth: true; text: qsTr("Performance impact: %1").arg(App.I18n.status(modelData.performanceImpact || "unknown")); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                                        Label { Layout.fillWidth: true; text: qsTr("Quality impact: %1").arg(App.I18n.status(modelData.qualityImpact || "unknown")); color: App.Theme.warning; wrapMode: Text.WordWrap }
-                                        Label { Layout.fillWidth: true; text: qsTr("Confidence: %1").arg(App.I18n.status(modelData.confidenceLabel || "unknown")); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                                        Label { Layout.fillWidth: true; text: qsTr("Risk: %1").arg(App.I18n.analysisMessage(modelData.risk || "")); color: App.Theme.warning; wrapMode: Text.WordWrap }
-                                        Label { Layout.fillWidth: true; visible: (modelData.filesToModify || []).length > 0; text: qsTr("File: %1").arg((modelData.filesToModify || []).join(", ")); color: App.Theme.textMuted; wrapMode: Text.WrapAnywhere }
-                                        Label { Layout.fillWidth: true; visible: (modelData.filesToModify || []).length > 0; text: qsTr("A verified backup and deterministic revert are available."); color: App.Theme.success; wrapMode: Text.WordWrap }
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Item { Layout.fillWidth: true }
-                                        AppButton {
-                                            objectName: "optimizationCandidatePreviewButton"
-                                            text: candidateCard.previewOpen ? qsTr("Hide preview") : qsTr("Preview")
-                                            kind: "secondary"
-                                            onClicked: candidateCard.previewOpen = !candidateCard.previewOpen
-                                        }
-                                        AppButton {
-                                            objectName: "optimizationCandidateApplyButton"
-                                            visible: candidateCard.previewOpen
-                                            enabled: !tab.dirty
-                                            text: qsTr("Apply and test")
-                                            kind: "primary"
-                                            onClicked: {
-                                                var result = tab.controller.applyOptimizationCandidate(tab.gameId, String(modelData.id || ""))
-                                                if (result && result.success)
-                                                {
-                                                    tab.toastRequested(qsTr("Optimization applied"), "success")
-                                                    tab.loadProfile()
-                                                }
-                                                else
-                                                    tab.toastRequested(String(result && result.error || qsTr("Optimization could not be applied")), "error")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        RowLayout {
-                            visible: Boolean(gameAnalysis.appliedChange
-                                             && gameAnalysis.appliedChange.state === "applied"
-                                             && !gameAnalysis.appliedChange.config_adapter
-                                             && !tab.automaticSession().id)
-                            Layout.fillWidth: true
-                            AppButton {
-                                text: qsTr("Record comparison")
-                                kind: "primary"
-                                onClicked: tab.recordComparison()
-                            }
-                            AppButton {
-                                visible: String(gameAnalysis.comparison
-                                                && gameAnalysis.comparison.outcome || "").length > 0
-                                         && String(gameAnalysis.comparison.outcome) !== "insufficient_data"
-                                text: qsTr("Keep change")
-                                kind: "primary"
-                                onClicked: {
-                                    var result = tab.controller.keepOptimizationChange(
-                                        tab.gameId, String(gameAnalysis.appliedChange.id || ""))
-                                    if (result && result.success)
-                                        tab.loadProfile()
-                                    else
-                                        tab.toastRequested(String(result && result.error || qsTr("Change could not be kept")), "error")
-                                }
-                            }
-                            AppButton {
-                                visible: String(gameAnalysis.appliedChange && gameAnalysis.appliedChange.id || "").length > 0
-                                text: qsTr("Revert changes")
-                                kind: gameAnalysis.comparison && gameAnalysis.comparison.recommendRevert ? "danger" : "secondary"
-                                onClicked: {
-                                    var result = tab.controller.revertOptimizationChange(
-                                        tab.gameId, String(gameAnalysis.appliedChange.id || ""))
-                                    if (result && result.success)
-                                        tab.loadProfile()
-                                    else
-                                        tab.toastRequested(String(result && result.error || qsTr("Changes could not be reverted")), "error")
-                                }
-                            }
-                        }
-                        Label {
-                            visible: Boolean(gameAnalysis.appliedChange
-                                             && gameAnalysis.appliedChange.state === "applied")
-                                     && !gameAnalysis.appliedChange.config_adapter
-                                     && !tab.automaticSession().id
-                                     && String(gameAnalysis.comparison
-                                               && gameAnalysis.comparison.outcome || "").length === 0
-                            Layout.fillWidth: true
-                            text: qsTr("Pending comparison measurement - record a representative comparison before keeping the change.")
-                            color: App.Theme.warning
-                            wrapMode: Text.WordWrap
-                        }
-                        SurfaceCard {
-                            visible: String(gameAnalysis.comparison && gameAnalysis.comparison.outcome || "").length > 0
-                            Layout.fillWidth: true
-                            padding: 12
-                            selected: Boolean(gameAnalysis.comparison && gameAnalysis.comparison.recommendRevert)
-                            contentItem: ColumnLayout {
-                                Label {
-                                    text: qsTr("Before / After: %1").arg(tab.comparisonOutcome())
-                                    color: gameAnalysis.comparison && gameAnalysis.comparison.recommendRevert ? App.Theme.danger : App.Theme.text
-                                    font.weight: Font.Bold
-                                }
-                                GridLayout {
-                                    Layout.fillWidth: true
-                                    columns: 4
-                                    columnSpacing: 10
-                                    Label { text: qsTr("Metric"); color: App.Theme.textMuted }
-                                    Label { text: qsTr("Before"); color: App.Theme.textMuted }
-                                    Label { text: qsTr("After"); color: App.Theme.textMuted }
-                                    Label { text: qsTr("Change"); color: App.Theme.textMuted }
-                                    Label { text: qsTr("Average FPS"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "averageFps", 1, " FPS"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "averageFps", 1, " FPS"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("averageFps"); color: App.Theme.text }
-                                    Label { text: qsTr("1% low"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "onePercentLowFps", 1, " FPS"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "onePercentLowFps", 1, " FPS"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("onePercentLowFps"); color: App.Theme.text }
-                                    Label { text: qsTr("Frametime"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "averageFrametimeMs", 2, " ms"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "averageFrametimeMs", 2, " ms"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("averageFrametimeMs"); color: App.Theme.text }
-                                    Label { text: qsTr("Frametime p95"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "p95FrametimeMs", 2, " ms"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "p95FrametimeMs", 2, " ms"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("p95FrametimeMs"); color: App.Theme.text }
-                                    Label { text: qsTr("Frametime p99"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "p99FrametimeMs", 2, " ms"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "p99FrametimeMs", 2, " ms"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("p99FrametimeMs"); color: App.Theme.text }
-                                    Label { text: qsTr("GPU usage"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "gpuUsagePercent", 1, "%"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "gpuUsagePercent", 1, "%"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("gpuUsagePercent"); color: App.Theme.text }
-                                    Label { text: qsTr("CPU usage"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "cpuUsagePercent", 1, "%"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "cpuUsagePercent", 1, "%"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("cpuUsagePercent"); color: App.Theme.text }
-                                    Label { text: qsTr("VRAM usage"); color: App.Theme.textSecondary }
-                                    Label { text: tab.comparisonValue("beforeMeasurement", "vramUsedMb", 0, " MiB"); color: App.Theme.text }
-                                    Label { text: tab.comparisonValue("afterMeasurement", "vramUsedMb", 0, " MiB"); color: App.Theme.text }
-                                    Label { text: tab.comparisonDelta("vramUsedMb"); color: App.Theme.text }
-                                }
-                                Repeater {
-                                    model: gameAnalysis.comparison && gameAnalysis.comparison.evidence || []
-                                    Label { required property string modelData; Layout.fillWidth: true; text: "• " + App.I18n.analysisMessage(modelData); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                                }
-                            }
-                        }
-                    }
-                }
-
-
-
-
-
-
-
-
-
-                    }
-                }
-            }
-
             SurfaceCard {
                 objectName: "scopeAdvancedDiagnostics"
-                visible: tab.shows("diagnostics") && Boolean(tab.scopeProfile.rulesPath || tab.scopeProfile.lastMeasurement)
+                visible: (tab.section === "all" || tab.showPanel("compositor"))
+                         && Boolean(tab.scopeProfile.rulesPath || tab.scopeProfile.lastMeasurement)
                 Layout.fillWidth: true
                 padding: 18
                 contentItem: ColumnLayout {
                     AppButton {
-                        Layout.fillWidth: true
                         kind: "secondary"
+                        compact: true
                         text: (tab.showScopeDiagnostics ? "▾ " : "▸ ") + qsTr("Advanced diagnostics")
                         onClicked: tab.showScopeDiagnostics = !tab.showScopeDiagnostics
                     }
@@ -2317,182 +1702,32 @@ Item {
                 }
             }
 
+
+            Label {
+                Layout.fillWidth: true
+                visible: tab.showStep("benchmark")
+                text: qsTr("Before and after")
+                font.pixelSize: App.Theme.fontTitle
+                font.bold: true
+                color: App.Theme.text
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: tab.showStep("benchmark")
+                text: qsTr("Compare FPS in the same scene before and after your changes.")
+                wrapMode: Text.WordWrap
+                color: App.Theme.textSecondary
+            }
             Loader {
                 objectName: "diagnosticsCardsLoader"
                 Layout.fillWidth: true
-                active: tab.shows("diagnostics")
-                visible: active
+                active: tab.shows("optimize") && tab.panelVisited("benchmark")
+                visible: active && tab.showStep("benchmark")
                 sourceComponent: Component {
                 ColumnLayout {
                 spacing: 14
                 SurfaceCard {
-                    Layout.fillWidth: true
-                    padding: 18
-                    selected: gameAnalysis.status === "completed"
-                    contentItem: ColumnLayout {
-                        spacing: 10
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("Detected game")
-                                color: App.Theme.text
-                                font.pixelSize: 19
-                                font.weight: Font.Bold
-                            }
-                            StatusBadge {
-                                text: gameAnalysis.status === "running"
-                                      ? qsTr("Analyzing")
-                                      : gameAnalysis.analysisCacheState === "stale"
-                                        ? qsTr("Stale analysis")
-                                      : gameAnalysis.analysisCacheState === "cached"
-                                        ? qsTr("Cached analysis")
-                                      : gameAnalysis.status === "completed"
-                                        ? qsTr("Analyzed")
-                                        : gameAnalysis.status === "failed"
-                                          ? qsTr("Analysis failed")
-                                          : qsTr("Not analyzed")
-                                status: gameAnalysis.status === "running" ? "analyzing"
-                                        : gameAnalysis.analysisCacheState === "stale" ? "warning"
-                                        : gameAnalysis.status === "completed" ? "available"
-                                        : gameAnalysis.status === "failed" ? "failed" : "not checked"
-                            }
-                            AppButton {
-                                objectName: "analyzeGameOptimizationButton"
-                                text: gameAnalysis.status === "running"
-                                      ? qsTr("Analyzing…")
-                                      : gameAnalysis.status === "completed"
-                                        ? qsTr("Re-analyze") : qsTr("Analyze Game")
-                                kind: "primary"
-                                busy: gameAnalysis.status === "running"
-                                enabled: gameAnalysis.status !== "running"
-                                onClicked: tab.analyzeGame()
-                            }
-                        }
-                        Label {
-                            readonly property var reasons: tab.gameAnalysis.staleReasons || []
-                            visible: reasons.length > 0
-                            Layout.fillWidth: true
-                            text: qsTr("Saved analysis requires refresh: %1").arg(
-                                      reasons.length > 0
-                                      ? App.I18n.joinAnalysis(reasons, "; ") : "")
-                            color: App.Theme.warning
-                            wrapMode: Text.WordWrap
-                        }
-                        GridLayout {
-                            visible: gameAnalysis.status === "completed"
-                            Layout.fillWidth: true
-                            columns: tab.width > 1120 ? 3 : 2
-                            columnSpacing: 12
-                            rowSpacing: 8
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Engine")
-                                value: String(gameAnalysis.fingerprint
-                                              && gameAnalysis.fingerprint.engine
-                                              && gameAnalysis.fingerprint.engine.value || qsTr("Unknown"))
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Graphics API")
-                                value: String(gameAnalysis.fingerprint
-                                              && gameAnalysis.fingerprint.graphicsApi
-                                              && gameAnalysis.fingerprint.graphicsApi.value || qsTr("Unknown"))
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Available graphics APIs")
-                                value: gameAnalysis.fingerprint
-                                       && gameAnalysis.fingerprint.availableGraphicsApis
-                                       && gameAnalysis.fingerprint.availableGraphicsApis.length
-                                       ? gameAnalysis.fingerprint.availableGraphicsApis.map(function(api) { return api.value }).join(", ")
-                                       : qsTr("Unknown")
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Runtime")
-                                value: App.I18n.analysisMessage(gameAnalysis.fingerprint
-                                                               && gameAnalysis.fingerprint.runtime
-                                                               && gameAnalysis.fingerprint.runtime.value || "Unknown")
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Architecture")
-                                value: String(gameAnalysis.fingerprint
-                                              && gameAnalysis.fingerprint.architecture
-                                              && gameAnalysis.fingerprint.architecture.value || qsTr("Unknown"))
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Category")
-                                value: App.I18n.optimizationCategory(gameAnalysis.fingerprint
-                                                                    && gameAnalysis.fingerprint.category
-                                                                    && gameAnalysis.fingerprint.category.value || "unknown")
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Executable")
-                                value: String(gameAnalysis.fingerprint
-                                              && gameAnalysis.fingerprint.mainExecutable || qsTr("Unknown"))
-                            }
-                        }
-                        Label {
-                            visible: gameAnalysis.status === "completed"
-                            Layout.fillWidth: true
-                            text: qsTr("Engine confidence: %1% - source: %2")
-                                  .arg(Math.round(Number(gameAnalysis.fingerprint
-                                                         && gameAnalysis.fingerprint.engine
-                                                         && gameAnalysis.fingerprint.engine.confidence || 0) * 100))
-                                  .arg(App.I18n.analysisMessage(gameAnalysis.fingerprint
-                                                               && gameAnalysis.fingerprint.engine
-                                                               && gameAnalysis.fingerprint.engine.source || "not detected"))
-                            color: App.Theme.textMuted
-                            wrapMode: Text.WordWrap
-                        }
-                        Label {
-                            visible: gameAnalysis.status === "completed"
-                            Layout.fillWidth: true
-                            text: qsTr("Category source: %1 - confidence: %2%")
-                                  .arg(App.I18n.analysisMessage(gameAnalysis.fingerprint
-                                                               && gameAnalysis.fingerprint.category
-                                                               && gameAnalysis.fingerprint.category.source || "not detected"))
-                                  .arg(Math.round(Number(gameAnalysis.fingerprint
-                                                         && gameAnalysis.fingerprint.category
-                                                         && gameAnalysis.fingerprint.category.confidence || 0) * 100))
-                            color: App.Theme.textMuted
-                            wrapMode: Text.WordWrap
-                        }
-                        Label {
-                            visible: gameAnalysis.status === "completed"
-                            text: qsTr("System snapshot")
-                            color: App.Theme.text
-                            font.weight: Font.Bold
-                        }
-                        GridLayout {
-                            visible: gameAnalysis.status === "completed"
-                            Layout.fillWidth: true
-                            columns: tab.width > 1120 ? 3 : 2
-                            columnSpacing: 12
-                            rowSpacing: 8
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("CPU"); value: String(gameAnalysis.fingerprint && gameAnalysis.fingerprint.system && gameAnalysis.fingerprint.system.cpu || qsTr("Unknown")) }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("GPU"); value: String(gameAnalysis.fingerprint && gameAnalysis.fingerprint.system && gameAnalysis.fingerprint.system.gpu || qsTr("Unknown")) }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("RAM"); value: gameAnalysis.fingerprint && gameAnalysis.fingerprint.system && gameAnalysis.fingerprint.system.ramGb !== null ? Number(gameAnalysis.fingerprint.system.ramGb).toFixed(1) + " GiB" : qsTr("Unknown") }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("VRAM"); value: gameAnalysis.fingerprint && gameAnalysis.fingerprint.system && gameAnalysis.fingerprint.system.vramGb !== null ? Number(gameAnalysis.fingerprint.system.vramGb).toFixed(1) + " GiB" : qsTr("Unknown") }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("Display"); value: String(gameAnalysis.fingerprint && gameAnalysis.fingerprint.system && gameAnalysis.fingerprint.system.displayName || qsTr("Unknown")) }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("Resolution"); value: gameAnalysis.fingerprint && gameAnalysis.fingerprint.system && gameAnalysis.fingerprint.system.resolutionWidth ? String(gameAnalysis.fingerprint.system.resolutionWidth) + "×" + String(gameAnalysis.fingerprint.system.resolutionHeight) + " @ " + Number(gameAnalysis.fingerprint.system.refreshRate || 0).toFixed(0) + " Hz" : qsTr("Unknown") }
-                        }
-                        Label {
-                            visible: gameAnalysis.status === "failed"
-                            Layout.fillWidth: true
-                            text: String(gameAnalysis.error || qsTr("Game analysis failed"))
-                            color: App.Theme.danger
-                            wrapMode: Text.WordWrap
-                        }
-                    }
-                }
-
-                SurfaceCard {
-                    visible: gameAnalysis.status === "completed"
+                    visible: tab.showStep("benchmark")
                     Layout.fillWidth: true
                     padding: 18
                     contentItem: ColumnLayout {
@@ -2521,7 +1756,7 @@ Item {
                                   : tab.baselineStatus() === "waiting_for_launcher" ? qsTr("Waiting for the game to start in %1...").arg(String(tab.gameData.launcher || ""))
                                   : tab.baselineStatus() === "recording" ? qsTr("Recording...")
                                   : tab.baselineStatus() === "waiting_for_game_exit" ? qsTr("Waiting for game exit...")
-                                  : tab.baselineStatus() === "processing" ? qsTr("Processing MangoHud log...")
+                                  : tab.baselineStatus() === "processing" ? qsTr("Processing recording...")
                                   : tab.baselineStatus() === "recorded_unrepresentative"
                                     ? qsTr("Baseline recorded, but the measurement was not representative enough for automatic optimization. Repeat the test during representative gameplay.")
                                   : tab.baselineStatus() === "failed"
@@ -2533,23 +1768,33 @@ Item {
                                    : tab.baselineStatus() === "failed" ? App.Theme.danger : App.Theme.warning
                             wrapMode: Text.WordWrap
                         }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: String(tab.appId) === "1091500" || String(tab.gameData.name || "").toLowerCase().includes("cyberpunk 2077")
+                            text: qsTr("For Cyberpunk 2077, run the in-game benchmark from the Graphics menu. Use the same test for both recordings, after shader warm-up.")
+                            color: App.Theme.textSecondary
+                            wrapMode: Text.WordWrap
+                        }
                         RowLayout {
                             Layout.fillWidth: true
                             AppButton {
                                 objectName: "recordOptimizationBaselineButton"
-                                text: tab.measurementActive()
-                                      ? qsTr("Recording...") : qsTr("Record baseline")
-                                kind: "primary"
+                                text: tab.measurementActive() ? qsTr("Recording...")
+                                      : tab.pendingOptimizationTest() ? qsTr("Measure after changes")
+                                      : tab.gameAnalysis.baselineAvailable ? qsTr("Record again")
+                                      : qsTr("Record baseline")
+                                // One green action: once a baseline exists, the comparison takes it.
+                                kind: tab.gameAnalysis.beforeMeasurement?.recorder === "VerseHUD"
+                                      && !tab.pendingOptimizationTest() ? "secondary" : "primary"
                                 enabled: !tab.measurementActive()
                                          && tab.baselineStatus() !== "processing"
-                                         && !tab.pendingOptimizationTest()
                                          && !tab.lutrisGame
                                 toolTip: tab.lutrisGame
                                          ? qsTr("Automatic recording is not available for Lutris games yet")
                                          : tab.launcherGame
                                            ? qsTr("Starts the game through %1 and records until you exit the game").arg(String(tab.gameData.launcher || ""))
                                            : ""
-                                onClicked: tab.recordBaseline()
+                                onClicked: tab.pendingOptimizationTest() ? tab.recordComparison() : tab.recordBaseline()
                             }
                             AppButton {
                                 objectName: "cancelOptimizationMeasurementButton"
@@ -2558,20 +1803,64 @@ Item {
                                 kind: "secondary"
                                 onClicked: tab.cancelMeasurement()
                             }
+                        }
+                        RowLayout {
+                            visible: tab.gameAnalysis.beforeMeasurement?.recorder === "VerseHUD"
+                                     && !tab.pendingOptimizationTest()
+                            enabled: !tab.measurementActive() && tab.baselineStatus() !== "processing"
                             AppButton {
-                                objectName: "importMangoHudLogButton"
-                                text: qsTr("Import MangoHud log")
+                                objectName: "benchmarkAfter"
+                                text: qsTr("Record comparison")
+                                kind: "primary"
+                                enabled: !tab.lutrisGame
+                                onClicked: tab.recordComparison(true)
+                            }
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            AppButton {
+                                objectName: "importRecordingButton"
+                                compact: true
+                                textPixelSize: App.Theme.fontCaption
+                                text: qsTr("Import recording")
                                 kind: "secondary"
                                 enabled: !tab.measurementActive()
                                          && tab.baselineStatus() !== "processing"
                                          && !tab.pendingOptimizationTest()
                                 onClicked: baselineLogDialog.open()
                             }
-                            Label {
+                            AppButton {
+                                compact: true
+                                textPixelSize: App.Theme.fontCaption
+                                text: qsTr("Import comparison")
+                                visible: tab.gameAnalysis.beforeMeasurement?.recorder === "VerseHUD"
+                                         && !tab.pendingOptimizationTest()
+                                kind: "secondary"
+                                enabled: !tab.gameAnalysis.afterMeasurement?.samples && !tab.measurementActive()
+                                         && tab.baselineStatus() !== "processing"
+                                onClicked: settingsComparisonDialog.open()
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("VerseHUD records every frame without an overlay. Requires Vulkan, DXVK or VKD3D. Native OpenGL is unsupported.")
+                            color: App.Theme.textMuted
+                            font.pixelSize: App.Theme.fontCaption
+                            wrapMode: Text.WordWrap
+                        }
+                        Repeater {
+                            model: tab.gameAnalysis.afterMeasurement?.samples ? [
+                                [qsTr("Average FPS"), "averageFps"],
+                                [qsTr("1% low FPS"), "onePercentLowFps"]
+                            ] : []
+                            LabeledValue {
+                                required property var modelData
                                 Layout.fillWidth: true
-                                text: qsTr("Recording uses a private one-session MangoHud configuration and does not modify the saved game profile.")
-                                color: App.Theme.textMuted
-                                wrapMode: Text.WordWrap
+                                label: modelData[0]
+                                value: tab.comparisonValue("beforeMeasurement", modelData[1], 1, "")
+                                       + " → " + tab.comparisonValue("afterMeasurement", modelData[1], 1, "")
+                                       + " (" + tab.comparisonDelta(modelData[1]) + ")"
                             }
                         }
                         Label {
@@ -2579,8 +1868,8 @@ Item {
                             visible: tab.launcherGame
                             Layout.fillWidth: true
                             text: tab.lutrisGame
-                                  ? qsTr("Automatic recording is not available for Lutris games yet. Record a MangoHud log in the game (logging key) and use Import MangoHud log")
-                                  : qsTr("Close %1 first. GameOpti starts the game through %1 with a private MangoHud logging configuration for this one launch, records until the game exits and then removes that configuration again.").arg(String(tab.gameData.launcher || ""))
+                                  ? qsTr("Automatic recording is not available for Lutris games yet. Record the game in the VerseHUD application and use Import recording")
+                                  : qsTr("Close %1 first. GameOpti starts the game through %1 and records this session with VerseHUD.").arg(String(tab.gameData.launcher || ""))
                             color: tab.lutrisGame ? App.Theme.warning : App.Theme.textMuted
                             wrapMode: Text.WordWrap
                         }
@@ -2604,15 +1893,95 @@ Item {
                             }
                         }
                         GridLayout {
-                            visible: Boolean(gameAnalysis.measurement)
+                            objectName: "benchmarkHeadlineMetrics"
+                            visible: tab.hasMeasurement
+                            Layout.fillWidth: true
+                            columns: tab.width > 880 ? 4 : 2
+                            columnSpacing: 12
+                            rowSpacing: 12
+                            uniformCellWidths: true
+                            Repeater {
+                                model: [
+                                    [qsTr("Average FPS"), "averageFps", 1, " FPS"],
+                                    [qsTr("1% low"), "onePercentLowFps", 1, " FPS"],
+                                    [qsTr("Frametime"), "averageFrametimeMs", 2, " ms"],
+                                    [qsTr("Stutters per minute"), "stuttersPerMinute", 1, ""]
+                                ]
+                                Rectangle {
+                                    id: kpi
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 78
+                                    radius: App.Theme.radiusMedium
+                                    color: App.Theme.surfaceRaised
+                                    border.width: 1
+                                    border.color: App.Theme.border
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: 14
+                                        width: parent.width - 28
+                                        spacing: 4
+                                        Label {
+                                            width: parent.width
+                                            text: tab.measurementValue(kpi.modelData[1], kpi.modelData[2], kpi.modelData[3])
+                                            color: App.Theme.text
+                                            font.pixelSize: 23
+                                            font.weight: Font.Bold
+                                            elide: Text.ElideRight
+                                        }
+                                        Label {
+                                            width: parent.width
+                                            text: kpi.modelData[0]
+                                            color: App.Theme.textSecondary
+                                            font.pixelSize: App.Theme.fontCaption
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Label {
+                            objectName: "benchmarkVerdict"
+                            visible: tab.hasMeasurement
+                            Layout.fillWidth: true
+                            text: {
+                                var bottleneck = tab.gameAnalysis.bottleneck || ({})
+                                var findings = bottleneck.findings || []
+                                return findings.length ? App.I18n.analysisMessage(findings[0].id)
+                                     : App.I18n.analysisMessage(bottleneck.conclusion || "insufficient_data")
+                            }
+                            color: App.Theme.text
+                            font.pixelSize: App.Theme.fontBodyLarge
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            visible: tab.hasMeasurement && gameAnalysis.measurement.representative === false
+                            Layout.fillWidth: true
+                            text: qsTr("The recording contains mixed or unstable rendering regimes. Record another baseline during representative gameplay before using automatic recommendations.")
+                            color: App.Theme.warning
+                            wrapMode: Text.WordWrap
+                        }
+                        AppButton {
+                            objectName: "measurementDetailsToggle"
+                            visible: tab.hasMeasurement
+                            compact: true
+                            kind: "secondary"
+                            text: (tab.measurementDetailsOpen ? "\u25BE " : "\u25B8 ") + qsTr("Measurement details")
+                            onClicked: tab.measurementDetailsOpen = !tab.measurementDetailsOpen
+                        }
+                        ColumnLayout {
+                        objectName: "measurementDetails"
+                        visible: tab.measurementDetailsOpen
+                        Layout.fillWidth: true
+                        spacing: 10
+                        GridLayout {
+                            visible: tab.hasMeasurement
                             Layout.fillWidth: true
                             columns: tab.width > 880 ? 4 : 2
                             columnSpacing: 12
                             rowSpacing: 8
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Duration"); value: tab.measurementValue("durationSeconds", 1, " s") }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("Average FPS"); value: tab.measurementValue("averageFps", 1, " FPS") }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("1% low"); value: tab.measurementValue("onePercentLowFps", 1, " FPS") }
-                            LabeledValue { Layout.fillWidth: true; label: qsTr("Frametime"); value: tab.measurementValue("averageFrametimeMs", 2, " ms") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Frametime p95"); value: tab.measurementValue("p95FrametimeMs", 2, " ms") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Frametime p99"); value: tab.measurementValue("p99FrametimeMs", 2, " ms") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("CPU usage"); value: tab.measurementValue("cpuUsagePercent", 1, "%") }
@@ -2620,6 +1989,21 @@ Item {
                             LabeledValue { Layout.fillWidth: true; label: qsTr("RAM usage"); value: tab.measurementValue("ramUsedMb", 0, " MiB") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("VRAM usage"); value: tab.measurementValue("vramUsedMb", 0, " MiB") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("GPU temperature"); value: tab.measurementValue("gpuTemperatureC", 1, " °C") }
+                            LabeledValue { Layout.fillWidth: true; label: qsTr("Recorder"); value: String(gameAnalysis.measurement && gameAnalysis.measurement.recorder || "") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gpuHotspotC != null); label: qsTr("GPU hotspot"); value: tab.measurementValue("gpuHotspotC", 1, " °C") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.vramTemperatureC != null); label: qsTr("VRAM temperature"); value: tab.measurementValue("vramTemperatureC", 1, " °C") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gpuFanRpm != null); label: qsTr("GPU fan"); value: tab.measurementValue("gpuFanRpm", 1, " RPM") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gpuFanPercent != null); label: qsTr("GPU fan"); value: tab.measurementValue("gpuFanPercent", 1, "%") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.memoryClockMhz != null); label: qsTr("GPU memory clock"); value: tab.measurementValue("memoryClockMhz", 1, " MHz") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gameCpuPercent != null); label: qsTr("Game CPU usage"); value: tab.measurementValue("gameCpuPercent", 1, "%") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gameRamMb != null); label: qsTr("Game RAM usage"); value: tab.measurementValue("gameRamMb", 1, " MiB") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gameVramMb != null); label: qsTr("Game VRAM usage"); value: tab.measurementValue("gameVramMb", 1, " MiB") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.busiestCorePercent != null); label: qsTr("Busiest CPU core"); value: tab.measurementValue("busiestCorePercent", 1, "%") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.cpuTempC != null); label: qsTr("CPU temperature"); value: tab.measurementValue("cpuTempC", 1, " °C") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gpuClockMhz != null); label: qsTr("GPU clock"); value: tab.measurementValue("gpuClockMhz", 1, " MHz") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.cpuClockMhz != null); label: qsTr("CPU clock"); value: tab.measurementValue("cpuClockMhz", 1, " MHz") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.gpuPowerW != null); label: qsTr("GPU power"); value: tab.measurementValue("gpuPowerW", 1, " W") }
+                            LabeledValue { Layout.fillWidth: true; visible: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.cpuPowerW != null); label: qsTr("CPU power"); value: tab.measurementValue("cpuPowerW", 1, " W") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Samples used"); value: String(Number(gameAnalysis.measurement && gameAnalysis.measurement.samples || 0)) }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Total samples"); value: String(Number(gameAnalysis.measurement && gameAnalysis.measurement.totalSamples || 0)) }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Excluded samples"); value: String(Number(gameAnalysis.measurement && gameAnalysis.measurement.excludedSamples || 0)) }
@@ -2628,15 +2012,8 @@ Item {
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Measurement quality"); value: App.I18n.status(gameAnalysis.measurement && gameAnalysis.measurement.quality || "low") }
                             LabeledValue { Layout.fillWidth: true; label: qsTr("Representative"); value: Boolean(gameAnalysis.measurement && gameAnalysis.measurement.representative) ? qsTr("Yes") : qsTr("No") }
                         }
-                        Label {
-                            visible: Boolean(gameAnalysis.measurement) && gameAnalysis.measurement.representative === false
-                            Layout.fillWidth: true
-                            text: qsTr("The recording contains mixed or unstable rendering regimes. Record another baseline during representative gameplay before using automatic recommendations.")
-                            color: App.Theme.warning
-                            wrapMode: Text.WordWrap
-                        }
                         GridLayout {
-                            visible: Boolean(gameAnalysis.measurement)
+                            visible: tab.hasMeasurement
                             Layout.fillWidth: true
                             columns: tab.width > 880 ? 2 : 1
                             columnSpacing: 12
@@ -2669,7 +2046,58 @@ Item {
                             color: App.Theme.textSecondary
                             wrapMode: Text.WordWrap
                         }
+                        Repeater {
+                            id: diagnosisRows
+                            model: tab.hasMeasurement && gameAnalysis.bottleneck
+                                   ? gameAnalysis.bottleneck.findings || [] : []
+                            ColumnLayout {
+                                id: diagnosisRow
+                                required property var modelData
+                                readonly property bool limited: modelData.severity === "limitation"
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: App.I18n.analysisMessage(diagnosisRow.modelData.id)
+                                    font.bold: true
+                                    color: diagnosisRow.limited ? App.Theme.textSecondary : App.Theme.text
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: App.I18n.analysisMessage(diagnosisRow.modelData.explanationKey)
+                                    color: diagnosisRow.limited ? App.Theme.textMuted : App.Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    visible: text.length > 0
+                                    Layout.fillWidth: true
+                                    text: App.I18n.joinAnalysis(diagnosisRow.modelData.evidence || [], " · ")
+                                    color: App.Theme.textMuted
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    visible: text.length > 0
+                                    Layout.fillWidth: true
+                                    text: App.I18n.joinAnalysis(diagnosisRow.modelData.suggestedActionKeys || [], " ")
+                                    color: diagnosisRow.limited ? App.Theme.textMuted : App.Theme.textSecondary
+                                    wrapMode: Text.WordWrap
+                                }
+                                Label {
+                                    visible: text.length > 0
+                                    Layout.fillWidth: true
+                                    text: {
+                                        var items = App.I18n.joinAnalysis(diagnosisRow.modelData.missingData || [], " · ")
+                                        return items && diagnosisRow.modelData.id !== "diagnosis_data_missing"
+                                               ? qsTr("Data not collected: %1").arg(items) : items
+                                    }
+                                    color: App.Theme.textMuted
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
                         LabeledValue {
+                            visible: tab.hasMeasurement && diagnosisRows.count === 0
                             Layout.fillWidth: true
                             label: qsTr("Bottleneck")
                             value: App.I18n.analysisMessage(gameAnalysis.bottleneck
@@ -2677,6 +2105,7 @@ Item {
                                                            || "insufficient_data")
                         }
                         LabeledValue {
+                            visible: tab.hasMeasurement && diagnosisRows.count === 0
                             Layout.fillWidth: true
                             label: qsTr("Confidence")
                             value: gameAnalysis.baselineAvailable
@@ -2684,7 +2113,7 @@ Item {
                                    : qsTr("Unavailable")
                         }
                         Repeater {
-                            model: gameAnalysis.bottleneck
+                            model: diagnosisRows.count === 0 && gameAnalysis.bottleneck
                                    && gameAnalysis.bottleneck.evidence
                                    ? gameAnalysis.bottleneck.evidence : []
                             Label {
@@ -2696,7 +2125,7 @@ Item {
                             }
                         }
                         Repeater {
-                            model: gameAnalysis.bottleneck
+                            model: tab.hasMeasurement && gameAnalysis.bottleneck
                                    && gameAnalysis.bottleneck.limitations
                                    ? gameAnalysis.bottleneck.limitations : []
                             Label {
@@ -2707,261 +2136,66 @@ Item {
                                 wrapMode: Text.WordWrap
                             }
                         }
+                        }
                     }
                 }
 
-                SurfaceCard {
-                    visible: gameAnalysis.status === "completed"
+
+
+                }
+                }
+            }
+
+            Loader {
+                objectName: "measuredOptimizationCardsLoader"
+                Layout.fillWidth: true
+                active: tab.shows("optimize") && tab.panelVisited("measured")
+                visible: active && tab.showStep("measured")
+                sourceComponent: Component {
+                    ColumnLayout {
+                        spacing: 14
+                ColumnLayout {
                     Layout.fillWidth: true
-                    padding: 18
-                    contentItem: ColumnLayout {
-                        spacing: 10
-                        Label {
-                            text: qsTr("Settings analysis")
-                            color: App.Theme.text
-                            font.pixelSize: 18
-                            font.weight: Font.Bold
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: gameAnalysis.settingsAnalysis
-                                  && gameAnalysis.settingsAnalysis.status === "unsupported"
-                                  ? qsTr("Automatic graphics settings optimization is not available for this game yet.")
-                                  : gameAnalysis.settingsAnalysis
-                                    && gameAnalysis.settingsAnalysis.detected
-                                    && gameAnalysis.settingsAnalysis.detected.length
-                                    ? qsTr("Supported existing settings were detected.")
-                                    : qsTr("No safely modifiable settings were found")
-                            color: gameAnalysis.settingsAnalysis
-                                   && gameAnalysis.settingsAnalysis.detected
-                                   && gameAnalysis.settingsAnalysis.detected.length
-                                   ? App.Theme.success : App.Theme.textSecondary
-                            wrapMode: Text.WordWrap
-                        }
-                        Label {
-                            visible: Boolean(gameAnalysis.settingsAnalysis
-                                             && gameAnalysis.settingsAnalysis.configFiles
-                                             && gameAnalysis.settingsAnalysis.configFiles.length)
-                            Layout.fillWidth: true
-                            text: qsTr("Detected configuration: %1").arg(
-                                      gameAnalysis.settingsAnalysis
-                                      && gameAnalysis.settingsAnalysis.configFiles
-                                      ? gameAnalysis.settingsAnalysis.configFiles.join(", ") : "")
-                            color: App.Theme.textMuted
-                            wrapMode: Text.WrapAnywhere
-                        }
-                        Repeater {
-                            model: gameAnalysis.settingsAnalysis
-                                   && gameAnalysis.settingsAnalysis.detected
-                                   ? gameAnalysis.settingsAnalysis.detected : []
-                            SurfaceCard {
-                                id: detectedSetting
-                                required property var modelData
-                                property string selectedValue: String(modelData.suggestedValue || "")
-                                Layout.fillWidth: true
-                                padding: 13
-                                contentItem: ColumnLayout {
-                                    spacing: 7
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: App.I18n.analysisMessage(detectedSetting.modelData.label
-                                                                          || detectedSetting.modelData.key || "")
-                                            color: App.Theme.text
-                                            font.weight: Font.Bold
-                                        }
-                                        StatusBadge {
-                                            text: detectedSetting.modelData.automaticallyRecommended
-                                                  ? qsTr("Automatic recommendation")
-                                                  : qsTr("Manual test available")
-                                            status: detectedSetting.modelData.automaticallyRecommended
-                                                    ? "available" : "neutral"
-                                        }
-                                    }
-                                    GridLayout {
-                                        Layout.fillWidth: true
-                                        columns: tab.width > 820 ? 2 : 1
-                                        columnSpacing: 14
-                                        rowSpacing: 6
-                                        LabeledValue {
-                                            Layout.fillWidth: true
-                                            label: qsTr("Current value")
-                                            value: String(detectedSetting.modelData.value || "")
-                                        }
-                                        LabeledValue {
-                                            Layout.fillWidth: true
-                                            label: qsTr("Supported values")
-                                            value: (detectedSetting.modelData.availableValues || []).join(" / ")
-                                        }
-                                        LabeledValue {
-                                            Layout.fillWidth: true
-                                            label: qsTr("Category")
-                                            value: App.I18n.analysisMessage(detectedSetting.modelData.category || "")
-                                        }
-                                        LabeledValue {
-                                            Layout.fillWidth: true
-                                            label: qsTr("Performance relevance")
-                                            value: App.I18n.status(detectedSetting.modelData.performanceImpact || "unknown")
-                                        }
-                                        LabeledValue {
-                                            Layout.fillWidth: true
-                                            label: qsTr("Visual impact")
-                                            value: App.I18n.status(detectedSetting.modelData.qualityImpact || "unknown")
-                                        }
-                                        LabeledValue {
-                                            Layout.fillWidth: true
-                                            label: qsTr("Automatic recommendation")
-                                            value: detectedSetting.modelData.automaticallyRecommended
-                                                   ? qsTr("Yes") : qsTr("No")
-                                        }
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: App.I18n.analysisMessage(detectedSetting.modelData.automaticReason || "")
-                                        color: App.Theme.textSecondary
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    RowLayout {
-                                        visible: Boolean(detectedSetting.modelData.modifiable)
-                                        Layout.fillWidth: true
-                                        Label {
-                                            text: qsTr("Manual test value")
-                                            color: App.Theme.textSecondary
-                                        }
-                                        AppComboBox {
-                                            id: manualValue
-                                            Layout.preferredWidth: 130
-                                            model: detectedSetting.modelData.alternativeValues || []
-                                            enabled: !Boolean(gameAnalysis.appliedChange
-                                                              && gameAnalysis.appliedChange.state === "applied")
-                                            onActivated: function(index) {
-                                                detectedSetting.selectedValue = String(model[index])
-                                            }
-                                        }
-                                        Item { Layout.fillWidth: true }
-                                        AppButton {
-                                            objectName: "manualSettingPreviewButton"
-                                            text: qsTr("Preview test")
-                                            kind: "secondary"
-                                            enabled: detectedSetting.selectedValue.length > 0
-                                                     && !Boolean(gameAnalysis.appliedChange
-                                                                && gameAnalysis.appliedChange.state === "applied")
-                                            onClicked: tab.previewSetting(
-                                                detectedSetting.modelData.instanceId,
-                                                detectedSetting.selectedValue)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        SurfaceCard {
-                            visible: Boolean(settingPreview && settingPreview.success)
-                            Layout.fillWidth: true
-                            padding: 13
-                            selected: true
-                            contentItem: ColumnLayout {
-                                spacing: 6
-                                Label {
-                                    text: qsTr("Game setting test")
-                                    color: App.Theme.text
-                                    font.weight: Font.Bold
-                                }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("Setting"); value: App.I18n.analysisMessage(settingPreview.settingLabel || "") }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("File"); value: (settingPreview.filesToModify || []).join(", ") }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("Key"); value: String(settingPreview.configKey || "") }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("Current value"); value: String(settingPreview.currentValue || "") }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("New value"); value: String(settingPreview.proposedValue || "") }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("Automatic recommendation"); value: settingPreview.automaticRecommended ? qsTr("Yes") : qsTr("No") }
-                                Label { Layout.fillWidth: true; text: App.I18n.analysisMessage(settingPreview.automaticReason || ""); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("Performance relevance"); value: App.I18n.status(settingPreview.performanceImpact || "unknown") }
-                                LabeledValue { Layout.fillWidth: true; label: qsTr("Visual impact"); value: App.I18n.status(settingPreview.qualityImpact || "unknown") }
-                                Label {
-                                    visible: Boolean(settingPreview.aggressive)
-                                    Layout.fillWidth: true
-                                    text: qsTr("This is more aggressive than the conservative one-step test.")
-                                    color: App.Theme.warning
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("A verified backup will be created before the file is changed.")
-                                    color: App.Theme.success
-                                    wrapMode: Text.WordWrap
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Item { Layout.fillWidth: true }
-                                    AppButton { text: qsTr("Cancel"); kind: "secondary"; onClicked: settingPreview = ({}) }
-                                    AppButton { text: qsTr("Apply and test"); kind: "primary"; onClicked: tab.applySettingPreview() }
-                                }
-                            }
-                        }
-                        SurfaceCard {
-                            visible: Boolean(gameAnalysis.appliedChange
-                                             && gameAnalysis.appliedChange.state === "applied"
-                                             && gameAnalysis.appliedChange.config_adapter)
-                            Layout.fillWidth: true
-                            padding: 13
-                            selected: true
-                            contentItem: ColumnLayout {
-                                spacing: 7
-                                Label { text: qsTr("Pending optimization test"); color: App.Theme.warning; font.weight: Font.Bold }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("%1: %2 -> %3").arg(
-                                              App.I18n.analysisMessage(tab.activeChangeValue("setting_label")
-                                              || tab.activeChangeValue("config_key")))
-                                          .arg(tab.activeChangeValue("current_value"))
-                                          .arg(tab.activeChangeValue("proposed_value"))
-                                    color: App.Theme.text
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("The config change was applied and verified. Record a representative comparison before keeping it.")
-                                    color: App.Theme.textSecondary
-                                    wrapMode: Text.WordWrap
-                                }
-                                Label {
-                                    visible: String(gameAnalysis.comparison
-                                                    && gameAnalysis.comparison.outcome || "") === "insufficient_data"
-                                    Layout.fillWidth: true
-                                    text: qsTr("Comparison measurement was recorded but was not representative enough. The original baseline is unchanged.")
-                                    color: App.Theme.warning
-                                    wrapMode: Text.WordWrap
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    AppButton {
-                                        text: String(gameAnalysis.comparison
-                                                     && gameAnalysis.comparison.outcome || "") === "insufficient_data"
-                                              ? qsTr("Record comparison again") : qsTr("Record comparison")
-                                        kind: "primary"
-                                        onClicked: tab.recordComparison()
-                                    }
-                                    AppButton {
-                                        visible: String(gameAnalysis.comparison
-                                                        && gameAnalysis.comparison.outcome || "").length > 0
-                                                 && String(gameAnalysis.comparison.outcome) !== "insufficient_data"
-                                        text: qsTr("Keep change")
-                                        kind: "primary"
-                                        onClicked: tab.keepActiveChange()
-                                    }
-                                    AppButton {
-                                        text: qsTr("Revert now")
-                                        kind: gameAnalysis.comparison
-                                              && gameAnalysis.comparison.recommendRevert
-                                              ? "danger" : "secondary"
-                                        onClicked: tab.revertActiveChange()
-                                    }
-                                }
-                            }
-                        }
+                    visible: tab.showStep("measured") && tab.hasMeasurement
+                    CausePlans {
+                        objectName: "causePlans"
+                        Layout.fillWidth: true
+                        controller: tab.controller
+                        gameId: tab.gameId
+                        analysis: tab.gameAnalysis
+                        settingsPlan: tab.settingsPlan
+                        settingsOptions: ({ goal: tab.settingsGoal, target: tab.settingsTarget,
+                                            preferences: tab.settingsPreferences, token: tab.settingsPlan.token || "" })
+                        busy: tab.dirty || tab.measurementActive() || tab.baselineStatus() === "processing"
+                        onRecordRequested: tab.recordComparison()
+                        onImportRequested: settingsComparisonDialog.open()
+                        onRevertRequested: changeId => tab.revertActiveChange(changeId)
+                        onFailed: message => tab.toastRequested(message, "error")
                     }
                 }
-
+                MeasuredOptimizationPanel {
+                    objectName: "measuredOptimizationPanel"
+                    Layout.fillWidth: true
+                    visible: tab.showStep("measured")
+                    showFrametimeHistory: tab.section === "all"
+                    inheritedGoal: tab.preset
+                    controller: tab.controller
+                    gameData: tab.gameData
                 }
+                    }
+                }
+            }
+
+            Loader {
+                objectName: "optimizeHistoryLoader"
+                Layout.fillWidth: true
+                active: tab.optimizeSection && tab.panelVisited("benchmark")
+                visible: active && tab.showStep("benchmark")
+                sourceComponent: FrametimeHistory {
+                    collapsible: false
+                    opened: true
+                    controller: tab.controller
+                    gameId: tab.gameId
                 }
             }
 
@@ -2987,8 +2221,7 @@ Item {
                                       : tab.launcherStatus.state === "outdated" ? qsTr("Outdated")
                                       : tab.launcherStatus.state === "modified" ? qsTr("Changed in launcher")
                                       : tab.launcherStatus.state === "unavailable" ? qsTr("Unavailable")
-                                      : tab.launcherStatus.state === "syncing" ? qsTr("Synchronizing...")
-                                      : tab.launcherStatus.state === "config_outdated" ? qsTr("Configuration outdated") : qsTr("Not applied")
+                                      : qsTr("Not applied")
                                 status: tab.launcherStatus.state === "applied" ? "available" : "warning"
                             }
                         }
@@ -3072,7 +2305,6 @@ Item {
                         Label { objectName: "launcherConnectionError"; Layout.fillWidth: true; visible: tab.launcherMessage.length > 0; text: tab.launcherMessage; color: App.Theme.danger; wrapMode: Text.WordWrap }
                         RowLayout { Layout.fillWidth: true; spacing: 10
                             AppButton { objectName: "applyLauncherIntegration"; kind: "primary"; text: tab.launcherStatus.state === "outdated" || tab.launcherStatus.state === "modified" ? qsTr("Apply again") : qsTr("Apply to launcher"); enabled: Boolean(tab.launcherStatus.canApply); onClicked: tab.changeLauncher(true) }
-                            AppButton { objectName: "syncLauncherMangoHudConfig"; visible: Boolean(tab.launcherStatus.canSyncConfig); kind: "secondary"; text: qsTr("Synchronize again"); onClicked: { tab.launcherStatus = tab.controller.syncLauncherMangoHudConfig(tab.gameId) || ({}); tab.launcherSyncPolls = 0 } }
                             AppButton { objectName: "restoreLauncherIntegration"; kind: "secondary"; text: qsTr("Restore launcher settings"); enabled: Boolean(tab.launcherStatus.canRestore); onClicked: tab.changeLauncher(false) }
                             Item { Layout.fillWidth: true }
                         }
@@ -3120,6 +2352,7 @@ Item {
 
             Label { Layout.fillWidth: true; visible: !optimizationHeader.visible && tab.errorMessage.length > 0 && tab.section !== "integrations"; text: App.I18n.message(tab.errorMessage); color: App.Theme.danger; wrapMode: Text.WordWrap }
             Item { Layout.preferredHeight: 4 }
+            Item { Layout.preferredHeight: tab.embedded ? 0 : 12 }
         }
     }
 
@@ -3132,8 +2365,7 @@ Item {
         Layout.fillWidth: true
         spacing: 6
         AppButton {
-            Layout.fillWidth: true
-            kind: "ghost"
+            kind: "secondary"
             compact: true
             text: (section.expanded ? "\u25BE " : "\u25B8 ") + section.title + (section.badge.length ? " (" + section.badge + ")" : "")
             onClicked: section.expanded = !section.expanded
@@ -3177,20 +2409,22 @@ Item {
     }
 
     onGameIdChanged: {
+        settingSelection = ({})
+        settingsDocumentedUnsupported = false
+        gameAnalysis = ({ "status": "not_analyzed" })
+        settingsPreferences = false
         previewTimer.stop()
         dirty = false
         protonDirty = false
         customLaunchDirty = false
-        mangoHudLimitDirty = false
         aqueousLastMeasurement = ({})
         aqueousDetailsOpen = false
         scopeDraftChanged = false
         showLaunchPreview = false
         showScopeDiagnostics = false
-        settingPreview = ({})
         scheduleProfileLoad()
     }
-    Component.onCompleted: scheduleProfileLoad()
+    Component.onCompleted: { scheduleProfileLoad(); refreshAqueousDisplays() }
 
     Timer {
         interval: 1500
@@ -3211,10 +2445,22 @@ Item {
     }
 
     FileDialog {
-        id: baselineLogDialog
-        title: qsTr("Import MangoHud log")
+        id: settingsComparisonDialog
+        title: qsTr("Import comparison")
         fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("MangoHud logs (*.csv)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("VerseHUD recordings (*.gobench)")]
+        onAccepted: {
+            var result = tab.controller.importSettingsComparison(tab.gameId, selectedFile.toString())
+            if (!result || !result.success)
+                tab.toastRequested(App.I18n.message(String(result && result.error || qsTr("The recording could not be imported"))), "error")
+        }
+    }
+
+    FileDialog {
+        id: baselineLogDialog
+        title: qsTr("Import recording")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Recordings (*.gobench *.csv)"), qsTr("All files (*)")]
         onAccepted: {
             var result = tab.controller.importOptimizationBaseline(tab.gameId, selectedFile.toString())
             if (result && result.success) {
@@ -3222,20 +2468,26 @@ Item {
                     "baselineSession": result.baselineSession || ({ "status": "processing" })
                 })
             } else {
-                tab.errorMessage = String(result && result.error || qsTr("MangoHud log could not be imported"))
+                tab.errorMessage = String(result && result.error || qsTr("The recording could not be imported"))
             }
+        }
+    }
+
+    Connections {
+        // translationManager is an application context property.
+        target: typeof translationManager !== "undefined" ? translationManager : null
+        ignoreUnknownSignals: true
+        function onLanguageChanged() {
+            if (!tab.dirty) { tab.scheduleProfileLoad(); return }
+            const result = tab.controller && tab.controller.getOptimizationProfile
+                         ? tab.controller.getOptimizationProfile(tab.gameId, false) : null
+            if (result && result.success && result.gameAnalysis !== undefined) tab.gameAnalysis = result.gameAnalysis
         }
     }
 
     Connections {
         target: tab.controller || null
         ignoreUnknownSignals: true
-        function onMangoHudProfileChanged(changedAppId) {
-            if (String(changedAppId) === tab.appId && tab.shows("performance")) {
-                if (tab.dirty) previewTimer.restart()
-                else tab.loadProfile()
-            }
-        }
         function onProtonTweaksChanged(appId) {
             if (String(appId) !== tab.appId) return
             if (tab.dirty) previewTimer.restart()

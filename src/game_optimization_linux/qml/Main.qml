@@ -18,6 +18,11 @@ ApplicationWindow {
     property bool manuallyCollapsed: false
     property bool closeAfterCompressionCancellation: false
     property bool shuttingDown: false
+    readonly property bool windowHidden: visibility === Window.Hidden || visibility === Window.Minimized
+    onWindowHiddenChanged: {
+        if (!shuttingDown && controller && controller.setWindowHidden)
+            controller.setWindowHidden(windowHidden)
+    }
     readonly property bool compactNavigation: width < 1080
     readonly property string activePage: controller && controller.currentPage
                                          ? String(controller.currentPage) : "games"
@@ -157,6 +162,7 @@ ApplicationWindow {
             logoSource: window.controller && window.controller.appLogoUrl
                         ? String(window.controller.appLogoUrl) : ""
             updatesPendingCount: window.updatesPendingCount()
+            taskCount: window.controller && window.controller.activeTasks ? window.controller.activeTasks.length : 0
             onNavigateRequested: function(page) { window.navigate(page) }
             onCollapseRequested: window.manuallyCollapsed = !window.manuallyCollapsed
         }
@@ -169,7 +175,11 @@ ApplicationWindow {
             StackLayout {
                 id: desktopPageStack
                 objectName: "desktopPageStack"
-                anchors.fill: parent
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.horizontalCenter: parent.horizontalCenter
+                // Every page keeps a readable column.
+                width: Math.min(parent.width, App.Theme.contentMaxWidth + 2 * App.Theme.contentPadding)
                 currentIndex: window.pageIndex(window.activePage)
 
                 Loader {
@@ -327,6 +337,7 @@ ApplicationWindow {
         parent: Overlay.overlay
         anchors.fill: parent
         z: 1000
+        bottomInset: desktopPageStack.currentIndex === 5 ? 64 : 0
     }
 
     Shortcut { sequence: "Ctrl+1"; onActivated: window.navigate("games") }

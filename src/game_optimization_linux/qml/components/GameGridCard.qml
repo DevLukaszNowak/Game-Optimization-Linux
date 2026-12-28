@@ -46,7 +46,7 @@ SurfaceCard {
     }
 
     function displayedSize() {
-        var manifestSize = value(["size", "logicalSize", "logical_size"], "-")
+        var manifestSize = App.I18n.decimal(value(["size", "logicalSize", "logical_size"], "-"))
         if (calculatingSize())
             return qsTr("%1 · Calculating…").arg(manifestSize)
         if (sizeScanFailed())
@@ -54,16 +54,24 @@ SurfaceCard {
         return manifestSize
     }
 
+    readonly property string filesystemName: String(value(["filesystem", "fileSystem", "file_system"], ""))
+    readonly property string engine: String(value(["compressionEngine"], ""))
+    readonly property string engineState: String(value(["compressionEngineState"], ""))
+    readonly property bool engineProblem: engineState === "missing" || engineState === "error"
+    // A measured Btrfs game shows its result; every other card names the engine.
+    readonly property bool showsMeasurement: libraryAvailable() && !engineProblem
+                                             && (engine === "btrfs" || (engine === "" && available()))
+    readonly property bool footerNamesFilesystem: libraryAvailable() && !showsMeasurement
+                                                  && filesystemName !== ""
+
     function footerText() {
         if (!libraryAvailable())
             return qsTr("Library unavailable")
-        var key = String(value(["compressionClassificationKey"],
-                               "measurement_unavailable"))
-        var filesystem = String(value(["filesystem", "fileSystem", "file_system"], ""))
-                             .toLowerCase()
-        if (available() || filesystem === "btrfs")
-            return App.I18n.compressionClassification(key)
-        return available() ? qsTr("Compression available") : qsTr("Btrfs unavailable")
+        if (showsMeasurement)
+            return App.I18n.compressionClassification(
+                       String(value(["compressionClassificationKey"], "measurement_unavailable")))
+        return App.I18n.compressionEngine(filesystemName, engine, engineState,
+                                          value(["compressionMissing"], []))
     }
 
     Keys.onReturnPressed: openRequested(value(["id"], ""))
@@ -95,8 +103,7 @@ SurfaceCard {
                     "fallbackArtwork",
                     "cover"
                 ], "")
-                artworkFillMode: artworkAspectRatio > 0.55 && artworkAspectRatio < 0.8
-                                 ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+                artworkFillMode: Image.PreserveAspectCrop
                 // Top corners follow the card; the cover sits flush on the
                 // information section below, so its bottom edge stays square.
                 cornerRadius: App.Theme.radiusLarge
@@ -116,7 +123,7 @@ SurfaceCard {
                 anchors.margins: 14
                 spacing: 7
 
-                RowLayout {
+                ColumnLayout {
                     objectName: "gridCardTitleRow"
                     Layout.fillWidth: true
                     spacing: 8
@@ -149,7 +156,6 @@ SurfaceCard {
                         visible: String(card.value(["status"], "ready")).toLowerCase() !== "ready"
                         text: card.value(["status", "lastTaskStatus", "last_task_status"], qsTr("Ready"))
                         status: text
-                        showDot: true
                     }
                 }
 
@@ -177,6 +183,7 @@ SurfaceCard {
                     Label {
                         id: filesystemLabel
                         objectName: "gridCardFilesystem"
+                        visible: !card.footerNamesFilesystem
                         Layout.maximumWidth: 78
                         text: card.value(["filesystem", "fileSystem", "file_system"], qsTr("Unknown"))
                         color: App.Theme.textSecondary
@@ -191,6 +198,7 @@ SurfaceCard {
 
                 Label {
                     id: gamePath
+                    visible: false
                     objectName: "gridCardPath"
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
@@ -221,18 +229,19 @@ SurfaceCard {
 
                     Rectangle {
                         objectName: "gridCardAvailabilityWarning"
-                        visible: !card.libraryAvailable() || !card.available()
+                        visible: !card.libraryAvailable() || card.engineProblem
                         Layout.preferredWidth: 30
                         Layout.preferredHeight: 30
                         radius: 9
                         color: card.libraryAvailable() ? App.Theme.dangerSoft : App.Theme.warningSoft
 
-                        Label {
+                        UiIcon {
                             anchors.centerIn: parent
-                            text: !card.libraryAvailable() ? "!" : "×"
-                            color: !card.libraryAvailable() ? App.Theme.warning : App.Theme.danger
-                            font.pixelSize: 14
-                            font.weight: Font.Bold
+                            width: 18
+                            height: 18
+                            sourceSize.width: 18
+                            sourceSize.height: 18
+                            source: card.libraryAvailable() ? App.UiIcons.statusError : App.UiIcons.statusWarning
                         }
                     }
 
@@ -245,6 +254,8 @@ SurfaceCard {
                         color: App.Theme.text
                         font.pixelSize: App.Theme.fontCaption
                         font.weight: Font.DemiBold
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                         ToolTip.visible: footerHover.hovered && truncated
                         ToolTip.text: text
@@ -256,8 +267,7 @@ SurfaceCard {
                         text: qsTr("Details")
                         compact: true
                         kind: "ghost"
-                        iconText: "›"
-                        onClicked: card.openRequested(card.value(["id"], ""))
+                                                onClicked: card.openRequested(card.value(["id"], ""))
                     }
                 }
             }

@@ -19,107 +19,113 @@ Item {
 
     readonly property var topics: [
         {
-            id: "gpu-memory",
-            title: qsTr("GPU Memory Protection"),
-            summary: qsTr("Gives the game priority for GPU memory allocations using Linux dmem.low."),
-            use: qsTr("Try it where other GPU workloads compete with a game for memory."),
-            limits: qsTr("Requires a supported kernel, graphics driver and memory controller. Protection is best effort and physical VRAM stays the same.")
-        }, {
-            id: "smart-gpu-scope",
-            title: qsTr("Smart GPU Scope"),
-            summary: qsTr("Watches resource pressure and can adjust CPU weights for the game and background processes you allow."),
-            use: qsTr("Use it when sustained CPU contention from background tasks interrupts play."),
-            limits: qsTr("Requires a supported Linux cgroup setup and a runner-launched game. It adjusts CPU weights and leaves GPU scheduling to the system.")
-        }, {
-            id: "helixsr",
-            title: qsTr("HelixSR"),
-            summary: qsTr("Installs HelixSR Scaler or a compatible FSR drop-in per game. Scaler can run HLX DLSS, Preset K, HLX FSR 4 or HLX FSR 4 Full when available."),
-            use: qsTr("Use it to try a different upscaling model on supported hardware. HelixSR-FG generates intermediate frames and needs a compatible DLSS Frame Generation path."),
-            limits: qsTr("HLX DLSS and Preset K require local setup. Support depends on the game, graphics API, GPU and driver. Remove conflicting OptiScaler or DLSS Enabler installs first.")
-        }, {
-            id: "optiscaler",
-            title: qsTr("OptiScaler"),
-            summary: qsTr("Lets a compatible game feed its existing upscaler input to another upscaling backend."),
-            use: qsTr("Use it to test another backend in a game that already exposes an upscaler. GameOpti tracks installed files for removal and restoration."),
-            limits: qsTr("Needs a compatible game executable and a writable library. Backend support varies by game, driver and GPU. A separate HelixSR or DLSS Enabler install may conflict.")
-        }, {
-            id: "gamescope",
-            title: qsTr("Gamescope"),
-            summary: qsTr("Runs the game in a nested compositor with configurable game and output resolution, scaling and display options."),
-            use: qsTr("Use it when you need a fixed game resolution, scaling, a compositor FPS limit or supported HDR settings."),
-            limits: qsTr("Requires a compatible Gamescope build and launch path. HDR and other advanced options depend on the build, session and display.")
-        }, {
-            id: "aqueous",
-            title: qsTr("Aqueous"),
-            summary: qsTr("Runs supported games in a separate compositor with its own window, scaling and XWayland settings."),
-            use: qsTr("Choose it when you want an Aqueous session with per-game display options."),
-            limits: qsTr("Requires Aqueous, a parent display and a supported runner. Available options depend on the installed build.")
-        }, {
-            id: "gamemode",
-            title: qsTr("GameMode"),
-            summary: qsTr("Asks the host GameMode service to apply its configured performance policies during play."),
-            use: qsTr("Use it to apply your system's GameMode policies for one game. It can be selected independently of a compositor."),
-            limits: qsTr("Requires GameMode on the host and a compatible launch path. The host configuration determines which policies take effect.")
-        }, {
-            id: "proton-tweaks",
-            title: qsTr("Proton Tweaks"),
-            summary: qsTr("Saves per-game Proton compatibility options, including logging and selected runtime flags."),
-            use: qsTr("Change one option at a time when troubleshooting a specific game. Check the launch plan before starting."),
-            limits: qsTr("Requires a compatible Proton or Wine launch path. Support varies by runtime and version. Some settings can override launch environment variables.")
-        }, {
-            id: "custom-launch",
-            title: qsTr("Custom launch"),
-            summary: qsTr("Adds per-game arguments, environment variables, wrappers or commands around the game session."),
-            use: qsTr("Use it when the built-in options do not cover a known requirement for one game."),
-            limits: qsTr("The launch path and installed tools determine which options can run. Custom settings can interact with other launch tools.")
-        }, {
-            id: "mangohud",
-            title: qsTr("MangoHud"),
-            summary: qsTr("Shows performance metrics in the game and can log them for later comparison."),
-            use: qsTr("Record FPS and frame times in the same scene before and after a change. Customize the overlay separately for each game."),
-            limits: qsTr("Requires a compatible MangoHud installation or Flatpak extension and graphics API. The driver and system determine which metrics are available.")
-        }, {
-            id: "compression",
-            title: qsTr("Compression and cleanup"),
-            summary: qsTr("Btrfs compression changes how eligible files are stored. Deep Compression identifies cleanup candidates and moves selected files to quarantine for restoration."),
-            use: qsTr("Use Btrfs compression to save disk space or review cleanup candidates before quarantining them."),
-            limits: qsTr("Btrfs compression requires a writable Btrfs library. Quarantine works on other supported filesystems. Verify the game before emptying quarantine.")
-        }, {
-            id: "auto-optimization",
-            title: qsTr("Automatic optimization"),
-            summary: qsTr("Uses the game's goals and available measurements to suggest changes or compare a test run with a baseline."),
-            use: qsTr("Record comparable sessions before applying a recommendation permanently. Review any proposed change in the launch plan."),
-            limits: qsTr("Measurements depend on the game, test conditions and available metrics. A proposed change only affects a normal launch after it has been applied.")
+            id: "optimization-settings",
+            title: qsTr("How can I get more FPS?"),
+            summary: qsTr("Open a game in your library and click Optimize this game. You can change settings straight away without recording a session."),
+            use: qsTr("In Game settings, tick the settings to change and click Apply selected. Start the game and play through a busy scene you know well."),
+            limits: qsTr("Still seeing slowdowns? Lower shadow quality in the game. To see the difference in numbers, compare the same scene in Benchmark.")
         }, {
             id: "performance-analysis",
-            title: qsTr("Performance analysis"),
-            summary: qsTr("Open Performance analysis in the game's details. Analyze Game detects the game and system settings. Record baseline collects performance data during play."),
-            use: qsTr("Start with the game closed. Choose Record baseline, play a representative scene and exit the game normally to save the result. Use Cancel recording to discard an active measurement."),
-            limits: qsTr("Steam needs the configured GameOpti runner. Close Heroic before recording so GameOpti can start it for the test. Supported manual games use their own launch command. For Lutris, use Import MangoHud log. MangoHud must be available where the game runs.")
-        }, {
-            id: "optimization-settings",
-            title: qsTr("Settings and recommendations"),
-            summary: qsTr("Optimization shows a draft while you edit it. Apply profile saves it. The launch plan shows the settings and tools GameOpti expects to use for the chosen launch path."),
-            use: qsTr("Review the proposed changes and check whether a recommendation is based on settings or measurements. Record a baseline and a comparison to see the effect in your game."),
-            limits: qsTr("Available settings depend on the game, launcher and installed tools. A saved setting can still be unavailable for the selected launch path.")
-        }, {
-            id: "measured-optimization",
-            title: qsTr("Measured optimization"),
-            summary: qsTr("In Optimization, open Auto optimization and choose a goal. The workflow uses a representative baseline, proposes a change and lets you measure that change separately."),
-            use: qsTr("Record a baseline, apply one proposal for comparison and record the same scene again. Exit the game normally to finish each run. Review the comparison before keeping or reverting the change."),
-            limits: qsTr("The workflow is available only on supported launch paths. Short, unstable or different runs can leave too little comparable data to judge a change.")
-        }, {
-            id: "mangohud-recording",
-            title: qsTr("Recording with MangoHud"),
-            summary: qsTr("In the game's MangoHud tab, open Recording, enable the recording controls, check the shortcut and output folder, then apply the settings before launching."),
-            use: qsTr("During play, press the logging shortcut to start. Press it again to stop early or let the configured duration finish. In Performance analysis, use Import MangoHud log to open the saved CSV."),
-            limits: qsTr("The game must run with MangoHud active and be able to write to the output folder. A launcher sandbox can restrict which folders it can use.")
+            title: qsTr("Measuring in Optimize"),
+            summary: qsTr("The optional Benchmark records performance during play."),
+            use: qsTr("Close the game, go to Optimize → Benchmark and start a first run. Play a familiar scene and exit normally. Change one setting, then repeat the scene for comparison."),
+            limits: qsTr("Steam needs GameOpti Runner. Close Heroic before you start. For Lutris, import a recording from VerseHUD.")
         }, {
             id: "performance-results",
             title: qsTr("Performance results"),
-            summary: qsTr("Performance analysis shows the saved baseline, including CPU and GPU usage, RAM, VRAM and GPU temperature when the log contains them. After a comparison run, open the optimization comparison to see the before and after values together."),
-            use: qsTr("Check average FPS, 1% low and frametime in milliseconds. The 1% low describes the slow end of the FPS samples. Frametime p95 and p99 are the times within which 95% and 99% of the selected samples fall."),
-            limits: qsTr("The 1% low needs at least 100 usable FPS samples. Missing metrics are unavailable. For a fair comparison, use the same scene, resolution and game settings apart from the change under test.")
+            summary: qsTr("Average FPS tells you how many frames you see per second. A higher 1% low usually means fewer noticeable dips."),
+            use: qsTr("Compare the same route at the same resolution. If the average is high but the game stutters, check the frame times."),
+            limits: qsTr("A p99 of 20 ms means that 99% of measured frame times were at most 20 ms. Lower is better.")
+        }, {
+            id: "auto-optimization",
+            title: qsTr("Which analysis goal?"),
+            summary: qsTr("The analysis goal decides which settings changes are recommended."),
+            use: qsTr("Start with Quality. If the game feels slow, choose Performance and check the image quality."),
+            limits: qsTr("Available settings depend on the game and launcher.")
+        }, {
+            id: "measured-optimization",
+            title: qsTr("Testing a change"),
+            summary: qsTr("Change one thing at a time so you can tell what helped."),
+            use: qsTr("Compare a busy area in both runs. Watch for stutter when turning the camera."),
+            limits: qsTr("Loading screens and menus can skew the results.")
+        }, {
+            id: "optiscaler",
+            title: qsTr("OptiScaler"),
+            summary: qsTr("Scaling can improve FPS by letting the game draw fewer pixels."),
+            use: qsTr("Open Upscaling and choose OptiScaler to try another scaling method in a supported game."),
+            limits: qsTr("Remove conflicting HelixSR or DLSS Enabler files first.")
+        }, {
+            id: "helixsr",
+            title: qsTr("HelixSR"),
+            summary: qsTr("HelixSR can use a compatible game’s DLSS option on some AMD cards."),
+            use: qsTr("Open Upscaling → HelixSR and check your card and game before installing."),
+            limits: qsTr("Choose one scaling method at a time. Avoid combining DLSS with FSR.")
+        }, {
+            id: "dlss-enabler",
+            title: qsTr("DLSS Enabler"),
+            summary: qsTr("This mod offers other scaling methods through a game’s DLSS menu."),
+            use: qsTr("Open Upscaling → DLSS Enabler and check the installation status."),
+            limits: qsTr("If another mod uses the same files, remove it before switching.")
+        }, {
+            id: "frame-generation",
+            title: qsTr("Frame generation"),
+            summary: qsTr("Extra frames make camera movement look smoother."),
+            use: qsTr("Try frame generation in Upscaling once the game already runs steadily."),
+            limits: qsTr("If aiming feels delayed or edges flicker, switch it off.")
+        }, {
+            id: "post-processing",
+            title: qsTr("Post-processing"),
+            summary: qsTr("Change the colours and sharpness of the finished image."),
+            use: qsTr("Open Upscaling → Post-processing and try one effect at a time."),
+            limits: qsTr("Some effects reduce FPS. Turn them off if the game starts to stutter.")
+        }, {
+            id: "gpu-memory",
+            title: qsTr("GPU Memory Protection"),
+            summary: qsTr("Give the game priority when other apps also use graphics memory."),
+            use: qsTr("Check GPU optimization if a video playing in the background makes the game stutter."),
+            limits: qsTr("This requires system and driver support and cannot add physical memory.")
+        }, {
+            id: "smart-gpu-scope",
+            title: qsTr("Smart GPU Scope"),
+            summary: qsTr("Let the game use more processor time when other programs are busy."),
+            use: qsTr("Try this if a task running in the background causes stuttering."),
+            limits: qsTr("It requires a supported system and a game started through GameOpti Runner.")
+        }, {
+            id: "proton-tweaks",
+            title: qsTr("Proton Tweaks"),
+            summary: qsTr("Proton helps Windows games run on Linux."),
+            use: qsTr("If your controller buttons are mixed up, try SDL. Review the changes, save them and restart the game."),
+            limits: qsTr("If this makes things worse, restore the default value and save again.")
+        }, {
+            id: "gamescope",
+            title: qsTr("Gamescope"),
+            summary: qsTr("Gamescope lets you use a different game resolution from your screen resolution."),
+            use: qsTr("Select Gamescope under Launch & Proton to try a lower resolution or a frame limit."),
+            limits: qsTr("A lower resolution may blur small text.")
+        }, {
+            id: "aqueous",
+            title: qsTr("Aqueous"),
+            summary: qsTr("Aqueous gives the game a separate window with its own scaling settings."),
+            use: qsTr("Try Aqueous under Launch & Proton if the game window has the wrong size."),
+            limits: qsTr("Available options depend on the installed version.")
+        }, {
+            id: "gamemode",
+            title: qsTr("GameMode"),
+            summary: qsTr("GameMode can switch your computer to performance settings while you play."),
+            use: qsTr("Try it if your computer saves power at the expense of smooth gameplay."),
+            limits: qsTr("GameMode must be installed on your computer.")
+        }, {
+            id: "custom-launch",
+            title: qsTr("Custom launch"),
+            summary: qsTr("Launch options let you pass instructions to a game when it starts."),
+            use: qsTr("Under Launch & Proton, add the option recommended for your game and restart it."),
+            limits: qsTr("Only use commands you understand and trust.")
+        }, {
+            id: "compression",
+            title: qsTr("Compression and cleanup"),
+            summary: qsTr("Compression can free up disk space on Btrfs, and on ext4 and XFS in native Steam libraries."),
+            use: qsTr("Choose a game and check the list before moving unwanted files to quarantine."),
+            limits: qsTr("Start the game before emptying quarantine so you can still restore missing files.")
         }
     ]
 
@@ -259,8 +265,8 @@ Item {
 
                         Repeater {
                             model: page.currentTopic ? [
-                                { title: qsTr("When to use it"), body: page.currentTopic.use },
-                                { title: qsTr("Requirements and limits"), body: page.currentTopic.limits }
+                                { title: qsTr("What to click"), body: page.currentTopic.use },
+                                { title: qsTr("What to watch for"), body: page.currentTopic.limits }
                             ] : []
                             delegate: ColumnLayout {
                                 id: articleSection
@@ -289,6 +295,21 @@ Item {
                     }
                 }
             }
+        }
+
+        Label {
+            objectName: "licenseNotice"
+            Layout.fillWidth: true
+            text: "© 2026 DevŁukaszNowak · GPL-3.0 · "
+                  + qsTr("no warranty · %1 · records games with the engine of %2")
+                    .arg("<a href=\"https://github.com/DevLukaszNowak/Game-Optimization-Linux\">" + qsTr("source code and license") + "</a>")
+                    .arg("<a href=\"https://github.com/DevLukaszNowak/VerseHUD\">VerseHUD</a>")
+            textFormat: Text.StyledText
+            linkColor: App.Theme.text
+            color: App.Theme.textMuted
+            font.pixelSize: App.Theme.fontCaption
+            wrapMode: Text.WordWrap
+            onLinkActivated: link => Qt.openUrlExternally(link)
         }
     }
 }

@@ -17,7 +17,7 @@ import tempfile
 from typing import Any, Mapping, Sequence
 
 from ..config import GAMES_CONFIG_DIR
-from ..models.mangohud import validate_game_key
+from ..models.game_key import validate_game_key
 
 SCHEMA_VERSION = 1
 FILE_NAME = "custom-launch.json"
@@ -28,7 +28,7 @@ MIN_TIMEOUT, MAX_TIMEOUT, DEFAULT_TIMEOUT = 1, 600, 30
 # Values of keys matching this are redacted in logs and copied diagnostics.
 SECRET_KEY = re.compile(r"(TOKEN|SECRET|PASSW(OR)?D|API_?KEY|ACCESS_?KEY|PRIVATE|CREDENTIAL|AUTH)", re.I)
 # Wrappers GameOpti already places itself; a custom copy would stack them.
-MANAGED_WRAPPERS = {"gamescope": "Gamescope", "gamemoderun": "GameMode", "mangohud": "MangoHud",
+MANAGED_WRAPPERS = {"gamescope": "Gamescope", "gamemoderun": "GameMode",
                     "mako-launch": "Frame generation (MAKO)"}
 PRIVILEGED = {"sudo", "pkexec", "doas", "su", "run0"}
 SHELL_PROGRAMS = {"sh", "bash", "dash", "zsh", "fish", "ksh", "csh", "tcsh", "busybox"}

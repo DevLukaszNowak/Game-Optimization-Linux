@@ -239,8 +239,8 @@ class OptiScalerRelease:
             if not isinstance(asset_raw, Mapping):
                 raise TypeError("asset must be an object")
             release = cls(
-                tag_name=str(raw["tag_name"]),
-                version=str(raw["version"]),
+                tag_name=str(raw["tag_name"] or ""),
+                version=str(raw["version"] or ""),
                 html_url=str(raw["html_url"]),
                 published_at=str(raw.get("published_at", "")),
                 asset=OptiScalerReleaseAsset.from_dict(
@@ -330,7 +330,7 @@ def _validate_asset(
 
 
 def _validate_release(release: OptiScalerRelease) -> None:
-    if not release.tag_name.strip() or not release.version.strip():
+    if any(field.strip().casefold() in {"", "none", "null"} for field in (release.tag_name, release.version)):
         raise OptiScalerMetadataError("release version is missing")
     if not _is_official_release_page_url(
         release.html_url, repository=release.repository
@@ -447,7 +447,7 @@ def parse_release(payload: object, *, channel: str = "stable") -> OptiScalerRele
         if not candidates:
             continue
         selected = max(candidates, key=_asset_priority)
-        tag_name = str(raw_release.get("tag_name", "")).strip()
+        tag_name = str(raw_release.get("tag_name") or "").strip()
         release = OptiScalerRelease(
             tag_name=tag_name,
             version=_release_version(tag_name, selected.name),

@@ -12,7 +12,7 @@ Item {
     property string title: qsTr("Game")
     property string launcher: qsTr("Library")
     property url artworkSource: ""
-    property int artworkFillMode: Image.PreserveAspectFit
+    property int artworkFillMode: Image.PreserveAspectCrop
     property real cornerRadius: App.Theme.radiusMedium
     // Bottom corners default to the same radius; a cover that sits flush on
     // top of a card body (Games grid) sets this to 0 so the card is continuous.
@@ -382,7 +382,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            color: App.Theme.backgroundElevated
+            color: "#344450"
             visible: artworkRoot.showPlaceholder
         }
 
@@ -510,25 +510,11 @@ Item {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: artworkRoot.compact ? -3 : -8
             text: artworkRoot.initialFor(artworkRoot.title)
-            color: "#EFFFFFFF"
+            color: "#FFFFFF"
             font.pixelSize: artworkRoot.compact
                             ? 30 : Math.min(64, artworkRoot.height * 0.44)
             font.weight: Font.Black
             visible: artworkRoot.showPlaceholder
-        }
-
-        Label {
-            visible: !artworkRoot.compact && artworkRoot.showPlaceholder
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 12
-            text: artworkRoot.title
-            color: "#CCFFFFFF"
-            font.pixelSize: App.Theme.fontCaption
-            font.weight: Font.Bold
-            horizontalAlignment: Text.AlignHCenter
-            elide: Text.ElideRight
         }
 
         BusyIndicator {

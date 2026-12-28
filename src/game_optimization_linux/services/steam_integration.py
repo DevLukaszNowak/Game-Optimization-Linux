@@ -26,9 +26,8 @@ own writes).  The workflow here is therefore:
 The new value keeps what the user had: environment assignments and other
 wrappers stay in front, arguments stay after ``%command%``; only
 ``"<runner>" --appid N --`` is inserted directly before ``%command%``.  An
-existing GameOpti LXB runner or known tool wrappers (gamemoderun, mangohud,
-gamescope …) are reported, and the user decides whether LXB takes over
-(they are removed, and Restore puts them back) or nothing is changed.
+existing GameOpti LXB runner or known tool wrappers are reported. Taking
+over keeps user-supplied HUD wrappers and environment assignments intact.
 
 Restore writes back the exact original text, or, if the user changed the
 options in Steam after Apply, offers to remove only LXB's part.
@@ -307,7 +306,7 @@ def analyse_options(raw: str, runner: Path) -> OptionsAnalysis:
     other = ""
     for token in tokens[:command_index]:
         name = Path(token).name
-        if name.endswith("-run") and name not in (RUNNER_NAME, BETA_RUNNER_NAME) and "/" in token:
+        if name.endswith("-run") and name not in (RUNNER_NAME, BETA_RUNNER_NAME, VERSEHUD) and "/" in token:
             other = token
     return OptionsAnalysis(
         raw=raw or "",
@@ -317,6 +316,15 @@ def analyse_options(raw: str, runner: Path) -> OptionsAnalysis:
         other_runner=other,
         tool_wrappers=tuple(name for name in before if name in TOOL_WRAPPERS),
     )
+
+
+# VerseHUD's own wrapper: not a rival runner, it stays between ours and the game.
+VERSEHUD = "versehud-run"
+_VERSEHUD = r'(?:"[^"]*/versehud-run"|\S*/versehud-run|versehud-run)\s+'
+
+
+def _put_before_command(text: str, prefix: str) -> str:
+    return re.sub(rf'(?:(?<=\s)|^)((?:{_VERSEHUD})?)%command%', lambda m: f"{prefix} {m[1]}%command%", text, count=1)
 
 
 def runner_prefix(runner: Path, app_id: str) -> str:
@@ -334,7 +342,7 @@ def strip_tool_wrappers(raw: str) -> str:
     text = raw
     # gamescope [its options] -- before %command% (or before a runner)
     text = re.sub(r'(?:^|(?<=\s))(?:"[^"]*gamescope"|\S*gamescope)\b(?:(?!%command%).)*?\s--\s+', "", text)
-    for wrapper in ("gamemoderun", "mangohud", "game-performance", "obs-gamecapture"):
+    for wrapper in ("gamemoderun", "game-performance", "obs-gamecapture"):
         text = re.sub(rf'(?:^|(?<=\s))(?:"[^"]*{wrapper}"|\S*/{wrapper}|{wrapper})\s+(?=\S)', "", text)
     return text
 
@@ -361,7 +369,7 @@ def compose_options(raw: str | None, runner: Path, app_id: str, *, take_over: bo
         if not parsed.configured or len(images) != 1:
             raise SteamIntegrationError("Existing GameOpti AppImage has a different AppID or unsupported syntax")
         executable = re.escape(images[0])
-        segment = rf'(?:"{executable}"|\'{executable}\'|{executable})\s+--appid\s+{re.escape(app_id)}\s+--(?=\s+%command%)'
+        segment = rf'(?:"{executable}"|\'{executable}\'|{executable})\s+--appid\s+{re.escape(app_id)}\s+--(?=\s+(?:{_VERSEHUD})?%command%)'
         matches = list(re.finditer(segment, text))
         if len(matches) != 1:
             raise SteamIntegrationError("Ambiguous GameOpti AppImage command; nothing was changed")
@@ -372,7 +380,7 @@ def compose_options(raw: str | None, runner: Path, app_id: str, *, take_over: bo
         prefix_tokens = tokens[:tokens.index("%command%")]
         while prefix_tokens and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", prefix_tokens[0]):
             prefix_tokens = prefix_tokens[1:]
-        allowed = {*TOOL_WRAPPERS, RUNNER_NAME, BETA_RUNNER_NAME, "env"}
+        allowed = {*TOOL_WRAPPERS, RUNNER_NAME, BETA_RUNNER_NAME, VERSEHUD, "env"}
         if prefix_tokens and Path(prefix_tokens[0]).name not in allowed:
             raise SteamIntegrationError("Unknown launch wrapper is preserved; configure it manually in Steam")
     if (analysis.beta or analysis.other_runner) and not take_over:
@@ -389,7 +397,7 @@ def compose_options(raw: str | None, runner: Path, app_id: str, *, take_over: bo
         text = strip_tool_wrappers(text)
     prefix = runner_prefix(runner, app_id)
     if "%command%" in text:
-        return text.replace("%command%", f"{prefix} %command%", 1)
+        return _put_before_command(text, prefix)
     # Without %command% Steam appends the options to the game's own command
     # line, so they are arguments.
     return f"{prefix} %command%" + (f" {text}" if text else "")

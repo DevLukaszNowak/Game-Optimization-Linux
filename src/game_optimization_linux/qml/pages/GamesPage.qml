@@ -18,6 +18,9 @@ Item {
     property var libraryCompressionData: controller
                                              && controller.compressionLibrarySummaries
                                            ? controller.compressionLibrarySummaries : []
+    readonly property bool hasMeasurements: libraryCompressionData.some(function(row) {
+        return row.source === "compsize"
+    })
     property bool gridMode: true
     property bool librariesExpanded: false
     property string pendingForgetPath: ""
@@ -243,7 +246,7 @@ Item {
         if (page.scanStatus === "error" || page.scanStatus === "partial")
             return App.I18n.scanMessage(page.scanMessage)
         if (page.scanStatus === "ready")
-            return qsTr("Game library scan complete.")
+            return ""
         return page.scanMessage.length > 0
                ? App.I18n.scanMessage(page.scanMessage)
                 : qsTr("Game libraries")
@@ -313,7 +316,7 @@ Item {
             AppButton {
                 objectName: "addManualGameButton"
                 text: qsTr("Add game")
-                iconText: "+"
+                iconSource: App.UiIcons.actionAdd
                 kind: "primary"
                 visible: true
                 onClicked: manualGameDialog.openForAdd()
@@ -321,7 +324,7 @@ Item {
         }
 
         RowLayout {
-            visible: page.isScanning || !page.demoMode || page.scanStatus === "error"
+            visible: page.isScanning || page.demoMode || page.scanStatus !== "ready"
             Layout.fillWidth: true
             spacing: 8
 
@@ -334,6 +337,7 @@ Item {
 
                 Label {
                     objectName: "gamesDiscoveryStatus"
+                    visible: text.length > 0
                     Layout.fillWidth: true
                     text: page.discoveryStatusText()
                     color: page.scanStatus === "error" ? App.Theme.danger
@@ -372,7 +376,8 @@ Item {
                         font.weight: Font.Bold
                     }
                     StatusBadge {
-                        text: page.hasPartialLibraryMeasurement()
+                        text: !page.hasMeasurements ? App.I18n.status("Measurement unavailable")
+                              : page.hasPartialLibraryMeasurement()
                               ? qsTr("Partial measurement")
                               : qsTr("Full measurement")
                         status: page.hasPartialLibraryMeasurement()
@@ -381,7 +386,7 @@ Item {
                     AppButton {
                         objectName: "toggleLibraryDetailsButton"
                         compact: true
-                        kind: "ghost"
+                        kind: "secondary"
                         text: page.librariesExpanded
                               ? qsTr("Hide libraries")
                               : qsTr("View libraries")
@@ -397,8 +402,10 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("%1 Steam libraries · source: compsize")
-                              .arg((page.libraryCompressionData || []).length)
+                        text: page.controller?.systemInfo?.compressionCapabilities?.compsizeAvailable
+                              && page.hasMeasurements
+                              ? qsTr("%1 Steam libraries · source: compsize").arg(page.libraryCompressionData.length)
+                              : qsTr("Game libraries") + " (" + page.libraryCompressionData.length + ")"
                         color: App.Theme.textSecondary
                         font.pixelSize: App.Theme.fontCaption
                         elide: Text.ElideRight
@@ -458,7 +465,9 @@ Item {
                                 objectName: librarySummaryRow.modelData.fullyMeasured === true
                                             ? "fullLibraryStatus"
                                             : "partialLibraryStatus"
-                                text: librarySummaryRow.modelData.fullyMeasured === true
+                                text: !librarySummaryRow.modelData.measuredGameCount
+                                      ? App.I18n.status("Measurement unavailable")
+                                      : librarySummaryRow.modelData.fullyMeasured === true
                                       ? qsTr("Full measurement")
                                       : qsTr("Partial measurement")
                                 status: librarySummaryRow.modelData.fullyMeasured === true
@@ -470,15 +479,15 @@ Item {
                                          || librarySummaryRow.modelData.canForgetLibrary === true
                                 compact: true
                                 kind: "ghost"
-                                text: qsTr("Forget in Game Optimization")
+                                text: qsTr("Forget in GameOpti")
                                 onClicked: {
                                     page.pendingForgetPath = String(
                                         librarySummaryRow.modelData.libraryPath || "")
                                     forgetLibraryDialog.ask(
-                                        qsTr("Forget this library in Game Optimization?"),
-                                        qsTr("Games and updates from this path will be hidden only in Game Optimization. Steam configuration and user files will not be changed. You can restore the library in Settings.\n\n%1")
+                                        qsTr("Forget this library in GameOpti?"),
+                                        qsTr("Games and updates from this path will be hidden only in GameOpti. Steam configuration and user files will not be changed. You can restore the library in Settings.\n\n%1")
                                             .arg(page.pendingForgetPath),
-                                        qsTr("Forget in Game Optimization"),
+                                        qsTr("Forget in GameOpti"),
                                         true,
                                         page.pendingForgetPath)
                                 }
@@ -571,7 +580,7 @@ Item {
                     id: searchField
                     width: page.width < 920 ? Math.max(220, filterFlow.width - 2) : Math.max(240, Math.min(360, filterFlow.width * 0.3))
                     placeholderText: qsTr("Search games or locations…")
-                    leadingSymbol: "⌕"
+                    leadingIcon: App.UiIcons.actionSearch
                     Accessible.name: qsTr("Search games")
                     onTextChanged: Qt.callLater(page.syncIncrementalFilter)
                 }
@@ -580,7 +589,8 @@ Item {
                     id: launcherFilter
                     objectName: "launcherFilter"
                     menuObjectName: "launcherFilterPopup"
-                    width: 146
+                    width: 260
+                    displayText: qsTr("Platform: %1").arg(currentText)
                     model: page.launcherOptions
                     Accessible.name: qsTr("Filter by launcher")
                     onCurrentIndexChanged: Qt.callLater(page.syncIncrementalFilter)
@@ -590,7 +600,10 @@ Item {
                     id: filesystemFilter
                     objectName: "filesystemFilter"
                     menuObjectName: "filesystemFilterPopup"
-                    width: 150
+                    width: 180
+                    displayText: qsTr("Status: %1").arg(currentText)
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Filter by filesystem")
                     model: page.filesystemOptions
                     Accessible.name: qsTr("Filter by filesystem")
                     onCurrentIndexChanged: Qt.callLater(page.syncIncrementalFilter)
@@ -627,12 +640,15 @@ Item {
                             focusPolicy: Qt.StrongFocus
                             Accessible.name: qsTr("Grid view")
                             onClicked: page.gridMode = true
-                            contentItem: Label {
-                                text: gridViewButton.text
-                                color: page.gridMode ? App.Theme.accent : App.Theme.textMuted
-                                font.pixelSize: 18
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: Item {
+                                UiIcon {
+                                    anchors.centerIn: parent
+                                    width: 18
+                                    height: 18
+                                    sourceSize.width: 18
+                                    sourceSize.height: 18
+                                    source: App.UiIcons.viewGrid
+                                }
                             }
                             background: Rectangle {
                                 radius: 6
@@ -650,12 +666,15 @@ Item {
                             focusPolicy: Qt.StrongFocus
                             Accessible.name: qsTr("List view")
                             onClicked: page.gridMode = false
-                            contentItem: Label {
-                                text: listViewButton.text
-                                color: !page.gridMode ? App.Theme.accent : App.Theme.textMuted
-                                font.pixelSize: 18
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
+                            contentItem: Item {
+                                UiIcon {
+                                    anchors.centerIn: parent
+                                    width: 18
+                                    height: 18
+                                    sourceSize.width: 18
+                                    sourceSize.height: 18
+                                    source: App.UiIcons.viewList
+                                }
                             }
                             background: Rectangle {
                                 radius: 6
@@ -675,18 +694,12 @@ Item {
 
             Label {
                 objectName: "visibleGamesCount"
-                text: qsTr("Visible games: %1").arg(page.visibleGameCount)
+                text: page.renderedGameCount < page.visibleGameCount
+                      ? App.I18n.gamesOf(page.renderedGameCount, page.visibleGameCount)
+                      : App.I18n.games(page.visibleGameCount)
                 color: App.Theme.textSecondary
                 font.pixelSize: App.Theme.fontCaption
                 font.weight: Font.DemiBold
-            }
-
-            Label {
-                objectName: "availableGamesCount"
-                text: qsTr("Games in available libraries: %1").arg(
-                          page.availableVisibleGameCount)
-                color: App.Theme.textMuted
-                font.pixelSize: App.Theme.fontCaption
             }
 
             Label {
@@ -700,13 +713,6 @@ Item {
 
             Item { Layout.fillWidth: true }
 
-            Label {
-                objectName: "matchingGamesCount"
-                visible: searchField.text.length > 0 || launcherFilter.currentIndex > 0 || filesystemFilter.currentIndex > 0
-                text: qsTr("Matching filters: %1").arg(page.renderedGameCount)
-                color: App.Theme.accent
-                font.pixelSize: App.Theme.fontCaption
-            }
         }
 
         Loader {

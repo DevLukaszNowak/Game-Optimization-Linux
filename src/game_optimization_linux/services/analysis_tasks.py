@@ -525,7 +525,7 @@ class BtrfsAnalysisTaskService:
                 self._mark_cancelled(task_id)
                 return
             if isinstance(error, PrivilegedMeasurementError):
-                if error.exit_code in {126, 127} or "cancel" in str(error).casefold():
+                if error.exit_code == 126 or "cancel" in str(error).casefold():
                     with self._lock:
                         task = self._tasks.get(task_id)
                         if task is not None:

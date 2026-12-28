@@ -51,23 +51,23 @@ SurfaceCard {
     }
     function descriptionFor(id) {
         var help = {
-            "wayland": qsTr("Requires a Wayland session and winewayland in the selected runner. Keep Default with Gamescope. Some overlays and launchers may need XWayland."),
-            "disable_hdr": qsTr("Workaround for incorrect HDR detection in DXVK/DXGI. Default keeps automatic detection. Configure HDR in the display, compositor and game; this switch cannot add HDR support."),
-            "prefer_sdl": qsTr("Use the runner's SDL controller path instead of HIDRAW/Steam Input. Mappings, vibration and special controller features may change. Use for input compatibility."),
-            "low_latency": qsTr("Requires the bundled Vulkan layer for the game's architecture and a game using Anti-Lag 2 or Reflex. Enable that option in the game. Layer loading alone does not prove lower latency."),
-            "latency_reflex": qsTr("Select Reflex instead of Anti-Lag 2 in Low Latency Layer. Requires the layer, compatible DXVK-NVAPI and game support. No GPU identity spoofing is applied; the game may not expose Reflex."),
-            "no_ntsync": qsTr("Synchronization workaround for runners supporting ntsync. Default lets the runner choose. Disabling fsync or esync alone does not disable ntsync; the kernel and /dev/ntsync must also support it."),
-            "use_wined3d": qsTr("OpenGL fallback for Direct3D 9/10/11 instead of DXVK. Does not replace the Direct3D 12 renderer. Vulkan layers and external Vulkan frame generation cannot process this path."),
-            "proton_log": qsTr("Write steam-APPID.log for the next launch. Logging can reduce performance and logs may contain personal paths. Turn it back to Default after diagnosis."),
-            "no_esync": qsTr("Disable esync for compatibility testing. Newer runners may prefer ntsync or fsync, so this override may not affect the chosen path."),
-            "no_fsync": qsTr("Disable fsync for compatibility testing. Default keeps the runner's selection; newer runners may use ntsync instead."),
-            "disable_nvapi": qsTr("Disable NVAPI for compatibility testing. Conflicts with Reflex through NVAPI and can remove DLSS or other NVIDIA features."),
-            "hide_nvidia_gpu": qsTr("Hide NVIDIA identity to work around a game's vendor-specific path. Can hide DLSS/Reflex. Not a general performance setting."),
-            "large_address_aware": qsTr("Legacy 32-bit compatibility option. Many Proton versions already enable large-address awareness. Keep Default unless diagnosing a specific game."),
-            "old_gl_string": qsTr("Legacy OpenGL version-string workaround for old games. Relevant to WineD3D/OpenGL, not DXVK or Direct3D 12."),
-            "steam_deck_spoof": qsTr("Existing experimental override: exposes SteamDeck=1 and can alter a game's interface or graphics choices. Does not turn this computer into a Steam Deck."),
-            "fsr4_upgrade": qsTr("Existing experimental profile option. Requires an independently verified runner, upscaler, driver and GPU combination. Configure working upscalers on their dedicated page."),
-            "rdna3_wmma_workaround": qsTr("Existing experimental DXIL-SPIRV option. Use only with a documented RDNA3 shader issue and matching components. Other DXIL_SPIRV_CONFIG tokens are preserved.")
+            "wayland": qsTr("Run directly on Wayland if the game has trouble displaying a window under XWayland."),
+            "disable_hdr": qsTr("Hide HDR support when the game shows washed-out colours."),
+            "prefer_sdl": qsTr("Try SDL if the game misses button presses or mixes up your controller buttons."),
+            "low_latency": qsTr("Try reducing input delay in games that support Anti-Lag 2 or Reflex."),
+            "latency_reflex": qsTr("Use Reflex in place of Anti-Lag 2 if the game supports it and the low latency layer is on."),
+            "no_ntsync": qsTr("Turn off ntsync if the game freezes while loading."),
+            "use_wined3d": qsTr("Try OpenGL if a DirectX 9–11 game shows a black screen with Vulkan."),
+            "proton_log": qsTr("Save launch details to a file for troubleshooting and turn this off after testing."),
+            "no_esync": qsTr("Try turning off esync if an older game freezes on launch."),
+            "no_fsync": qsTr("Try turning off fsync if a game that uses it keeps freezing."),
+            "disable_nvapi": qsTr("Disabling NVIDIA features may resolve launch problems but can also disable DLSS and Reflex."),
+            "hide_nvidia_gpu": qsTr("Hide the NVIDIA brand from games that choose the wrong settings for these cards."),
+            "large_address_aware": qsTr("Let older 32-bit games use more RAM when they run out of memory."),
+            "old_gl_string": qsTr("Report an older OpenGL version to games that reject newer versions."),
+            "steam_deck_spoof": qsTr("Let the game use its Steam Deck interface or graphics settings on this computer."),
+            "fsr4_upgrade": qsTr("Try FSR 4 only if your game, graphics card and driver support it."),
+            "rdna3_wmma_workaround": qsTr("Try this fix only for known shader issues on AMD RDNA 3 cards.")
         }
         return help[id] || ""
     }
@@ -84,7 +84,7 @@ SurfaceCard {
     }
     function conflictText(id) {
         var messages = {
-            "wayland_gamescope": qsTr("Native Wine Wayland conflicts with the managed Gamescope path. Keep Wayland at Default or change Gamescope in Optimization."),
+            "wayland_gamescope": qsTr("Native Wine Wayland conflicts with the managed Gamescope path. Keep Wayland at Default or change Gamescope under Launch & Proton → Compositor."),
             "reflex_requires_layer": qsTr("Reflex mode requires Low Latency Layer to be Enabled."),
             "layer_requires_vulkan": qsTr("Low Latency Layer needs Vulkan. Return WineD3D to Default before enabling it."),
             "reflex_requires_nvapi": qsTr("Reflex mode conflicts with Disable NVAPI."),
@@ -142,7 +142,6 @@ SurfaceCard {
         id: field
         required property var entry
         readonly property string tweakId: String(entry.id)
-        property bool showHelp: false
         Layout.fillWidth: true
         Layout.minimumWidth: 0
         spacing: 4
@@ -178,7 +177,6 @@ SurfaceCard {
 
         Label {
             Layout.fillWidth: true
-            visible: field.showHelp
             text: section.descriptionFor(field.tweakId)
             color: App.Theme.textSecondary
             font.pixelSize: section.captionSize
@@ -186,7 +184,7 @@ SurfaceCard {
         }
         Label {
             Layout.fillWidth: true
-            visible: field.showHelp
+            visible: section.detailsOpen
             text: section.supportLabel(field.tweakId) + " · " + String(field.entry.environmentKey)
             color: section.supported(field.tweakId) === "present" ? App.Theme.textSecondary : App.Theme.warning
             font.pixelSize: section.captionSize
@@ -220,6 +218,14 @@ SurfaceCard {
                     }
                 }
             }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            text: App.I18n.graphicsCard(section.controller)
+            color: App.Theme.textSecondary
+            font.pixelSize: section.bodySize
+            wrapMode: Text.Wrap
         }
 
         GridLayout {
@@ -303,7 +309,6 @@ SurfaceCard {
                     delegate: TweakControl {
                         required property var modelData
                         entry: modelData
-                        showHelp: true
                     }
                 }
 

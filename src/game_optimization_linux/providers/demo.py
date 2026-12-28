@@ -315,7 +315,6 @@ class DemoOptimizationProvider(OptimizationProvider):
                 profile=profile,
                 gamemode=True,
                 gamescope=True,
-                mangohud=True,
                 adaptive_sync=True,
                 cursor_grab=True,
                 cpu_performance_profile=True,
@@ -326,7 +325,6 @@ class DemoOptimizationProvider(OptimizationProvider):
                 profile=profile,
                 gamemode=False,
                 gamescope=True,
-                mangohud=False,
                 fps_limit=60,
                 adaptive_sync=True,
                 memory_monitoring=False,
@@ -350,8 +348,6 @@ class DemoOptimizationProvider(OptimizationProvider):
             if options.cursor_grab:
                 tokens.append("--force-grab-cursor")
             tokens.append("--")
-        if options.mangohud:
-            tokens.append("mangohud")
         if options.cpu_performance_profile:
             tokens.append("game-optimization-cpu-profile-preview")
         if options.memory_monitoring:
@@ -426,7 +422,6 @@ class DemoSystemProvider(SystemProvider):
             capabilities={
                 "GameMode": CapabilityStatus.AVAILABLE,
                 "Gamescope": CapabilityStatus.AVAILABLE,
-                "MangoHud": CapabilityStatus.MISSING,
                 "Btrfs tools": CapabilityStatus.AVAILABLE,
                 "Polkit": CapabilityStatus.NOT_CHECKED,
                 "Vulkan": CapabilityStatus.AVAILABLE,

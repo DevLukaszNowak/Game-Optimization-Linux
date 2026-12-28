@@ -10,7 +10,7 @@ import platform
 import re
 from typing import Any
 
-from ..config import APP_ID, APP_NAME, APP_VERSION
+from ..config import APP_ID, APP_DISPLAY_NAME, APP_VERSION
 
 
 _UNKNOWN_VALUES = frozenset(
@@ -29,7 +29,6 @@ _GAMING_TOOLS = (
     ("Steam", "steam"),
     ("GameMode", "gameMode"),
     ("Gamescope", "gamescope"),
-    ("MangoHud", "mangoHud"),
 )
 
 
@@ -113,7 +112,7 @@ def build_public_system_diagnostics(
         renderer = ""
 
     result: dict[str, Any] = {
-        "appName": APP_NAME,
+        "appName": APP_DISPLAY_NAME,
         "appVersion": APP_VERSION,
         "edition": "Desktop Edition",
         "appId": APP_ID,
@@ -143,7 +142,7 @@ def build_public_system_diagnostics(
 def format_public_system_diagnostics(diagnostics: Mapping[str, Any]) -> str:
     """Format only explicitly allowlisted, known fields for public reports."""
 
-    app_name = _known_text(diagnostics.get("appName")) or APP_NAME
+    app_name = _known_text(diagnostics.get("appName")) or APP_DISPLAY_NAME
     app_version = _known_text(diagnostics.get("appVersion"))
     lines = [" ".join(part for part in (app_name, app_version) if part)]
     edition = _known_text(diagnostics.get("edition"))

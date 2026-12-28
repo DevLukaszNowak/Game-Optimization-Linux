@@ -36,7 +36,7 @@ Item {
             })
         }
         if (rows.length === 0) {
-            var defaults = ["GameMode", "Gamescope", "MangoHud", "Btrfs tools", "compsize", "Flatpak", "Steam", "Vulkan", "Heroic", "Lutris", "Bottles", "OptiScaler"]
+            var defaults = ["GameMode", "Gamescope", "Btrfs tools", "compsize", "Flatpak", "Steam", "Vulkan", "Heroic", "Lutris", "Bottles", "OptiScaler"]
             for (var i = 0; i < defaults.length; ++i)
                 rows.push({ "name": defaults[i], "status": "Not checked" })
         }
@@ -44,15 +44,20 @@ Item {
         return rows
     }
 
-    function capabilitiesFor(status) {
-        var result = []
-        var normalized = String(status).toLowerCase()
-        var source = capabilityRows
-        for (var i = 0; i < source.length; ++i) {
-            if (String(source[i].status).toLowerCase() === normalized)
-                result.push(source[i])
+    function toolVersion(raw) {
+        var match = String(raw || "").match(/\b[vV]?(\d+(?:\.\d+)+(?:[-+][\w.-]+)?|\d{5,})\b/)
+        return match ? match[1] : ""
+    }
+
+    readonly property string steamType: String(value(["steamType", "steam_type"], "")).trim().toLowerCase()
+    readonly property string vulkanDevice: String(value(["vulkanDevice", "vulkan_device"], "")).trim()
+
+    function steamTypeLabel(type) {
+        switch (type) {
+        case "native": return qsTr("native", "Steam executable")
+        case "flatpak": return qsTr("Flatpak")
+        default: return type
         }
-        return result
     }
 
     function formatBytes(value) {
@@ -67,7 +72,7 @@ Item {
             amount /= 1024
             ++unit
         }
-        return (unit === 0 ? Math.round(amount) : amount.toFixed(1)) + " " + units[unit]
+        return App.I18n.decimal((unit === 0 ? Math.round(amount) : amount.toFixed(1)) + " " + units[unit])
     }
 
     function compressionValue(keys, fallback) {
@@ -122,20 +127,7 @@ Item {
                                                        ["compressionAvailable",
                                                         "compression_available"],
                                                        null)
-    readonly property bool compressionAvailable: Boolean(
-                                                     rawCompressionAvailable === true
-                                                     || (compressionValue(
-                                                             ["btrfsAvailable",
-                                                              "btrfs_available"], null) === true
-                                                         && compressionValue(
-                                                             ["propertySupported",
-                                                              "property_supported"], null) === true
-                                                         && compressionValue(
-                                                             ["recompressionSupported",
-                                                              "recompression_supported"], null) === true
-                                                         && compressionValue(
-                                                             ["levelSupported",
-                                                              "level_supported"], null) === true))
+    readonly property bool compressionAvailable: rawCompressionAvailable === true
     readonly property bool compressionAvailabilityKnown: Boolean(
                                                               rawCompressionAvailable === true
                                                               || rawCompressionAvailable === false
@@ -171,7 +163,8 @@ Item {
                           : qsTr("Detected Linux hardware, session, and gaming tools")
 
                 StatusBadge {
-                    text: page.value(["demo"], false) ? qsTr("Demo data") : qsTr("Detected")
+                    visible: Boolean(page.value(["demo"], false))
+                    text: qsTr("Demo data")
                     status: page.value(["demo"], false) ? "warning" : "available"
                 }
             }
@@ -213,7 +206,6 @@ Item {
                             text: page.runtimeDiagnostics.flatpak === true
                                   ? qsTr("Flatpak") : qsTr("Native")
                             status: "available"
-                            showDot: false
                         }
                     }
 
@@ -232,7 +224,8 @@ Item {
                                 Layout.fillWidth: true
                                 text: "%1 %2 · %3".arg(page.diagnosticValue("appName"))
                                       .arg(page.diagnosticValue("appVersion"))
-                                      .arg(page.diagnosticValue("edition"))
+                                      .arg(page.diagnosticValue("edition") === "Desktop Edition" ? qsTr("Desktop Edition")
+                                                                                            : page.diagnosticValue("edition"))
                                 color: App.Theme.text
                                 font.pixelSize: App.Theme.fontBodyLarge
                                 font.weight: Font.Bold
@@ -257,63 +250,6 @@ Item {
                             }
                         }
 
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.alignment: Qt.AlignTop
-                            spacing: 4
-
-                            Label {
-                                text: qsTr("System")
-                                color: App.Theme.textMuted
-                                font.pixelSize: App.Theme.fontCaption
-                                font.weight: Font.DemiBold
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: page.diagnosticValue("distribution").length > 0
-                                text: page.diagnosticValue("distribution")
-                                color: App.Theme.text
-                                wrapMode: Text.WordWrap
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: page.diagnosticValue("kernel").length > 0
-                                         || page.diagnosticValue("architecture").length > 0
-                                text: [page.diagnosticValue("kernel"),
-                                       page.diagnosticValue("architecture")]
-                                      .filter(function(value) { return value.length > 0 }).join(" · ")
-                                color: App.Theme.textSecondary
-                                font.pixelSize: App.Theme.fontCaption
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: page.diagnosticValue("desktop").length > 0
-                                         || page.diagnosticValue("session").length > 0
-                                text: [page.diagnosticValue("desktop"),
-                                       page.diagnosticValue("session")]
-                                      .filter(function(value) { return value.length > 0 }).join(" · ")
-                                color: App.Theme.textSecondary
-                                font.pixelSize: App.Theme.fontCaption
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: page.diagnosticValue("gpu").length > 0
-                                text: page.diagnosticValue("gpu")
-                                color: App.Theme.text
-                                wrapMode: Text.WordWrap
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                visible: page.diagnosticValue("renderer").length > 0
-                                         || page.diagnosticValue("driver").length > 0
-                                text: [page.diagnosticValue("renderer"),
-                                       page.diagnosticValue("driver")]
-                                      .filter(function(value) { return value.length > 0 }).join(" · ")
-                                color: App.Theme.textMuted
-                                font.pixelSize: App.Theme.fontCaption
-                                wrapMode: Text.WordWrap
-                            }
-                        }
 
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -331,8 +267,7 @@ Item {
                                 model: [
                                     { "label": "Steam", "status": page.gamingDiagnostic("steam") },
                                     { "label": "GameMode", "status": page.gamingDiagnostic("gameMode") },
-                                    { "label": "Gamescope", "status": page.gamingDiagnostic("gamescope") },
-                                    { "label": "MangoHud", "status": page.gamingDiagnostic("mangoHud") }
+                                    { "label": "Gamescope", "status": page.gamingDiagnostic("gamescope") }
                                 ]
 
                                 delegate: RowLayout {
@@ -397,10 +332,10 @@ Item {
                         UiIcon {
                             objectName: "systemRuntimeIcon"
                             anchors.centerIn: parent
-                            width: 30
-                            height: 30
-                            sourceSize.width: 30
-                            sourceSize.height: 30
+                            width: 20
+                            height: 20
+                            sourceSize.width: 20
+                            sourceSize.height: 20
                             source: App.UiIcons.systemRuntime
                         }
                     }
@@ -421,8 +356,8 @@ Item {
                         Label {
                             Layout.fillWidth: true
                             text: qsTr("%1 · %2 · Kernel %3").arg(
-                                      page.value(["desktopEnvironment", "desktop_environment"], qsTr("Unknown desktop")))
-                                  .arg(page.value(["sessionType", "session_type"], qsTr("Unknown session")))
+                                      page.value(["desktopEnvironment", "desktop_environment"], ""))
+                                  .arg(page.value(["sessionType", "session_type"], qsTr("Unknown session"))).replace(/^(Unknown)? · (Unknown · )?/, "")
                                   .arg(page.value(["kernel"], "-"))
                             color: App.Theme.textSecondary
                             font.pixelSize: App.Theme.fontBody
@@ -443,6 +378,7 @@ Item {
                 SurfaceCard {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 152
+                    Layout.fillHeight: true
 
                     contentItem: ColumnLayout {
                         spacing: 10
@@ -465,10 +401,10 @@ Item {
 
                         Label {
                             text: Number(page.value(["ram_gb", "ramGb"], 0)) > 0
-                                  ? qsTr("%1 GB RAM · %2 cores / %3 threads")
-                                      .arg(page.value(["ram_gb", "ramGb"], "-"))
-                                      .arg(page.value(["cpuCores", "cpu_cores"], "-"))
-                                      .arg(page.value(["cpuThreads", "cpu_threads"], "-"))
+                                  ? qsTr("%1 GiB RAM · %2 / %3")
+                                      .arg(App.I18n.decimal(page.value(["ram_gb", "ramGb"], "-")))
+                                      .arg(App.I18n.cores(page.value(["cpuCores", "cpu_cores"], 0)))
+                                      .arg(App.I18n.threads(page.value(["cpuThreads", "cpu_threads"], 0)))
                                   : qsTr("RAM: Unknown")
                             color: App.Theme.textSecondary
                             font.pixelSize: App.Theme.fontBody
@@ -478,7 +414,8 @@ Item {
 
                 SurfaceCard {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 130
+                    Layout.preferredHeight: 152
+                    Layout.fillHeight: true
 
                     contentItem: ColumnLayout {
                         spacing: 10
@@ -507,9 +444,8 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            text: String(page.value(["vulkanDevice", "vulkan_device"], "")).length > 0
-                                  ? qsTr("Vulkan device: %1").arg(page.value(["vulkanDevice", "vulkan_device"], ""))
-                                  : qsTr("Vulkan device information is partial")
+                            visible: ["", "-", "unknown", "unavailable"].indexOf(page.vulkanDevice.toLowerCase()) < 0
+                            text: qsTr("Vulkan device: %1").arg(page.vulkanDevice)
                             color: App.Theme.textMuted
                             font.pixelSize: App.Theme.fontCaption
                             elide: Text.ElideRight
@@ -535,10 +471,11 @@ Item {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Steam executable: %1 (%2)")
+                        text: page.steamType === "" || page.steamType === "unavailable" ? qsTr("Steam executable not detected")
+                              : qsTr("Steam executable: %1 (%2)")
                               .arg(page.value(["steamExecutableDetected", "steam_executable_detected"], false)
-                                   ? qsTr("detected") : qsTr("not detected"))
-                              .arg(page.value(["steamType", "steam_type"], qsTr("unavailable")))
+                                   ? qsTr("detected", "Steam executable") : qsTr("not detected", "Steam executable"))
+                              .arg(page.steamTypeLabel(page.steamType))
                         color: App.Theme.textSecondary
                     }
                     StatusBadge {
@@ -563,7 +500,7 @@ Item {
                     font.weight: Font.Bold
                 }
 
-                Switch {
+                AppSwitch {
                     visible: !page.value(["demo"], false)
                     text: qsTr("Show system mounts")
                     checked: !!(page.controller && page.controller.showSystemMounts)
@@ -588,7 +525,7 @@ Item {
                         id: filesystemCard
                         required property var modelData
                         width: parent.width >= 1120 ? (parent.width - 20) / 3 : parent.width >= 700 ? (parent.width - 10) / 2 : parent.width
-                        height: 206
+                        height: implicitHeight
                         padding: 14
 
                         function fsValue(keys, fallback) {
@@ -616,8 +553,7 @@ Item {
                                 }
                                 StatusBadge {
                                     text: filesystemCard.fsValue(["filesystem_name", "filesystemName", "filesystem"], qsTr("Unknown"))
-                                    status: filesystemCard.fsValue(["compression_supported"], false) ? "available" : "unsupported"
-                                    showDot: false
+                                    status: filesystemCard.fsValue(["compression_supported"], false) ? "available" : "neutral"
                                 }
                             }
 
@@ -664,27 +600,24 @@ Item {
 
                             Divider { Layout.fillWidth: true }
 
-                            RowLayout {
+                            Label {
+                                property var writableValue: filesystemCard.fsValue(["writable"], null)
                                 Layout.fillWidth: true
-                                spacing: 8
+                                text: writableValue === true ? qsTr("Read-write")
+                                      : writableValue === false ? qsTr("Read-only")
+                                      : qsTr("Write status unknown")
+                                color: writableValue === false ? App.Theme.warning : App.Theme.textSecondary
+                                font.pixelSize: App.Theme.fontCaption
+                                wrapMode: Text.Wrap
+                            }
 
-                                Label {
-                                    property var writableValue: filesystemCard.fsValue(["writable"], null)
-                                    Layout.fillWidth: true
-                                    text: writableValue === true ? qsTr("Read-write")
-                                          : writableValue === false ? qsTr("Read-only")
-                                          : qsTr("Write status unknown")
-                                    color: writableValue === false ? App.Theme.warning : App.Theme.textSecondary
-                                    font.pixelSize: App.Theme.fontCaption
-                                }
-
-                                Label {
-                                    property bool supported: filesystemCard.fsValue(["compression_supported", "compressionSupported"], false)
-                                    text: supported ? qsTr("Game Optimization compression supported") : qsTr("Compression unsupported")
-                                    color: supported ? App.Theme.success : App.Theme.textMuted
-                                    font.pixelSize: App.Theme.fontCaption
-                                    elide: Text.ElideRight
-                                }
+                            Label {
+                                property bool supported: filesystemCard.fsValue(["compression_supported", "compressionSupported"], false)
+                                Layout.fillWidth: true
+                                text: supported ? qsTr("GameOpti compression supported") : qsTr("Compression unsupported")
+                                color: supported ? App.Theme.success : App.Theme.textMuted
+                                font.pixelSize: App.Theme.fontCaption
+                                wrapMode: Text.Wrap
                             }
                         }
                     }
@@ -896,106 +829,43 @@ Item {
                 columnSpacing: 10
 
                 Repeater {
-                    model: [
-                        { "key": "available", "label": qsTr("Available"), "symbol": "✓", "tone": App.Theme.success },
-                        { "key": "not detected", "label": qsTr("Not detected"), "symbol": "?", "tone": App.Theme.textMuted },
-                        { "key": "game-dependent", "label": qsTr("Game-dependent"), "symbol": "◈", "tone": App.Theme.info },
-                        { "key": "missing", "label": qsTr("Missing"), "symbol": "↓", "tone": App.Theme.warning },
-                        { "key": "unsupported", "label": qsTr("Unsupported"), "symbol": "×", "tone": App.Theme.danger },
-                        { "key": "not checked", "label": qsTr("Not checked"), "symbol": "?", "tone": App.Theme.textMuted }
-                    ]
+                    model: page.capabilityRows
 
                     delegate: SurfaceCard {
-                        id: capabilityGroup
+                        id: toolCard
                         required property var modelData
-                        property var entries: page.capabilitiesFor(modelData.key)
+                        readonly property bool available: modelData.status.toLowerCase() === "available"
+                        readonly property string version: page.toolVersion(modelData.version)
+
                         Layout.fillWidth: true
-                        Layout.minimumHeight: 150
-                        padding: 15
+                        Layout.preferredWidth: 1
+                        padding: 14
+                        hoverEnabled: true
+                        ToolTip.text: [modelData.source, modelData.version, App.I18n.message(modelData.message)]
+                            .filter(function(value) { return !!value }).join("\n")
+                        ToolTip.visible: hovered && ToolTip.text.length > 0
+                        ToolTip.delay: 450
 
                         contentItem: ColumnLayout {
-                            spacing: 9
+                            spacing: 4
 
-                            RowLayout {
+                            Label {
                                 Layout.fillWidth: true
-                                spacing: 8
-
-                                Label {
-                                    text: capabilityGroup.modelData.symbol
-                                    color: capabilityGroup.modelData.tone
-                                    font.pixelSize: 16
-                                    font.weight: Font.Bold
-                                }
-
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: capabilityGroup.modelData.label
-                                    color: App.Theme.text
-                                    font.pixelSize: App.Theme.fontBody
-                                    font.weight: Font.Bold
-                                }
-
-                                Label {
-                                    text: String(capabilityGroup.entries.length)
-                                    color: App.Theme.textMuted
-                                    font.pixelSize: App.Theme.fontCaption
-                                }
-                            }
-
-                            Divider { Layout.fillWidth: true }
-
-                            Repeater {
-                                model: capabilityGroup.entries
-
-                                delegate: ColumnLayout {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    spacing: 1
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: modelData.name
-                                        color: App.Theme.textSecondary
-                                        font.pixelSize: App.Theme.fontCaption
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        visible: String(modelData.source || "").length > 0
-                                                 || String(modelData.version || "").length > 0
-                                        text: [
-                                            String(modelData.source || ""),
-                                            String(modelData.version || "")
-                                        ].filter(function(value) {
-                                            return value.length > 0
-                                        }).join(" - ")
-                                        color: App.Theme.textMuted
-                                        font.pixelSize: 10
-                                        elide: Text.ElideRight
-                                        ToolTip.visible: hovered
-                                                             && String(modelData.message || "").length > 0
-                                        ToolTip.text: String(modelData.message || "")
-                                        property bool hovered: capabilityMouse.containsMouse
-
-                                        MouseArea {
-                                            id: capabilityMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            acceptedButtons: Qt.NoButton
-                                        }
-                                    }
-                                }
+                                text: toolCard.modelData.name
+                                color: App.Theme.text
+                                font.pixelSize: App.Theme.fontBody
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
                             }
 
                             Label {
-                                visible: capabilityGroup.entries.length === 0
-                                text: qsTr("None")
-                                color: App.Theme.textMuted
+                                Layout.fillWidth: true
+                                text: toolCard.available && toolCard.version
+                                      ? toolCard.version : App.I18n.status(toolCard.modelData.status)
+                                color: toolCard.available ? App.Theme.textSecondary : App.Theme.textMuted
                                 font.pixelSize: App.Theme.fontCaption
+                                elide: Text.ElideRight
                             }
-
-                            Item { Layout.fillHeight: true }
                         }
                     }
                 }

@@ -100,6 +100,8 @@ SurfaceCard {
 
     function stateLabel(state) {
         if (state === "busy") return App.I18n.message(String(activeOperation.stage || qsTr("Working")))
+        if (statusData.helixSrWay && (state === "unmanaged" || state === "conflict"))
+            return qsTr("Not installed")
         if (state === "unmanaged") return qsTr("Existing files — not managed by this installation")
         if (state === "unavailable") return qsTr("Game directory unavailable")
         if (state === "installed") return qsTr("Installed")
@@ -180,6 +182,10 @@ SurfaceCard {
         else if (controller.getOptiScalerStatus)
             result = controller.getOptiScalerStatus(gameId) || ({})
         forceStatusRefresh = false
+        applyStatus(result)
+    }
+
+    function applyStatus(result) {
         if (!result.success) {
             errorMessage = qsTr("Status refresh failed: %1. Last known installation information is still shown.")
                            .arg(App.I18n.message(String(result.error || "")) || qsTr("No diagnostic was returned"))
@@ -188,7 +194,7 @@ SurfaceCard {
         statusData = result
         if (result.loading || result.refreshing)
             statusRefreshTimer.restart()
-        if (result.loading)
+        if (result.loading || result.releaseOnly)
             return
         if (!selectedExecutable) {
             var selected = result.selectedExecutable || ({})
@@ -457,6 +463,7 @@ SurfaceCard {
                 font.weight: Font.Bold
             }
             StatusBadge {
+                visible: !section.statusData.helixSrWay
                 text: section.stateLabel(section.displayState)
                 status: section.displayState === "update_available" ? "warning"
                         : section.statusData.installed ? "available"
@@ -468,8 +475,17 @@ SurfaceCard {
 
         Label {
             Layout.fillWidth: true
-            text: qsTr("Game Optimization downloads OptiScaler only from the official GitHub repository, validates the archive, and installs controlled files next to the selected game executable.")
+            text: qsTr("GameOpti downloads OptiScaler only from the official GitHub repository, validates the archive, and installs controlled files next to the selected game executable.")
             color: App.Theme.textSecondary
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            objectName: "optiScalerNoNativeUpscaling"
+            visible: section.statusData.nativeUpscaling === false
+            Layout.fillWidth: true
+            text: qsTr("No built-in DLSS, FSR or XeSS was found in this game, so OptiScaler may not work.")
+            color: App.Theme.warning
             wrapMode: Text.WordWrap
         }
 
@@ -495,13 +511,6 @@ SurfaceCard {
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 10
-
-                Label {
-                    text: qsTr("OptiScaler")
-                    color: App.Theme.text
-                    font.pixelSize: 18
-                    font.weight: Font.Bold
-                }
 
                 GridLayout {
                     Layout.fillWidth: true
@@ -540,14 +549,14 @@ SurfaceCard {
                     Label { visible: section.ownershipText().length > 0; text: qsTr("Shared loader"); color: App.Theme.textMuted }
                     Label { objectName: "optiScalerOwnershipLabel"; visible: text.length > 0; Layout.fillWidth: true; text: section.ownershipText(); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
 
-                    Label { visible: removeBlockerLabel.text.length > 0; text: qsTr("Removal"); color: App.Theme.textMuted }
-                    Label { id: removeBlockerLabel; objectName: "optiScalerRemoveBlocker"; visible: text.length > 0; Layout.fillWidth: true; text: String((section.statusData.ownership || {}).removeBlocker || ""); color: App.Theme.warning; wrapMode: Text.WordWrap }
+                    Label { visible: removeBlockerLabel.visible; text: qsTr("Removal"); color: App.Theme.textMuted }
+                    Label { id: removeBlockerLabel; objectName: "optiScalerRemoveBlocker"; visible: !section.statusData.helixSrWay && text.length > 0; Layout.fillWidth: true; text: App.I18n.message(String((section.statusData.ownership || {}).removeBlocker || "")); color: App.Theme.warning; wrapMode: Text.WordWrap }
 
                     Label { text: qsTr("Wersja zainstalowana"); color: App.Theme.textMuted }
                     Label { Layout.fillWidth: true; text: String(section.statusData.installedVersion || qsTr("Brak")); color: App.Theme.text }
 
                     Label { text: qsTr("Wersja dostępna"); color: App.Theme.textMuted }
-                    Label { Layout.fillWidth: true; text: String(section.statusData.availableVersion || qsTr("Brak")); color: App.Theme.text }
+                    Label { Layout.fillWidth: true; text: String(section.statusData.availableVersion || (section.statusData.releaseLoading ? "…" : qsTr("Nieznana"))); color: App.Theme.text }
 
                     Label { text: qsTr("Kanał wydania"); color: App.Theme.textMuted }
                     Label {
@@ -588,7 +597,6 @@ SurfaceCard {
                         visible: !section.statusData.installed || section.statusData.onlineState === "update_available"
                                  || section.displayState === "corrupt" || section.displayState === "partial" || section.showAdvanced
                         busy: section.operationBusy
-                        iconSource: App.UiIcons.actionInstallScaler
                         kind: "primary"
                         enabled: Boolean(section.controller && section.controller.startOptiScalerInstall)
                                  && !section.operationBusy && !section.statusData.loading
@@ -626,7 +634,7 @@ SurfaceCard {
                         text: qsTr("Restore previous files")
                         kind: "secondary"
                         enabled: !section.operationBusy && (section.statusData.replacedFiles || []).length > 0
-                        onClicked: removeDialog.ask(qsTr("Restore previous files?"), qsTr("Backed-up files will replace the matching Game Optimization-managed OptiScaler files after hash verification."), qsTr("Restore"), true, "restore")
+                        onClicked: removeDialog.ask(qsTr("Restore previous files?"), qsTr("Backed-up files will replace the matching GameOpti-managed OptiScaler files after hash verification."), qsTr("Restore"), true, "restore")
                     }
                     AppButton {
                         text: qsTr("Usuń")
@@ -982,7 +990,7 @@ SurfaceCard {
 
         Label {
             Layout.fillWidth: true
-            visible: (section.statusData.detectedFiles || []).length > 0 || Boolean(section.statusData.accessError)
+            visible: (!section.statusData.helixSrWay && (section.statusData.detectedFiles || []).length > 0) || Boolean(section.statusData.accessError)
             text: section.statusData.accessError || qsTr("Existing files are preserved. They may belong to the game, a manual installation or another GameOpti edition. Replacement requires explicit confirmation: %1").arg((section.statusData.detectedFiles || []).join(", "))
             color: App.Theme.warning
             wrapMode: Text.WordWrap
@@ -1214,7 +1222,7 @@ SurfaceCard {
             spacing: 6
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Installing would replace %1 existing file(s) that Game Optimization did not create.")
+                text: qsTr("Installing would replace %1 existing file(s) that GameOpti did not create.")
                       .arg(Number(section.pendingConflict.fileCount || 0))
                 color: App.Theme.warning
                 font.weight: Font.DemiBold
@@ -1329,7 +1337,7 @@ SurfaceCard {
             }
             Label { Layout.fillWidth: true; text: "WINEDLLOVERRIDES=" + String(section.planData.protonOverride || ""); color: App.Theme.textSecondary; font.family: "monospace" }
             Label { Layout.fillWidth: true; text: qsTr("Backup location: %1").arg(String(section.planData.backupDirectory || "")); color: App.Theme.textMuted; font.family: "monospace"; elide: Text.ElideMiddle }
-            Label { Layout.fillWidth: true; text: qsTr("Game Optimization does not run files from the archive."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
+            Label { Layout.fillWidth: true; text: qsTr("GameOpti does not run files from the archive."); color: App.Theme.textSecondary; wrapMode: Text.WordWrap }
         }
 
         Label {
@@ -1539,13 +1547,11 @@ SurfaceCard {
         function onOptiScalerStatusChanged(changedGameId, result) {
             if (String(changedGameId) !== section.gameId || !result)
                 return
-            if (!result.success) {
-                section.errorMessage = qsTr("Status refresh failed: %1. Last known installation information is still shown.")
-                                       .arg(App.I18n.message(String(result.error || "")) || qsTr("No diagnostic was returned"))
-                return
+            if (!result.releaseOnly) {
+                statusRefreshTimer.stop()
+                section.forceStatusRefresh = false
             }
-            section.statusData = result
-            section.loadStatus()
+            section.applyStatus(result)
         }
     }
 

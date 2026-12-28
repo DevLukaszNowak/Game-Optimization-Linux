@@ -4,7 +4,7 @@ import platform
 import re
 import subprocess
 
-FLATPAK_OS_RELEASE = ("/run/host/os-release", "/run/host/etc/os-release", "/run/host/usr/lib/os-release")
+FLATPAK_OS_RELEASE = ("/run/host/etc/os-release", "/run/host/os-release", "/run/host/usr/lib/os-release")
 NATIVE_OS_RELEASE = ("/etc/os-release", "/usr/lib/os-release")
 OSTREE_BOOTED = "/run/ostree-booted"
 FAMILY_IDS = {

@@ -25,6 +25,22 @@ _PRUNED_DIRECTORIES = {
 _WORD = re.compile(r"[a-z0-9]+")
 
 
+_NUMERALS = {"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"}
+
+
+def _acronyms(name: str) -> set[str]:
+    """Usual short names: Grand Theft Auto IV gives gtaiv and gta4."""
+    found: set[str] = set()
+    plain = digits = ""
+    for count, word in enumerate(_WORD.findall(name.casefold()), 1):
+        number = _NUMERALS.get(word, word if word.isdigit() else "")
+        plain += word if number else word[0]
+        digits += number or word[0]
+        if count > 1 and len(plain) > 2:
+            found.update((plain, digits))
+    return found
+
+
 def _normalized(value: str) -> str:
     return "".join(_WORD.findall(value.casefold()))
 
@@ -184,6 +200,9 @@ class GameExecutableResolver:
         if candidate and candidate == directory_name:
             score += 100
             reasons.append("matches_directory")
+        if candidate in _acronyms(game.name) | _acronyms(root.name):
+            score += 90
+            reasons.append("matches_short_name")
         similarity = max(
             SequenceMatcher(None, candidate, game_name).ratio() if candidate and game_name else 0,
             SequenceMatcher(None, candidate, directory_name).ratio()

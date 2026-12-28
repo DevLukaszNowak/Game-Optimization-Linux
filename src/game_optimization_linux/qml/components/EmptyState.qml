@@ -6,6 +6,7 @@ import ".." as App
 Item {
     id: state
 
+    property url iconSource: ""
     property string symbol: "◇"
     property string title: qsTr("Nothing here yet")
     property string message: qsTr("Content will appear here when it is available.")
@@ -24,12 +25,21 @@ Item {
             Layout.preferredWidth: 64
             Layout.preferredHeight: 64
             radius: 20
-            color: App.Theme.accentSoft
+            color: App.Theme.surfaceHover
+
+            UiIcon {
+                visible: state.iconSource.toString().length > 0
+                anchors.centerIn: parent
+                width: 20
+                height: 20
+                source: state.iconSource
+            }
 
             Label {
+                visible: state.iconSource.toString().length === 0
                 anchors.centerIn: parent
                 text: state.symbol
-                color: App.Theme.accent
+                color: App.Theme.textSecondary
                 font.pixelSize: 28
                 font.weight: Font.Bold
             }

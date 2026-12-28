@@ -12,6 +12,7 @@ Rectangle {
     property string currentPage: "games"
     property string appName: qsTr("Application")
     property url logoSource: ""
+    property int taskCount: 0
     property int updatesPendingCount: 0
     readonly property int logoExtent: collapsed ? 42 : 54
     signal navigateRequested(string page)
@@ -27,9 +28,8 @@ Rectangle {
 
     readonly property var destinations: [
         { "page": "games", "label": qsTr("Games"), "icon": App.UiIcons.sidebarGames },
-        { "page": "updates", "label": qsTr("Updates"), "icon": App.UiIcons.sidebarUpdates,
+        { "page": "updates", "label": qsTr("Game updates"), "icon": App.UiIcons.sidebarUpdates,
           "count": Math.max(0, sidebar.updatesPendingCount) },
-        { "page": "tasks", "label": qsTr("Tasks"), "icon": App.UiIcons.sidebarTasks },
         { "page": "system", "label": qsTr("System"), "icon": App.UiIcons.sidebarSystem },
         { "page": "settings", "label": qsTr("Settings"), "icon": App.UiIcons.sidebarSettings },
         { "page": "help", "label": qsTr("Help"), "icon": App.UiIcons.sidebarHelp }
@@ -64,12 +64,17 @@ Rectangle {
                     Layout.preferredHeight: sidebar.logoExtent
                     Layout.alignment: Qt.AlignVCenter
                     radius: sidebar.collapsed ? 12 : 15
-                    color: "transparent"
+                    color: "#141414"
                     clip: true
 
                     Image {
+                        objectName: "sidebarLogo"
                         anchors.fill: parent
-                        source: sidebar.logoSource
+                        anchors.margins: 2
+                        sourceSize.width: 128
+                        sourceSize.height: 128
+                        source: String(sidebar.logoSource).length
+                                ? Qt.resolvedUrl("../../assets/branding/game-optimization-linux-mark.svg") : ""
                         fillMode: Image.PreserveAspectFit
                         asynchronous: true
                         cache: true
@@ -91,13 +96,6 @@ Rectangle {
                         Layout.fillWidth: true
                     }
 
-                    Label {
-                        text: qsTr("DESKTOP")
-                        color: App.Theme.accent
-                        font.pixelSize: 9
-                        font.weight: Font.Bold
-                        font.letterSpacing: 1.6
-                    }
                 }
             }
         }
@@ -130,11 +128,13 @@ Rectangle {
 
                         UiIcon {
                             objectName: "sidebarNavigationIcon-" + navButton.modelData.page
-                            Layout.preferredWidth: 46
-                            Layout.preferredHeight: 22
+                            Layout.leftMargin: sidebar.collapsed ? 0 : 13
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 18
+                            Layout.preferredHeight: 18
                             source: navButton.modelData.icon
-                            sourceSize.width: 22
-                            sourceSize.height: 22
+                            sourceSize.width: 18
+                            sourceSize.height: 18
                             // Neutral SVG variants follow the theme without shader tinting.
                             opacity: sidebar.isSelected(navButton.modelData.page) || navButton.hovered
                                      ? 1.0 : (App.Theme.dark ? 0.72 : 0.88)
@@ -172,18 +172,35 @@ Rectangle {
 
                     background: Rectangle {
                         radius: App.Theme.radiusMedium
-                        color: sidebar.isSelected(navButton.modelData.page)
-                               ? App.Theme.accentSoft
-                               : navButton.hovered ? App.Theme.surfaceHover : "transparent"
+                        color: sidebar.isSelected(navButton.modelData.page) || navButton.hovered
+                               ? App.Theme.surfaceHover : "transparent"
                         border.width: navButton.visualFocus ? 2 : 0
                         border.color: App.Theme.accent
                         Behavior on color { ColorAnimation { duration: App.Theme.animationFast } }
+                        Rectangle {
+                            visible: sidebar.isSelected(navButton.modelData.page)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 3
+                            height: parent.height - 18
+                            radius: 2
+                            color: App.Theme.accent
+                        }
                     }
                 }
             }
         }
 
         Item { Layout.fillHeight: true }
+
+        AppButton {
+            Layout.fillWidth: true
+            kind: "ghost"
+            iconSource: App.UiIcons.sidebarTasks
+            text: (sidebar.collapsed ? "" : qsTr("Task queue")) + (sidebar.taskCount ? " (" + sidebar.taskCount + ")" : "")
+            toolTip: qsTr("Task queue")
+            Accessible.name: qsTr("Task queue")
+            onClicked: sidebar.navigateRequested("tasks")
+        }
 
         Button {
             id: collapseButton
@@ -200,12 +217,13 @@ Rectangle {
             contentItem: RowLayout {
                 spacing: 12
 
-                Label {
-                    Layout.preferredWidth: 46
-                    text: sidebar.collapsed ? "›" : "‹"
-                    color: App.Theme.textSecondary
-                    font.pixelSize: 24
-                    horizontalAlignment: Text.AlignHCenter
+                UiIcon {
+                    Layout.leftMargin: sidebar.collapsed ? 15 : 13
+                    Layout.preferredWidth: 20
+                    Layout.preferredHeight: 20
+                    source: sidebar.collapsed ? App.UiIcons.navForward : App.UiIcons.navBack
+                    sourceSize.width: 20
+                    sourceSize.height: 20
                 }
 
                 Label {

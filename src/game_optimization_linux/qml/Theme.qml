@@ -18,55 +18,58 @@ QtObject {
     }
     readonly property bool dark: mode === "dark" || (mode === "system" && systemIsDark)
 
-    readonly property color background: dark ? "#0B1018" : "#F3F6FA"
-    readonly property color backgroundElevated: dark ? "#101722" : "#E9EEF5"
-    readonly property color sidebar: dark ? "#0E141E" : "#FFFFFF"
-    readonly property color surface: dark ? "#151D29" : "#FFFFFF"
-    readonly property color surfaceRaised: dark ? "#1B2533" : "#F8FAFC"
-    readonly property color surfaceHover: dark ? "#222E3E" : "#EEF3F8"
-    readonly property color surfacePressed: dark ? "#29374A" : "#E2E9F1"
-    readonly property color surfaceSelected: dark ? "#152F38" : "#E4F8F2"
-    readonly property color input: dark ? "#101722" : "#F7F9FC"
+    readonly property color background: dark ? "#0d0e10" : "#f4f4f5"
+    readonly property color backgroundElevated: dark ? "#121316" : "#ececee"
+    readonly property color sidebar: dark ? "#111214" : "#ffffff"
+    readonly property color surface: dark ? "#15171a" : "#ffffff"
+    readonly property color surfaceRaised: dark ? "#1a1d20" : "#f8f8f9"
+    readonly property color surfaceHover: dark ? "#22252a" : "#efeff1"
+    readonly property color surfacePressed: dark ? "#2a2e34" : "#e4e4e7"
+    readonly property color surfaceSelected: dark ? "#1a1d20" : "#f8f8f9"
+    readonly property color input: dark ? "#1d2024" : "#f4f4f5"
 
-    readonly property color text: dark ? "#F2F6FA" : "#17202B"
-    readonly property color textSecondary: dark ? "#AAB6C5" : "#5A6878"
-    readonly property color textMuted: dark ? "#748196" : "#8793A2"
-    readonly property color textOnAccent: "#07130F"
+    readonly property color text: dark ? "#f4f4f5" : "#18181b"
+    readonly property color textSecondary: dark ? "#b4b4bc" : "#45454d"
+    readonly property color textMuted: dark ? "#9a9aa3" : "#5f5f68"
+    readonly property color textOnAccent: "#ffffff"
     readonly property color textOnDanger: "#FFFFFF"
-    readonly property color modalScrim: "#99060A10"
-    readonly property color border: dark ? "#2A3545" : "#DCE3EB"
-    readonly property color borderStrong: dark ? "#3A485B" : "#C6D0DC"
+    readonly property color modalScrim: "#99000000"
+    readonly property color border: dark ? "#262a30" : "#dedee2"
+    readonly property color borderStrong: dark ? "#3a3f47" : "#c4c4ca"
 
-    readonly property color accent: dark ? "#61E6B6" : "#168C68"
-    readonly property color accentHover: dark ? "#82EDC8" : "#117858"
-    readonly property color accentSoft: dark ? "#163A34" : "#DDF5ED"
-    readonly property color secondary: dark ? "#8AA8FF" : "#4D66C8"
-    readonly property color success: dark ? "#62D993" : "#168954"
-    readonly property color successSoft: dark ? "#17372A" : "#DDF5E8"
-    readonly property color warning: dark ? "#F2C260" : "#A86808"
-    readonly property color warningSoft: dark ? "#3B301B" : "#FFF0D4"
-    readonly property color danger: dark ? "#FF7A86" : "#C43D4D"
-    readonly property color dangerSoft: dark ? "#3B2028" : "#FCE6E9"
-    readonly property color info: dark ? "#74B8FF" : "#277DC1"
-    readonly property color infoSoft: dark ? "#183149" : "#E1F0FC"
+    readonly property color primaryButton: "#15803d"
+    readonly property color primaryButtonHover: "#166534"
+    readonly property color accent: dark ? "#10b981" : "#047857"
+    readonly property color accentHover: dark ? "#34d399" : "#065f46"
+    readonly property color accentSoft: dark ? "#17241f" : "#e3f3ec"
+    readonly property color secondary: dark ? "#a1a1aa" : "#52525b"
+    readonly property color success: dark ? "#d4d4d8" : "#3f3f46"
+    readonly property color successSoft: dark ? "#1a1d20" : "#f8f8f9"
+    readonly property color warning: dark ? "#fbbf24" : "#92600a"
+    readonly property color warningSoft: dark ? "#2a2416" : "#fbf1d9"
+    readonly property color danger: dark ? "#f87171" : "#b91c1c"
+    readonly property color dangerSoft: dark ? "#2b1a1c" : "#fbe9e9"
+    readonly property color info: dark ? "#93c5fd" : "#1d4ed8"
+    readonly property color infoSoft: dark ? "#1a1d20" : "#f8f8f9"
 
     readonly property int radiusSmall: 8
-    readonly property int radiusMedium: 12
-    readonly property int radiusLarge: 18
-    readonly property int radiusXLarge: 24
-    readonly property int controlHeight: 42
+    readonly property int radiusMedium: 8
+    readonly property int radiusLarge: 12
+    readonly property int radiusXLarge: 14
+    readonly property int controlHeight: 40
     readonly property int sidebarExpanded: 244
     readonly property int sidebarCollapsed: 78
-    readonly property int contentPadding: 28
+    readonly property int contentPadding: 24
     readonly property int spacingSmall: 8
     readonly property int spacingMedium: 14
     readonly property int spacingLarge: 22
 
-    readonly property int fontCaption: 11
-    readonly property int fontBody: 13
+    readonly property int fontCaption: 13
+    readonly property int fontBody: 14
     readonly property int fontBodyLarge: 15
-    readonly property int fontTitle: 22
-    readonly property int fontDisplay: 30
+    readonly property int fontTitle: 18
+    readonly property int fontDisplay: 26
+    readonly property int contentMaxWidth: 1120
     readonly property int animationFast: 120
     readonly property int animationNormal: 220
     readonly property int animationSlow: 360

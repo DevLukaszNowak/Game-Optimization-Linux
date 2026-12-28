@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 import sys
 
-from .config import APP_ID, APP_NAME
+from .config import APP_DISPLAY_NAME, APP_ID
 
 
 def render_desktop_entry() -> str:
@@ -15,12 +15,14 @@ def render_desktop_entry() -> str:
         "[Desktop Entry]\n"
         "Type=Application\n"
         "Version=1.0\n"
-        f"Name={APP_NAME}\n"
+        f"Name={APP_DISPLAY_NAME}\n"
+        "GenericName=Game Optimization for Linux\n"
         "Comment=Manage and inspect local Linux game libraries\n"
         "Exec=game-optimization-linux\n"
         f"Icon={APP_ID}\n"
         "Terminal=false\n"
         "Categories=Game;\n"
+        "Keywords=Game Optimization;Game-Optimization-Linux;Linux;Steam;Proton;Gamescope;\n"
         "StartupNotify=true\n"
         f"StartupWMClass={APP_ID}\n"
     )

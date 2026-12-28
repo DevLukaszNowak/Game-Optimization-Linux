@@ -1,29 +1,5 @@
 # Upstream artwork
 
-## MangoHud
-
-Artwork: **FlightlessMango Icon**, creator **FlightlessMango**.
-License declared in the original SVG metadata: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-
-[Original SVG in the MangoHud repository](https://github.com/flightlessmango/MangoHud/blob/0292bf169e0e89b474494b1f31ac1a783edebc9b/data/io.github.flightlessmango.mangohud.svg).
-Verified on 2026-10-18; SHA-256:
-`5ff38b7e77f7501c35c6a23b5b10140c483ab080b49ceea1076ef9fe5fd19a43`.
-The untouched source, including its metadata, is retained with the private
-release materials.
-
-`mangohud.svg` is the Qt-compatible copy: off-canvas variants and problematic
-nested clipping were removed. Visible path coordinates, their group transforms,
-original orange/green colours and cream background are preserved.
-`mangohud-24.svg` is the icon shown in the MangoHud tab. It uses the same paths
-and colours as `mangohud.svg` on a 24 × 24 canvas, with one transform that fits
-the artwork into a 19 × 19 area. The logo is not redrawn, recoloured, rounded or
-stretched. The file is kept by hand; no script generates it.
-
-The same brand colours are used in both themes. This artwork is an explicit
-exception to GameOpti's functional stroke/duotone icon system, and is not
-represented as original GameOpti artwork. Other downloads are recorded in
-`download-sources.json`.
-
 ## Steam
 
 `steam.png` (256 × 256) is the official Steam application icon as shipped by

@@ -11,7 +11,7 @@ Rectangle {
     property bool wrapValue: false
     property string symbol: "◈"
     property url iconSource: ""
-    property color tone: App.Theme.accent
+    property color tone: App.Theme.textSecondary
 
     implicitWidth: 160
     implicitHeight: 88
@@ -30,7 +30,7 @@ Rectangle {
             Layout.preferredWidth: 36
             Layout.preferredHeight: 36
             radius: 10
-            color: Qt.rgba(tile.tone.r, tile.tone.g, tile.tone.b, 0.16)
+            color: App.Theme.surfaceHover
 
             Label {
                 visible: tile.iconSource.toString().length === 0

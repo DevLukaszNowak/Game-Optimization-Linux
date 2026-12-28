@@ -53,8 +53,8 @@ SurfaceCard {
         if (!isFinite(bytes) || bytes <= 0)
             return "0 " + qsTr("MiB")
         if (bytes >= 1024 * 1024 * 1024)
-            return (bytes / (1024 * 1024 * 1024)).toFixed(1) + " " + qsTr("GiB")
-        return (bytes / (1024 * 1024)).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1) + " " + qsTr("MiB")
+            return App.I18n.decimal((bytes / (1024 * 1024 * 1024)).toFixed(1)) + " " + qsTr("GiB")
+        return App.I18n.decimal((bytes / (1024 * 1024)).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1)) + " " + qsTr("MiB")
     }
 
     function displayTitle() {
@@ -87,8 +87,8 @@ SurfaceCard {
             title: card.value(["gameName"], qsTr("Game"))
             launcher: String(card.value(["launcher"], qsTr("Game")))
             artworkSource: card.value([
-                "effectiveArtworkUrl",
-                "portraitArtwork", "portrait_artwork", "headerArtwork",
+                "portraitArtwork", "portrait_artwork",
+                "effectiveArtworkUrl", "headerArtwork",
                 "header_artwork", "fallbackArtwork", "fallback_artwork"
             ], "")
             artworkFillMode: Image.PreserveAspectCrop
@@ -243,6 +243,7 @@ SurfaceCard {
             IconButton {
                 visible: card.isTerminal()
                 iconSource: App.UiIcons.actionRemove
+                Accessible.name: toolTip
                 toolTip: qsTr("Remove finished task")
                 onClicked: card.removeRequested(String(card.value(["id"], "")))
             }
@@ -251,6 +252,7 @@ SurfaceCard {
                 visible: Boolean(card.value(["cancellable"], true))
                          && String(card.value(["status"], "")).toLowerCase() === "paused"
                 iconSource: App.UiIcons.actionLaunch
+                Accessible.name: toolTip
                 toolTip: qsTr("Resume task")
                 onClicked: card.resumeRequested(String(card.value(["id"], "")))
             }
@@ -259,7 +261,8 @@ SurfaceCard {
                 visible: Boolean(card.value(["cancellable"], true))
                          && Boolean(card.value(["pausable"], true))
                          && ["running", "analyzing", "queued"].indexOf(String(card.value(["status"], "")).toLowerCase()) >= 0
-                symbol: "Ⅱ"
+                iconSource: App.UiIcons.actionPause
+                Accessible.name: toolTip
                 toolTip: qsTr("Pause task")
                 onClicked: card.pauseRequested(String(card.value(["id"], "")))
             }
@@ -269,6 +272,7 @@ SurfaceCard {
                 enabled: !card.isTerminal()
                 danger: true
                 iconSource: App.UiIcons.actionCancel
+                Accessible.name: toolTip
                 toolTip: qsTr("Cancel task")
                 onClicked: card.cancelRequested(
                     String(card.value(["id"], "")),

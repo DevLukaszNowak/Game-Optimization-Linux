@@ -1,6 +1,6 @@
 """Install missing Vulkan-layer tools for a Flatpak launcher (Heroic).
 
-The launcher's own sandbox decides whether MangoHud or Gamescope can run for
+The launcher's own sandbox decides whether Gamescope can run for
 its games. When the saved profile asks for one of them and the launcher's
 sandbox lacks it, this service offers the matching Flatpak extension:
 
@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 
 EXTENSION_POINT = "org.freedesktop.Platform.VulkanLayer"
 TOOLS: dict[str, tuple[str, str]] = {
-    "mangohud": ("MangoHud", f"{EXTENSION_POINT}.MangoHud"),
     "gamescope": ("Gamescope", f"{EXTENSION_POINT}.gamescope"),
 }
 FUTURE_TOOLS: dict[str, tuple[str, str]] = {
@@ -223,13 +222,7 @@ class LauncherComponentsService:
         # Installed: the success is only real once the launcher sandbox has it.
         capabilities = self._refresh_probe(app_id)
         commands = set((capabilities or {}).get("commands", ()))
-        extensions = set((capabilities or {}).get("extensions", ()))
-        found = (
-            ("MangoHud" in extensions or "mangohud" in commands)
-            if tool == "mangohud"
-            else "gamescope" in commands
-        )
-        if not found:
+        if "gamescope" not in commands:
             self._set(key, _ToolState(
                 "error",
                 f"{label} was installed, but the launcher sandbox still does not provide it",

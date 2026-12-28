@@ -1,16 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.DevVoidPL.GameOptimizationLinux</id>
-  <name>Game-Optimization-Linux</name>
+  <name>GameOpti</name>
   <summary>Inspect and manage local Linux game libraries</summary>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>GPL-3.0-only</project_license>
   <developer id="io.github.devvoidpl">
-    <name>Game Optimization Linux contributors</name>
+    <name>DevŁukaszNowak</name>
   </developer>
   <url type="homepage">https://github.com/DevLukaszNowak/Game-Optimization-Linux</url>
+  <url type="bugtracker">https://github.com/DevLukaszNowak/Game-Optimization-Linux/issues</url>
+  <url type="vcs-browser">https://github.com/DevLukaszNowak/Game-Optimization-Linux</url>
   <description>
-    <p>GameOpti manages Steam, Heroic, Lutris and custom games with per-game graphics and launch profiles, performance monitoring and Btrfs storage tools.</p>
+    <p>GameOpti brings your Steam, Heroic, Lutris and custom games into one library and keeps launch settings for each of them.</p>
+    <ul>
+      <li>Set Proton, GameMode, Gamescope and upscaling options per game.</li>
+      <li>Change several graphics settings at once in supported games.</li>
+      <li>Record frametimes and compare a scene before and after a change.</li>
+      <li>Compress games on Btrfs, or with SquashFS in native Steam libraries on ext4 and XFS.</li>
+    </ul>
   </description>
   <launchable type="desktop-id">io.github.DevVoidPL.GameOptimizationLinux.desktop</launchable>
   <icon type="stock">io.github.DevVoidPL.GameOptimizationLinux</icon>
@@ -19,6 +27,25 @@
   </categories>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="2.7.0" date="2026-12-28" type="stable">
+      <url>https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0</url>
+      <description>
+        <p>GameOpti has a new graphite and emerald interface, a new icon and six clear tabs for each game.</p>
+        <ul>
+          <li>Covers are cropped to fill their frames, so the app no longer adds black bars around them.</li>
+          <li>Tick several graphics settings and apply them together, with a Quality or Performance goal. A backup is made first. This works in Cyberpunk 2077, Dying Light 2 and compatible Unreal Engine games, and for motion blur in The Witcher 3.</li>
+          <li>Compression detects the filesystem and picks the method: Zstandard on Btrfs, SquashFS for native Steam libraries on ext4 and XFS.</li>
+          <li>Texture remaster and upscaling, in beta: the whole of GTA IV Complete Edition, and a sample texture in Cyberpunk 2077, Quake and LibreQuake.</li>
+          <li>The performance diagnosis can list several causes at once, and stutters are counted against neighbouring frames.</li>
+        </ul>
+        <p>GameOpti no longer manages MangoHud. For an overlay there is now a separate project, VerseHUD, with built-in benchmarks and frametime analysis. GameOpti includes its recording engine and still imports old MangoHud logs.</p>
+        <p>Plans for 3.0: a texture remaster that covers many games and engines, and our own CPU optimization for games on Linux.</p>
+        <p>From this version GameOpti is licensed under GPL-3.0.</p>
+      </description>
+    </release>
+    <release version="2.6.0" date="2026-12-20" type="development">
+      <description><p>HelixSR installation fixes, selectable Aqueous versions, fullscreen and cursor capture improvements, and lower CPU use while the desktop GUI is hidden.</p></description>
+    </release>
     <release version="2.5.0" date="2026-12-12" type="stable">
       <description>
         <p>Huge Fix Update. Game artwork in Tasks, safer recovery of interrupted GPU measurements, native and SquashFS compression choices, and recorded frametime comparisons.</p>

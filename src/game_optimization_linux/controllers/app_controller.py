@@ -32,7 +32,7 @@ from PySide6.QtCore import (
 from ..config import (
     ANALYSIS_CACHE_FILE,
     APP_ICON_SVG,
-    APP_NAME,
+    APP_DISPLAY_NAME,
     APP_VERSION,
     COMPRESSION_HISTORY_FILE,
     COMPRESSION_BENCHMARK_REPORTS_DIR,
@@ -54,7 +54,6 @@ from ..models import (
     GameOptimizationProfile,
     GameStatus,
     Launcher,
-    MangoHudProfile,
     OptiScalerProfile,
     OptimizationOptions,
     OptimizationProfile,
@@ -109,10 +108,7 @@ from ..services import (
     GameUpdateStateStore,
     GameUpdateStatus,
     GameUpdateTracker,
-    MangoHudDetector,
-    MangoHudLaunchIntegration,
-    MangoHudProfileRepository,
-    MangoHudLivePreview,
+    GameExecutableResolver,
     GamescopeTestRun,
     ManualGameStore,
     SettingsStore,
@@ -132,10 +128,10 @@ from ..services.optiscaler_online import (
     OptiScalerReleaseClient,
 )
 from .compression_controller import CompressionController
+from .graphics_remaster_controller import GraphicsRemasterController
 from .games_model import GamesListModel
 from .library_controller import LibraryController
 from .library_scanner import LibraryScanner
-from .mangohud_controller import MangoHudController
 from .deep_optimization_controller import DeepOptimizationController
 from .deep_cleanup_controller import DeepCleanupController
 from .deep_recompression_controller import DeepRecompressionController
@@ -162,6 +158,8 @@ from .presenters import (
 
 
 logger = logging.getLogger(__name__)
+_TASK_POLL_MS = 150
+_HIDDEN_TASK_POLL_MS = 1000
 _TERMINAL_STATUSES = {
     TaskStatus.COMPLETED.value,
     TaskStatus.FAILED.value,
@@ -295,8 +293,6 @@ class AppController(QObject):
     libraryProviderDiagnosticsChanged = Signal()
     steamFoundChanged = Signal()
     isScanningChanged = Signal()
-    mangoHudProfileChanged = Signal(str)
-    mangoHudLivePreviewChanged = Signal("QVariantMap")
     gamescopeTestChanged = Signal("QVariantMap")
     deepAnalysisChanged = Signal(str)
     deepCleanupChanged = Signal(str)
@@ -309,6 +305,7 @@ class AppController(QObject):
     optiScalerStatusChanged = Signal(str, "QVariantMap")
     protonTweaksChanged = Signal(str)
     optimizationAnalysisChanged = Signal(str)
+    graphicsRemasterChanged = Signal(str)
 
     toastRequested = Signal(str, str)
     toastDismissRequested = Signal(str)
@@ -336,10 +333,6 @@ class AppController(QObject):
         update_tracker: GameUpdateTracker | None = None,
         update_display_store: UpdateDisplayStateStore | None = None,
         benchmark_estimates: BenchmarkEstimateCatalog | None = None,
-        mangohud_repository: MangoHudProfileRepository | None = None,
-        mangohud_detector: MangoHudDetector | None = None,
-        mangohud_launch_integration: MangoHudLaunchIntegration | None = None,
-        mangohud_live_preview: MangoHudLivePreview | None = None,
         deep_analysis_repository: DeepAnalysisRepository | None = None,
         deep_analyzer: DeepOptimizationAnalyzer | None = None,
         deep_cleanup_executor: DeepCleanupExecutor | None = None,
@@ -361,10 +354,11 @@ class AppController(QObject):
         auto_refresh: bool = True,
     ) -> None:
         super().__init__(parent)
+        self.tasksChanged.connect(self.updatesSummaryChanged.emit)
         self._library_controller = LibraryController(self)
         self._compression_controller = CompressionController(self)
+        self._graphics_remaster = GraphicsRemasterController(self)
         self._updates_controller = UpdatesController(self)
-        self._mangohud_controller = MangoHudController(self)
         self._optiscaler_controller = OptiScalerController(self)
         self._optimization_controller = OptimizationController(self)
         self._custom_launch_controller = CustomLaunchController(self)
@@ -511,33 +505,12 @@ class AppController(QObject):
         self._manual_game_launcher = manual_game_launcher or ManualGameLauncher(
             environment=os.environ
         )
-        self._mangohud_repository = (
-            mangohud_repository or MangoHudProfileRepository()
-        )
-        self._mangohud_detector = mangohud_detector or MangoHudDetector(
-            host_service=host_service
-        )
-        self._mangohud_launch_integration = (
-            mangohud_launch_integration
-            or MangoHudLaunchIntegration(
-                self._mangohud_repository, self._mangohud_detector
-            )
-        )
         self._gamescope_test_run = gamescope_test_run or GamescopeTestRun(
             host_service=host_service
         )
         # Called from the test watcher thread; the signal is queued to QML.
         self._gamescope_test_run.on_finished = (
             lambda result: self.gamescopeTestChanged.emit(
-                {**result.to_dict(), "running": False}
-            )
-        )
-        self._mangohud_live_preview = mangohud_live_preview or MangoHudLivePreview(
-            host_service=host_service
-        )
-        # Called from the preview watcher thread; the signal is queued to QML.
-        self._mangohud_live_preview.on_finished = (
-            lambda result: self.mangoHudLivePreviewChanged.emit(
                 {**result.to_dict(), "running": False}
             )
         )
@@ -558,8 +531,9 @@ class AppController(QObject):
         )
         self._display_detector = display_detector or DisplayDetector()
         self._optimization_advisor = optimization_advisor or OptimizationAdvisor()
+        self._executable_resolver = GameExecutableResolver()
         self._game_analyzer = GameAnalyzer(
-            self._mangohud_launch_integration.executable_resolver
+            self._executable_resolver
         )
         # Read-only deep cleaning/compression analysis reuses the existing
         # engine detector, filesystem provider and Btrfs integration.
@@ -619,7 +593,11 @@ class AppController(QObject):
         self._runtime_candidate_registry = RuntimeCandidateRegistry()
         self._automatic_optimization_evaluator = AutomaticOptimizationEvaluator()
         self._optimization_change_service = OptimizationChangeService(
-            DATA_DIR / "games" / "optimization-changes"
+            DATA_DIR / "games" / "optimization-changes",
+            # Sees Wine/Proton and Flatpak host processes; unknown counts as running.
+            process_checker=lambda game: (
+                OptimizationChangeService._game_process_running(game)
+                or self._optimization_controller._settings_game_running(game)),
         )
         self._runner_integration = runner_integration or RunnerIntegration()
         from .steam_integration_controller import SteamIntegrationController
@@ -628,9 +606,12 @@ class AppController(QObject):
         self._squashfs_controller = SquashfsController(self)
         self._squashfs_controller.changed.connect(self.squashfsChanged.emit)
         self._squashfs_controller.toolsChanged.connect(self.compressionToolsChanged.emit)
+        # Cards name the engine and its missing tools, so republish on new facts.
+        self._squashfs_controller.toolsFinished.connect(self._republish_compression_state)
+        self._squashfs_controller.finished.connect(self._republish_compression_state)
         self._optimization_launch_planner = OptimizationLaunchPlanner()
         self._optiscaler_service = optiscaler_service or OptiScalerService(
-            executable_resolver=self._mangohud_launch_integration.executable_resolver
+            executable_resolver=self._executable_resolver
         )
         self._optiscaler_release_client = (
             optiscaler_release_client or OptiScalerReleaseClient()
@@ -732,6 +713,10 @@ class AppController(QObject):
         self._optiscaler_executor = ThreadPoolExecutor(
             max_workers=1,
             thread_name_prefix="game-optimization-optiscaler",
+        )
+        self._optiscaler_release_executor = ThreadPoolExecutor(
+            max_workers=1,
+            thread_name_prefix="game-optimization-optiscaler-release",
         )
         self._optiscaler_status_executor = ThreadPoolExecutor(
             max_workers=1,
@@ -851,7 +836,7 @@ class AppController(QObject):
         self._reload_system_info(emit_signal=False)
 
         self._task_timer = QTimer(self)
-        self._task_timer.setInterval(150)
+        self._task_timer.setInterval(_TASK_POLL_MS)
         self._task_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._task_timer.timeout.connect(self._poll_tasks)
         self._task_timer.start()
@@ -861,12 +846,17 @@ class AppController(QObject):
                 lambda message=message, level=level: self._emit_toast(message, level),
             )
         if auto_refresh and not self._demo_mode:
+            QTimer.singleShot(0, self.refreshCompressionTools)
             QTimer.singleShot(
                 0,
                 lambda: self.requestLibraryScan("startup", "", "startup"),
             )
         elif self._update_tracker is not None:
             QTimer.singleShot(0, self._schedule_update_observations)
+
+    def _republish_compression_state(self, *_args: Any) -> None:
+        if not self._shutdown_requested:
+            self._reload_games(reason="compression_state")
 
     @Property("QVariantList", notify=gamesChanged)
     def games(self) -> list[dict[str, Any]]:
@@ -927,7 +917,9 @@ class AppController(QObject):
 
     @Property("QVariantMap", notify=updatesSummaryChanged)
     def updatesSummary(self) -> dict[str, Any]:
-        return self._updates_summary
+        queued = sum(str(task.get("status") or "queued").lower() == "queued"
+                     for task in self.activeTasks)
+        return {**self._updates_summary, "pendingCount": queued, "queuedCount": queued}
 
     @Property("QVariantMap", constant=True)
     def applicationUpdateInfo(self) -> dict[str, Any]:
@@ -990,7 +982,7 @@ class AppController(QObject):
 
     @Property(str, constant=True)
     def appName(self) -> str:
-        return APP_NAME
+        return APP_DISPLAY_NAME
 
     @Property(str, constant=True)
     def appVersion(self) -> str:
@@ -1493,19 +1485,7 @@ class AppController(QObject):
             self._apply_post_launch_behavior()
             return True
         try:
-            activation = None
-            profile = self._mangohud_profile_for_game(game)
-            if profile is not None and profile.enabled:
-                activation = self._mangohud_launch_integration.prepare(
-                    game, self._effective_mangohud_profile(profile)
-                )
-                if not activation.available:
-                    raise SteamLaunchError(activation.message)
-            command = (
-                self._game_launcher.launch(game, activation)
-                if activation is not None
-                else self._game_launcher.launch(game)
-            )
+            command = self._game_launcher.launch(game)
         except SteamLaunchError as error:
             logger.warning("Could not launch %s: %s", game.id, error)
             self._emit_toast(str(error), "error")
@@ -1515,11 +1495,9 @@ class AppController(QObject):
             self._emit_toast(f"Could not start Steam: {error}", "error")
             return False
         logger.info(
-            "Started Steam launch for %s using %s MangoHud=%s config=%s",
+            "Started Steam launch for %s using %s",
             game.id,
             command[0],
-            bool(profile is not None and profile.enabled),
-            activation.config_path if activation is not None else "",
         )
         self._emit_toast(f"Starting {game.name}", "success")
         self._apply_post_launch_behavior()
@@ -1540,44 +1518,6 @@ class AppController(QObject):
             self.windowActionRequested.emit("close")
         else:
             self.windowActionRequested.emit("stay")
-
-    @Slot(str, result="QVariantMap")
-    def getMangoHudProfile(self, game_id: str) -> dict[str, Any]:
-        return self._mangohud_controller.getMangoHudProfile(game_id)
-
-    @Slot(str, "QVariantMap", result="QVariantMap")
-    def previewMangoHudProfile(
-        self, game_id: str, values: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        return self._mangohud_controller.previewMangoHudProfile(game_id, values)
-
-    @Slot(str, "QVariantMap", result="QVariantMap")
-    def saveMangoHudProfile(
-        self, game_id: str, values: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        return self._mangohud_controller.saveMangoHudProfile(game_id, values)
-
-    @Slot(str, result="QVariantMap")
-    def resetMangoHudProfile(self, game_id: str) -> dict[str, Any]:
-        return self._mangohud_controller.resetMangoHudProfile(game_id)
-
-    @Slot(str, "QVariantMap", result="QVariantMap")
-    def startMangoHudLivePreview(
-        self, game_id: str, values: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        return self._mangohud_controller.startMangoHudLivePreview(game_id, values)
-
-    @Slot(result=bool)
-    def stopMangoHudLivePreview(self) -> bool:
-        return self._mangohud_controller.stopMangoHudLivePreview()
-
-    @Slot(str, result=bool)
-    def openMangoHudDirectory(self, game_id: str) -> bool:
-        return self._mangohud_controller.openMangoHudDirectory(game_id)
-
-    @Slot(str, result="QVariantMap")
-    def mangoHudLaunchPlan(self, game_id: str) -> dict[str, Any]:
-        return self._mangohud_controller.mangoHudLaunchPlan(game_id)
 
     @staticmethod
     def _local_file_argument(value: str) -> Path:
@@ -1681,6 +1621,10 @@ class AppController(QObject):
     def aqueousInstallStatus(self) -> dict[str, Any]:
         return self._aqueous_install().status()
 
+    @Slot(str, result=bool)
+    def selectAqueousVersion(self, identifier: str) -> bool:
+        return self._aqueous_install().select(identifier)
+
     @Slot(result=bool)
     def cancelAqueousInstall(self) -> bool:
         return self._aqueous_install().cancel()
@@ -1756,6 +1700,12 @@ class AppController(QObject):
         self, game_id: str, channel: str
     ) -> dict[str, Any]:
         return self._optiscaler_controller.setOptiScalerChannel(game_id, channel)
+
+    @Slot(str, str, result="QVariantMap")
+    def setOptiScalerBackend(
+        self, game_id: str, backend: str
+    ) -> dict[str, Any]:
+        return self._optiscaler_controller.setOptiScalerBackend(game_id, backend)
 
     @Slot(str, "QVariantMap", result="QVariantMap")
     def configureOptiScalerUpscaling(
@@ -1973,10 +1923,6 @@ class AppController(QObject):
         return self._optimization_controller.repairLauncherComponents(game_id)
 
     @Slot(str, result="QVariantMap")
-    def syncLauncherMangoHudConfig(self, game_id: str) -> dict[str, Any]:
-        return self._optimization_controller.syncLauncherMangoHudConfig(game_id)
-
-    @Slot(str, result="QVariantMap")
     def steamIntegrationStatus(self, game_id: str) -> dict[str, Any]:
         return self._steam_integration_controller.status(game_id)
 
@@ -2009,6 +1955,11 @@ class AppController(QObject):
     @Slot(str, result="QVariantMap")
     def aqueousLastLaunch(self, game_id: str) -> dict[str, Any]:
         return self._optimization_controller.aqueousLastLaunch(game_id)
+
+    @Slot(result="QVariantList")
+    def aqueousDisplays(self) -> list[dict[str, Any]]:
+        """Return host screens, including virtual outputs for diagnostics."""
+        return [display.to_dict() for display in self._optimization_displays()]
 
     @Slot(str, "QVariantMap", result="QVariantMap")
     def saveScopeProfile(self, game_id: str, values: dict[str, Any]) -> dict[str, Any]:
@@ -2192,17 +2143,14 @@ class AppController(QObject):
     def requestFrametimeHistory(self, game_id: str, request_id: str, before: str, after: str) -> bool:
         return self._optimization_controller.request_frametime(game_id, request_id, before, after)
 
-    @Slot(str, str, result=bool)
-    def saveMeasurementMonitor(self, game_id: str, pci: str) -> bool:
-        return self._optimization_controller.save_measurement_pci(game_id, pci)
-
     @Slot(str, result="QVariantMap")
     def recordOptimizationBaseline(self, game_id: str) -> dict[str, Any]:
         return self._optimization_controller.recordOptimizationBaseline(game_id)
 
     @Slot(str, result="QVariantMap")
-    def recordOptimizationComparison(self, game_id: str) -> dict[str, Any]:
-        return self._optimization_controller.recordOptimizationComparison(game_id)
+    @Slot(str, bool, result="QVariantMap")
+    def recordOptimizationComparison(self, game_id: str, retry: bool = False) -> dict[str, Any]:
+        return self._optimization_controller.recordOptimizationComparison(game_id, retry)
 
     @Slot(str, result="QVariantMap")
     def cancelOptimizationMeasurement(self, game_id: str) -> dict[str, Any]:
@@ -2298,6 +2246,30 @@ class AppController(QObject):
             game_id, candidate_id
         )
 
+    @Slot(str, str, int, bool, result="QVariantMap")
+    def getSettingsPlan(self, game_id: str, goal: str, target_fps: int, preferences: bool) -> dict[str, Any]:
+        return self._optimization_controller.getSettingsPlan(game_id, goal, target_fps, preferences)
+
+    @Slot(str, str, int, bool, str, result="QVariantMap")
+    def applySettingsPlan(
+        self, game_id: str, goal: str, target_fps: int, preferences: bool, token: str,
+    ) -> dict[str, Any]:
+        return self._optimization_controller.applySettingsPlan(game_id, goal, target_fps, preferences, token)
+
+    @Slot(str, result="QVariantMap")
+    def getCausePlan(self, game_id: str) -> dict[str, Any]:
+        return self._optimization_controller.cause_plans.plan(game_id)
+
+    @Slot(str, "QVariantList", str, "QVariantMap", result="QVariantMap")
+    def applyCausePlan(
+        self, game_id: str, item_ids: list[str], token: str, settings: dict[str, Any],
+    ) -> dict[str, Any]:
+        return self._optimization_controller.cause_plans.apply(game_id, list(item_ids), token, dict(settings or {}))
+
+    @Slot(str, str, result="QVariantMap")
+    def importSettingsComparison(self, game_id: str, log_path: str) -> dict[str, Any]:
+        return self._optimization_controller.importOptimizationBaseline(game_id, log_path, kind="comparison")
+
     @Slot(str, str, str, result="QVariantMap")
     def previewGameSettingChange(
         self, game_id: str, instance_id: str, proposed_value: str
@@ -2305,6 +2277,14 @@ class AppController(QObject):
         return self._optimization_controller.previewGameSettingChange(
             game_id, instance_id, proposed_value
         )
+
+    @Slot(str, "QVariantList", result="QVariantMap")
+    def applySettingsSelection(self, game_id: str, selections: list) -> dict[str, Any]:
+        return self._optimization_controller.applySettingsSelection(game_id, selections)
+
+    @Slot(str, result="QVariantMap")
+    def getSettingsSupport(self, game_id: str) -> dict[str, Any]:
+        return self._optimization_controller.getSettingsSupport(game_id)
 
     @Slot(str, str, str, result="QVariantMap")
     def applyGameSettingChange(
@@ -2336,6 +2316,75 @@ class AppController(QObject):
     def showToast(self, message: str, level: str = "info") -> None:
         self._emit_toast(message, level)
 
+    @Slot(str, result="QVariantMap")
+    def getGraphicsRemasterState(self, game_id: str) -> dict[str, Any]:
+        return self._graphics_remaster.state(game_id)
+
+    @Slot(str)
+    def inspectGraphicsRemaster(self, game_id: str) -> None:
+        self._graphics_remaster.inspect(game_id)
+
+    @Slot(str, bool, result="QVariantMap")
+    def configureGraphicsRemasterWolvenKit(self, game_id: str, windows: bool) -> dict[str, Any]:
+        return self._graphics_remaster.configure(game_id, windows)
+
+    @Slot(str, str)
+    def selectGraphicsRemasterSample(self, game_id: str, sample: str) -> None:
+        self._graphics_remaster.select_sample(game_id, sample)
+
+    @Slot(str, str, int, int, result="QVariantMap")
+    @Slot(str, str, int, int, bool, result="QVariantMap")
+    @Slot(str, str, int, int, bool, bool, result="QVariantMap")
+    def prepareGraphicsRemasterSample(self, game_id: str, mode: str, scale: int, max_size: int,
+                                      legacy_lanczos: bool = False, test_marker: bool = False) -> dict[str, Any]:
+        return self._graphics_remaster.start_sample(game_id, mode, scale, max_size, legacy_lanczos, test_marker)
+
+    @Slot(str, int, result="QVariantMap")
+    @Slot(str, int, int, bool, result="QVariantMap")
+    @Slot(str, int, int, bool, "QVariantList", result="QVariantMap")
+    def scanGraphicsRemaster(self, game_id: str, scale: int, max_size: int | None = None,
+                             lod_filter: bool = True, categories: list[str] | None = None) -> dict[str, Any]:
+        return self._graphics_remaster.scan(game_id, scale, max_size, lod_filter, categories=categories)
+
+    @Slot(str, int, result="QVariantMap")
+    @Slot(str, int, int, bool, result="QVariantMap")
+    @Slot(str, int, int, bool, "QVariantList", result="QVariantMap")
+    def diagnoseGraphicsRemaster(self, game_id: str, scale: int, max_size: int | None = None,
+                                 lod_filter: bool = True, categories: list[str] | None = None) -> dict[str, Any]:
+        return self._graphics_remaster.diagnose(game_id, scale, max_size, lod_filter, categories=categories)
+
+    @Slot(str, result="QVariantMap")
+    def showGraphicsRemasterReport(self, game_id: str) -> dict[str, Any]:
+        return self._graphics_remaster.report(game_id)
+
+    @Slot(str, result="QVariantMap")
+    def installGraphicsRemasterBatch(self, game_id: str) -> dict[str, Any]:
+        return self._graphics_remaster.apply_batch(game_id, False)
+
+    @Slot(str, result="QVariantMap")
+    def rollbackGraphicsRemasterBatch(self, game_id: str) -> dict[str, Any]:
+        return self._graphics_remaster.apply_batch(game_id, True)
+
+    @Slot(str, str, int, int, result="QVariantMap")
+    @Slot(str, str, int, int, bool, result="QVariantMap")
+    @Slot(str, str, int, int, bool, "QVariantList", result="QVariantMap")
+    def startGraphicsRemasterBatch(self, game_id: str, mode: str, scale: int,
+                                   max_size: int | None = None, lod_filter: bool = True,
+                                   categories: list[str] | None = None) -> dict[str, Any]:
+        return self._graphics_remaster.start_batch(game_id, mode, scale, max_size, lod_filter, categories=categories)
+
+    @Slot(str, result=bool)
+    def cancelGraphicsRemaster(self, game_id: str) -> bool:
+        return self._graphics_remaster.cancel(game_id)
+
+    @Slot(str, result="QVariantMap")
+    def installGraphicsRemasterSample(self, game_id: str) -> dict[str, Any]:
+        return self._graphics_remaster.install(game_id)
+
+    @Slot(str, result="QVariantMap")
+    def rollbackGraphicsRemasterSample(self, game_id: str) -> dict[str, Any]:
+        return self._graphics_remaster.restore(game_id)
+
     @Slot()
     def shutdown(self) -> None:
         squashfs = getattr(self, "_squashfs_controller", None)
@@ -2356,6 +2405,9 @@ class AppController(QObject):
         post_processing = getattr(self, "_post_processing_controller", None)
         if post_processing is not None:
             post_processing.shutdown()
+        remaster = getattr(self, "_graphics_remaster", None)
+        if remaster is not None:
+            remaster.shutdown()
         if self._shutdown_requested:
             return
         self._shutdown_requested = True
@@ -2389,12 +2441,6 @@ class AppController(QObject):
                 gamescope_test.shutdown()
             except Exception:
                 logger.exception("Could not stop the Gamescope test")
-        live_preview = getattr(self, "_mangohud_live_preview", None)
-        if live_preview is not None:
-            try:
-                live_preview.shutdown()
-            except Exception:
-                logger.exception("Could not stop the MangoHud live preview")
         if hasattr(self, "_library_scanner"):
             try:
                 self._library_scanner.shutdown(timeout_ms=2000)
@@ -2448,6 +2494,7 @@ class AppController(QObject):
             except Exception:
                 logger.exception("Could not stop the OptiScaler executor")
         self._optiscaler_jobs = {}
+        self._optiscaler_release_executor.shutdown(wait=False, cancel_futures=True)
         status_executor = getattr(self, "_optiscaler_status_executor", None)
         status_jobs = tuple(
             future
@@ -3054,6 +3101,16 @@ class AppController(QObject):
     def _read_filesystems(self) -> Sequence[Any]:
         return self._system_controller._read_filesystems()
 
+    @Slot(bool)
+    def setWindowHidden(self, hidden: bool) -> None:
+        # Keep collecting completed jobs and processing runner exits in the background.
+        interval = _HIDDEN_TASK_POLL_MS if hidden else _TASK_POLL_MS
+        if self._shutdown_requested or self._task_timer.interval() == interval:
+            return
+        self._task_timer.setInterval(interval)
+        if not hidden:
+            self._poll_tasks()
+
     def _poll_tasks(self) -> None:
         self._compression_controller._poll_tasks()
         self._poll_manual_launch_jobs()
@@ -3134,7 +3191,6 @@ class AppController(QObject):
         runtime = self._optimization_launch_planner.build(
             profile, list(plan.game_command), gamemode=gamemode, gamescope=gamescope,
             proton_environment=tweaks, existing_environment={**os.environ, **user},
-            mangohud_activation_owner="measurement_session" if measurement_environment else "none",
             measurement_environment=measurement_environment or {})
         game_environment: dict[str, str] = {}
         warnings = list(plan.warnings)
@@ -3197,62 +3253,6 @@ class AppController(QObject):
 
     def _resolve_game(self, game_id: str, *, show_error: bool = True) -> Game | None:
         return self._library_controller._resolve_game(game_id, show_error=show_error)
-
-    def _mangohud_profile_for_game(self, game: Game) -> MangoHudProfile | None:
-        return self._mangohud_controller._mangohud_profile_for_game(game)
-
-    def _mangohud_profile_from_payload(
-        self, app_id: str, values: Mapping[str, Any]
-    ) -> MangoHudProfile:
-        return self._mangohud_controller._mangohud_profile_from_payload(app_id, values)
-
-    def _mangohud_profile_to_qml(
-        self, game: Game, profile: MangoHudProfile
-    ) -> dict[str, Any]:
-        return self._mangohud_controller._mangohud_profile_to_qml(game, profile)
-
-    def _gamescope_fps_limit(self, profile: GameOptimizationProfile) -> int | None:
-        """Use the same -r / --framerate-limit precedence as the launch planner."""
-        if not profile.gamescope_enabled or profile.gamescope_mode == "disabled":
-            return None
-        refresh = profile.gamescope_nested_refresh or (
-            profile.target_fps if profile.target_fps_mode != "unlimited" else 0
-        )
-        if profile.gamescope_framerate_limit > 0:
-            _, tool = self._runtime_tool_detector.detect()
-            if "--framerate-limit" in tool.effective_options:
-                return profile.gamescope_framerate_limit
-        return refresh or None
-
-    def _gamescope_owns_fps_limit(self, profile: GameOptimizationProfile) -> bool:
-        return self._gamescope_fps_limit(profile) is not None
-
-    def _sync_mangohud_fps_owner(self, game: Game) -> None:
-        return self._mangohud_controller._sync_mangohud_fps_owner(game)
-
-    def _effective_mangohud_profile(self, profile: MangoHudProfile) -> MangoHudProfile:
-        return self._mangohud_controller._effective_mangohud_profile(profile)
-
-    @staticmethod
-    def _mangohud_error(message: str, *, app_id: str = "") -> dict[str, Any]:
-        return {
-            "success": False,
-            "error": str(message),
-            "appId": str(app_id),
-            "enabled": False,
-            "available": False,
-            "activationEnabled": False,
-            "metrics": [],
-            "configPreview": "",
-            "activationStrategy": "steam_environment",
-            "strategyStatus": "executable_missing",
-            "strategyMessage": str(message),
-            "applicationConfigPath": "",
-            "conflictPath": "",
-            "requiresSteamRestart": True,
-            "selectedExecutable": "",
-            "executableCandidates": [],
-        }
 
     def _new_manual_game(self) -> Game:
         return self._library_controller._new_manual_game()

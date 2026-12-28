@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "id": "redengine-3",
+  "name": "REDengine 3 (user.settings)",
+  "engine": "REDengine 3",
+  "kind": "game",
+  "match": {
+    "steam_app_ids": ["292030"],
+    "exe_names": ["witcher3.exe"],
+    "engine": "REDengine",
+    "engine_version": "3",
+    "known_game_only": true
+  },
+  "config": {
+    "format": "redengine_user_settings",
+    "path_windows": "%USERPROFILE%/Documents/The Witcher 3/user.settings",
+    "file_names": ["user.settings"],
+    "notes": "INI-style user.settings used by The Witcher 3. This is not the Cyberpunk 2077 UserSettings.json format."
+  },
+  "settings": [
+    {
+      "id": "red_motion_blur",
+      "label": "Motion blur",
+      "label_pl": "Rozmycie ruchu",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {"redengine_user_settings": ["MotionBlur", "AllowMotionBlur"]},
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": ["false", "true"],
+      "performance_cost": {"level": "low", "estimate": null, "fps_gain_min": null, "fps_gain_max": null},
+      "quality_impact": {"level": "low", "description": "Camera movement looks sharper without the blur effect.", "description_pl": "Po wyłączeniu efektu obraz jest ostrzejszy podczas ruchu kamery."},
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/The_Witcher_3%3A_Wild_Hunt"
+      ]
+    }
+  ]
+}

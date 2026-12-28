@@ -19,7 +19,7 @@ from uuid import uuid4
 
 from .fsr_variants import PinnedArchive
 from .host_bootstrap import host_home_directory
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 
 MAKO_LEGACY_VERSION = "4.6.0"
 MAKO_VERSION = "5.5.0"

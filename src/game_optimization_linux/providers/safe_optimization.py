@@ -31,8 +31,6 @@ class PreviewOptimizationProvider:
             if options.cursor_grab:
                 tokens.append("--force-grab-cursor")
             tokens.append("--")
-        if options.mangohud:
-            tokens.append("mangohud")
         tokens.append("%command%")
         return " ".join(tokens)
 

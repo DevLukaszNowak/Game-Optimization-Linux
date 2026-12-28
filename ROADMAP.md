@@ -1,20 +1,10 @@
 # GameOpti roadmap
 
-Updated 29 November 2026.
+Updated December 2026.
 
 ## Current release
 
-[GameOpti 2.4.0](docs/release-notes-2.4.0.md) ships one desktop app with HelixSR,
-a unified compositor choice, GPU-memory setup and searchable Help. The Flatpak,
-AppImage and native Arch package are distributed through GitHub Releases.
-
-The Beta 2.0 feature set is already available: launcher profiles, Gamescope,
-GameMode, MangoHud, OptiScaler and FSR variants, DLSS Enabler, post-processing,
-frame generation, GPU-memory protection, Btrfs compression, performance
-measurements, Proton tweaks and custom launch commands.
-
-See the [README](README.md#features) for features and requirements, and the
-[2.1 release notes](docs/release-notes-2.1.md) for the preceding release.
+[GameOpti 2.7.0](https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0) has a new interface, changes several game settings at once, records with the VerseHUD engine and compresses games on Btrfs, or with SquashFS in native Steam libraries on ext4 and XFS. The [changelog](CHANGELOG.md) lists the changes and the [website](https://devlukasznowak.github.io/Game-Optimization-Linux/features.html) describes each feature.
 
 ## Current work
 
@@ -23,15 +13,21 @@ See the [README](README.md#features) for features and requirements, and the
 - Check graphics tools together across Steam, Heroic, Lutris and their Flatpak runtimes.
 - Make installation, configuration, errors and restore actions easier to follow.
 
-## Later plans
+## Plans for 3.0
 
-Controller and TV use moves to the separate
-[GameOpti LXB](https://github.com/DevVoidPL/GameOpti-LXB) project. Work on the
-regular GameOpti application takes priority for now.
+### Texture and graphics remaster
 
-AI Graphics Remaster and broader game/engine recognition remain research
-ideas without a release date. Existing resource-management tools have their
-own kernel and driver requirements; they do not promise a performance gain.
+The remaster is in beta. It can process the whole of GTA IV Complete Edition, and a single sample texture in Cyberpunk 2077, Quake and LibreQuake. We want to extend it to many games on different engines. Each engine has its own archives and texture formats, so the plan is to add engines one at a time. Some games may never fit.
+
+### CPU optimization
+
+We are working on GameOpti's own way of sharing the processor between a game and background programs. The aim is steadier frametimes in games limited by the CPU. Results will depend on the game, the processor and the kernel.
+
+3.0 has no release date yet.
+
+## Other projects
+
+[VerseHUD](https://github.com/DevLukaszNowak/VerseHUD) develops the performance overlay and benchmarks. Controller and TV use belongs to [GameOptimization LXB](https://github.com/DevLukaszNowak/Game-Optimization-LXB).
 
 [Report a problem](https://github.com/DevLukaszNowak/Game-Optimization-Linux/issues) ·
 [YouTube](https://www.youtube.com/@Void_Developer_PL)

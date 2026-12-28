@@ -15,8 +15,6 @@ Item {
     property var updatesData: controller && controller.updates ? controller.updates : []
     property var summaryData: controller && controller.updatesSummary
                               ? controller.updatesSummary : ({})
-    property var applicationData: controller && controller.applicationUpdateInfo
-                                  ? controller.applicationUpdateInfo : ({})
     property var pendingPlan: ({})
 
     signal toastRequested(string message, string tone)
@@ -102,21 +100,6 @@ Item {
         }
     }
 
-    function stateSymbol(raw) {
-        switch (String(raw).trim().toLowerCase().replace(/_/g, " ")) {
-        case "update detected": return "↓"
-        case "waiting for launcher":
-        case "compressing":
-        case "analyzing":
-        case "queued": return "↻"
-        case "optimized": return "✓"
-        case "drive disconnected": return "⏏"
-        case "failed":
-        case "error": return "!"
-        default: return "•"
-        }
-    }
-
     function sectionKey(update) {
         var explicitKey = String(value(update, ["sectionKey", "section_key", "section"], ""))
                                   .trim().toLowerCase().replace(/[- ]/g, "_")
@@ -142,7 +125,7 @@ Item {
 
     function sectionTitle(key) {
         if (key === "game_updates")
-            return qsTr("Game updates")
+            return qsTr("Changed games")
         if (key === "compression_pending")
             return qsTr("Compression pending")
         return qsTr("Recently optimized")
@@ -212,7 +195,7 @@ Item {
             bytes /= 1024
             unit++
         }
-        return (unit === 0 ? Math.round(bytes) : bytes.toFixed(bytes >= 100 ? 0 : 1))
+        return App.I18n.decimal((unit === 0 ? Math.round(bytes) : bytes.toFixed(bytes >= 100 ? 0 : 1)))
                 + " " + units[unit]
     }
 
@@ -295,26 +278,6 @@ Item {
             String(planValue(plan, ["planId", "plan_id"], "")))
     }
 
-    function installationLabel(raw) {
-        switch (String(raw || "").trim().toLowerCase()) {
-        case "development": return qsTr("Development")
-        case "flatpak": return qsTr("Flatpak")
-        case "system package": return qsTr("System package")
-        default: return String(raw || qsTr("Unknown"))
-        }
-    }
-
-    function applicationUpdateMessage(data) {
-        var key = String(value(data, ["messageKey", "message_key"], ""))
-        if (key === "flatpak")
-            return qsTr("Application updates are delivered through Flatpak.")
-        if (key === "system")
-            return qsTr("Application updates are delivered through the package manager.")
-        if (key === "development")
-            return qsTr("This development checkout does not update itself; use the repository workflow.")
-        return qsTr("Application updates will be delivered later through Flatpak or the system package manager.")
-    }
-
     onUpdatesDataChanged: synchronizeUpdates()
     Component.onCompleted: synchronizeUpdates()
 
@@ -330,7 +293,7 @@ Item {
 
         PageHeader {
             Layout.fillWidth: true
-            title: qsTr("Updates")
+            title: qsTr("Game updates")
             subtitle: qsTr("Local Steam changes, pending compression, and recent results")
 
             AppButton {
@@ -390,11 +353,12 @@ Item {
 
             MetricTile {
                 Layout.fillWidth: true
-                label: qsTr("Need attention")
-                value: String(page.numberValue(page.summaryData, [
+                readonly property int count: page.numberValue(page.summaryData, [
                     "needsCheckCount", "needs_check_count", "updateCount", "update_count"
-                ], 0))
-                symbol: "!"
+                ], 0)
+                label: App.I18n.needsAttention(count)
+                value: String(count)
+                iconSource: App.UiIcons.statusWarning
                 tone: App.Theme.warning
             }
             MetricTile {
@@ -403,7 +367,7 @@ Item {
                 value: String(page.numberValue(page.summaryData, [
                     "pendingCount", "pending_count", "queuedCount", "queued_count"
                 ], 0))
-                symbol: "↻"
+                iconSource: App.UiIcons.sidebarTasks
                 tone: App.Theme.info
             }
             MetricTile {
@@ -412,7 +376,7 @@ Item {
                 value: String(page.numberValue(page.summaryData, [
                     "recentlyOptimizedCount", "recently_optimized_count"
                 ], 0))
-                symbol: "✓"
+                iconSource: App.UiIcons.statusSuccess
                 tone: App.Theme.success
             }
             MetricTile {
@@ -421,7 +385,7 @@ Item {
                 value: page.formatBytes(page.numberValue(page.summaryData, [
                     "recentRecoveredBytes", "recent_recovered_bytes", "recoveredBytes"
                 ], 0))
-                symbol: "↓"
+                iconSource: App.UiIcons.compressionSaving
                 tone: App.Theme.accent
             }
         }
@@ -430,6 +394,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 180
+            Layout.maximumHeight: stableUpdates.count > 0 ? Math.max(180, updatesList.contentHeight) : 320
 
             ListView {
                 id: updatesList
@@ -490,8 +455,8 @@ Item {
                             title: page.gameName(updateCard.updateData)
                             launcher: String(page.value(updateCard.updateData, ["launcher"], qsTr("Steam")))
                             artworkSource: page.value(updateCard.updateData, [
-                                "effectiveArtworkUrl",
-                                "portraitArtwork", "portrait_artwork", "cover",
+                                "portraitArtwork", "portrait_artwork",
+                                "effectiveArtworkUrl", "cover",
                                 "fallbackArtwork", "headerArtwork"
                             ], "")
                             artworkFillMode: Image.PreserveAspectCrop
@@ -629,7 +594,7 @@ Item {
                                     objectName: "ignoreUpdateButton"
                                     compact: true
                                     text: qsTr("Ignore this update")
-                                    kind: "ghost"
+                                    kind: "secondary"
                                     enabled: page.booleanValue(updateCard.updateData, [
                                         "canIgnore", "can_ignore"
                                     ], false)
@@ -643,7 +608,7 @@ Item {
                                     objectName: "viewUpdateDetailsButton"
                                     compact: true
                                     text: qsTr("Details")
-                                    kind: "ghost"
+                                    kind: "secondary"
                                     enabled: page.gameId(updateCard.updateData).length > 0
                                     onClicked: {
                                         if (page.controller && page.controller.openGame)
@@ -661,59 +626,13 @@ Item {
                 objectName: "updatesEmptyState"
                 anchors.fill: parent
                 visible: stableUpdates.count === 0
-                symbol: "✓"
+                iconSource: App.UiIcons.statusSuccess
                 title: qsTr("No game updates need attention")
                 message: qsTr("Game changes and pending compression checks will appear here.")
             }
         }
 
-        SurfaceCard {
-            id: gameOptimizationSection
-            objectName: "gameOptimizationUpdateSection"
-            Layout.fillWidth: true
-            padding: 15
-
-            contentItem: RowLayout {
-                spacing: 14
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    spacing: 2
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Game Optimization")
-                        color: App.Theme.text
-                        font.pixelSize: App.Theme.fontBodyLarge
-                        font.weight: Font.Bold
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: qsTr("Version %1 · %2").arg(String(page.value(
-                            page.applicationData, ["version"],
-                            page.controller && page.controller.appVersion
-                            ? page.controller.appVersion : "-")))
-                              .arg(page.installationLabel(page.value(
-                                  page.applicationData,
-                                  ["installationType", "installation_type"],
-                                  "development")))
-                        color: App.Theme.textSecondary
-                        font.pixelSize: App.Theme.fontCaption
-                        elide: Text.ElideRight
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: page.applicationUpdateMessage(page.applicationData)
-                        color: App.Theme.textMuted
-                        font.pixelSize: App.Theme.fontCaption
-                        elide: Text.ElideRight
-                        ToolTip.visible: applicationMessageHover.hovered && truncated
-                        ToolTip.text: text
-                        HoverHandler { id: applicationMessageHover }
-                    }
-                }
-            }
-        }
+        Item { Layout.fillHeight: true }
     }
 
     ConfirmDialog {

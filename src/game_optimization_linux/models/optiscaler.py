@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 import re
 from typing import Any, Mapping
 
-from .mangohud import validate_app_id, validate_game_key
+from .game_key import validate_app_id, validate_game_key
 
 
 OPTISCALER_SCHEMA_VERSION = 3

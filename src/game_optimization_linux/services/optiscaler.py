@@ -30,7 +30,7 @@ from game_optimization_linux.models import (
 from .btrfs_analysis import BtrfsCompressionAnalyzer
 from .archive_reader import ArchiveEntry, ArchiveReadError, open_archive
 from .game_executable import ExecutableCandidate, GameExecutableResolver
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 from .optiscaler_runtime import inspect_runtime_log, latest_runtime_log
 from .optiscaler_fsr4 import (
     OptiScalerIniCapabilities,

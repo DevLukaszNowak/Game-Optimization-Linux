@@ -7,8 +7,6 @@ import QtQuick.Layouts
 import "../../components"
 import "../.." as App
 
-// Read-only "Compression 2.0" deep analysis.  It never offers an action that
-// changes game files; applying a plan belongs to a later stage.
 SurfaceCard {
     id: section
     objectName: "deepAnalysisSection"
@@ -30,6 +28,18 @@ SurfaceCard {
     readonly property bool cleanupBusy: Boolean(cleanup.busy)
     readonly property bool planStale: Boolean(cleanup.planStale) || Boolean(summary.stale)
     readonly property var selectableIds: cleanup.selectable || []
+    readonly property string selectionBlockedReason: {
+        if (running) return qsTr("Wait for the analysis to finish.")
+        if (cleanupBusy) return qsTr("Wait for the quarantine operation to finish.")
+        if (hasActive) return qsTr("Review the active transaction in the Quarantine section.")
+        if (!analysis.hasPlan) return qsTr("Run the deep analysis first.")
+        if (planStale) return qsTr("Game files changed since the analysis. Run the analysis again")
+        if (summary.complete !== true) return qsTr("The scan is incomplete. Run the deep analysis again before applying the plan.")
+        if (selectableIds.length === 0) return qsTr("The scan found no items that can be moved to quarantine.")
+        return ""
+    }
+    readonly property string applyBlockedReason: selectionBlockedReason
+                                                 || (selectionSummary.files > 0 ? "" : qsTr("Select items in the Quarantine section first."))
     readonly property var allGameGroups: {
         var list = []
         var categories = analysis.allCategories || analysis.categories || []
@@ -84,7 +94,6 @@ SurfaceCard {
         cleanup = controller.getDeepCleanup(gameId) || ({})
         var result = cleanup.result || ({})
         if (result.operation === "finalize" && result.success) steamVerifyHint = true
-        // A selection never survives a plan change or a started transaction.
         var next = ({})
         var allowed = selectableIds
         for (var key in selectedGroups)
@@ -95,7 +104,7 @@ SurfaceCard {
     function isSelectable(group) {
         return String(group.actionability || "") === "selectable"
                && selectableIds.indexOf(String(group.groupId)) >= 0
-               && !hasActive && !cleanupBusy && !planStale
+               && !selectionBlockedReason
     }
     function setSelected(groupId, value) {
         var next = Object.assign({}, selectedGroups)
@@ -143,7 +152,7 @@ SurfaceCard {
         return ""
     }
     function startQuarantine() {
-        if (!controller || typeof controller.startDeepQuarantine !== "function") return
+        if (applyBlockedReason || !controller || typeof controller.startDeepQuarantine !== "function") return
         var ids = Object.keys(selectedGroups).filter(function(key) { return selectedGroups[key] })
         if (ids.length === 0) return
         steamVerifyHint = false
@@ -185,6 +194,8 @@ SurfaceCard {
         }
         if (code === "plan_stale" || code === "game_root_changed" || code === "unsafe_path")
             return qsTr("Game files changed since the analysis. Run the analysis again")
+        if (code === "plan_incomplete")
+            return qsTr("The scan is incomplete. Run the deep analysis again before applying the plan.")
         if (code === "game_running") return qsTr("Close the game first.")
         if (code === "game_updating") return qsTr("The game is being updated; try again when the launcher is done.")
         if (code === "not_selectable") return qsTr("A selected item cannot be handled by the quarantine.")
@@ -205,6 +216,7 @@ SurfaceCard {
         return qsTr("The operation could not be completed: %1").arg(code || String(result.state || ""))
     }
     function start() {
+        selectedGroups = ({})
         if (controller && typeof controller.startDeepAnalysis === "function" && gameId)
             controller.startDeepAnalysis(gameId)
         refresh()
@@ -251,9 +263,9 @@ SurfaceCard {
     function formatBytes(raw) {
         var bytes = Number(raw || 0)
         if (!isFinite(bytes) || bytes <= 0) return "0 B"
-        if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GiB"
-        if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MiB"
-        if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KiB"
+        if (bytes >= 1024 * 1024 * 1024) return App.I18n.decimal((bytes / (1024 * 1024 * 1024)).toFixed(2)) + " GiB"
+        if (bytes >= 1024 * 1024) return App.I18n.decimal((bytes / (1024 * 1024)).toFixed(1)) + " MiB"
+        if (bytes >= 1024) return App.I18n.decimal((bytes / 1024).toFixed(1)) + " KiB"
         return bytes + " B"
     }
     function categoryTitle(id) {
@@ -422,7 +434,7 @@ SurfaceCard {
         return qsTr("Not analyzed")
     }
 
-    onGameIdChanged: { expandedGroups = ({}); pathLimits = ({}); refresh() }
+    onGameIdChanged: { expandedGroups = ({}); pathLimits = ({}); selectedGroups = ({}); refresh() }
     onControllerChanged: refresh()
     Component.onCompleted: refresh()
 
@@ -579,7 +591,7 @@ SurfaceCard {
                 Label {
                     objectName: "deepAnalysisReadOnlyNotice"
                     Layout.fillWidth: true
-                    text: qsTr("The analysis does not change game files. Review items require manual confirmation in the next stage.")
+                    text: qsTr("The analysis reads game files. Applying the selected plan moves items to reversible quarantine.")
                     color: App.Theme.textSecondary; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap
                 }
             }
@@ -589,11 +601,25 @@ SurfaceCard {
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            AppButton { objectName: "deepAnalyzeButton"; text: qsTr("Analyze deeply"); kind: "primary"; enabled: !section.running && section.gameId.length > 0; onClicked: section.start() }
+            AppButton { objectName: "deepAnalyzeButton"; text: qsTr("Analyze deeply"); kind: "secondary"; enabled: !section.running && section.gameId.length > 0; onClicked: section.start() }
             AppButton { objectName: "deepCancelButton"; visible: section.running; text: qsTr("Cancel"); kind: "secondary"; onClicked: section.cancel() }
             Item { Layout.fillWidth: true }
             AppButton { objectName: "deepExportButton"; text: qsTr("Export JSON report"); kind: "secondary"; enabled: Boolean(section.analysis.hasPlan) && !section.running; onClicked: exportDialog.open() }
-            AppButton { objectName: "deepApplyButton"; text: qsTr("Apply plan - available in the next stage"); kind: "secondary"; enabled: false }
+            AppButton {
+                objectName: "deepApplyButton"
+                text: qsTr("Apply selected plan")
+                kind: "secondary"
+                enabled: !section.applyBlockedReason
+                onClicked: section.startQuarantine()
+            }
+        }
+        Label {
+            objectName: "deepApplyBlockedReason"
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: section.applyBlockedReason
+            color: App.Theme.textSecondary
+            wrapMode: Text.WordWrap
         }
 
         ColumnLayout {
@@ -827,7 +853,7 @@ SurfaceCard {
                 RowLayout {
                     visible: !section.hasActive
                     spacing: 8
-                    AppButton { objectName: "deepSelectAllSafe"; compact: true; kind: "secondary"; text: qsTr("Select all safe"); enabled: !section.cleanupBusy && !section.planStale; onClicked: section.selectAllSafe() }
+                    AppButton { objectName: "deepSelectAllSafe"; compact: true; kind: "secondary"; text: qsTr("Select all safe"); enabled: !section.selectionBlockedReason; onClicked: section.selectAllSafe() }
                     AppButton { compact: true; kind: "ghost"; text: qsTr("Clear selection"); enabled: Object.keys(section.selectedGroups).length > 0; onClicked: section.selectedGroups = ({}) }
                 }
                 Label {
@@ -855,7 +881,7 @@ SurfaceCard {
                         objectName: "deepQuarantineButton"
                         kind: "primary"
                         text: qsTr("Move to quarantine")
-                        enabled: section.selectionSummary.files > 0 && !section.cleanupBusy && !section.planStale && !section.running
+                        enabled: !section.applyBlockedReason
                         onClicked: section.startQuarantine()
                     }
                     AppButton { objectName: "deepCleanupCancel"; visible: section.cleanupBusy && String(section.cleanup.operation) === "quarantine"; kind: "secondary"; text: qsTr("Cancel"); onClicked: if (section.controller) section.controller.cancelDeepCleanup(section.gameId) }

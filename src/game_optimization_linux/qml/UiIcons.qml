@@ -104,8 +104,6 @@ QtObject {
     readonly property url actionCancel: Theme.dark
         ? Qt.resolvedUrl("../assets/ui-icons/action-cancel.svg")
         : Qt.resolvedUrl("../assets/ui-icons/action-cancel-on-light.svg")
-    // Installing the OptiScaler integration (action), as opposed to the
-    // OptiScaler identity (brandOptiScaler) or generic actionInstall.
     readonly property url actionInstallScaler: Theme.dark
         ? Qt.resolvedUrl("../assets/ui-icons/action-install-scaler.svg")
         : Qt.resolvedUrl("../assets/ui-icons/action-install-scaler-on-light.svg")
@@ -156,11 +154,25 @@ QtObject {
         ? Qt.resolvedUrl("../assets/ui-icons/system-runtime.svg")
         : Qt.resolvedUrl("../assets/ui-icons/system-runtime-on-light.svg")
 
-    // Brand artwork keeps its upstream colours in both themes.
-    readonly property url brandMangoHud: Qt.resolvedUrl("../assets/ui-icons/brands/mangohud-24.svg")
-    // Compatibility alias for older callers.
-    readonly property url mangoHudTelemetry: brandMangoHud
-    readonly property url brandOptiScaler: Theme.dark
-        ? Qt.resolvedUrl("../assets/ui-icons/brands/optiscaler.png")
-        : Qt.resolvedUrl("../assets/ui-icons/brands/optiscaler-on-light.png")
+    readonly property url viewGrid: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/view-grid.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/view-grid-on-light.svg")
+    readonly property url viewList: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/view-list.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/view-list-on-light.svg")
+    readonly property url actionAdd: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/action-add.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/action-add-on-light.svg")
+    readonly property url navBack: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/nav-back.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/nav-back-on-light.svg")
+    readonly property url navForward: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/nav-forward.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/nav-forward-on-light.svg")
+    readonly property url navMore: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/nav-more.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/nav-more-on-light.svg")
+    readonly property url actionPause: Theme.dark
+        ? Qt.resolvedUrl("../assets/ui-icons/action-pause.svg")
+        : Qt.resolvedUrl("../assets/ui-icons/action-pause-on-light.svg")
 }

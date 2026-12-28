@@ -23,7 +23,6 @@ from .services.optimization_profiles import GameOptimizationProfileRepository
 from .services.optimization_runtime import OptimizationLaunchPlanner, RuntimeToolDetector
 from .services.post_processing import optional_launch_environment
 from .services.frame_generation import resolve_launch as frame_generation_resolve, load_profile as frame_generation_profile
-from .services.mangohud import MangoHudProfileRepository
 from .services.optiscaler import OptiScalerError, OptiScalerProfileRepository
 from .services.proton_tweaks import ProtonTweaksError, ProtonTweaksRepository
 from .services.custom_launch import CustomLaunchError, CustomLaunchRepository, redact
@@ -519,7 +518,12 @@ def _load_steam_environment(
 ) -> dict[str, str]:
     raw_path = str(environment.get(_STEAM_ENV_FILE, "")).strip()
     if not raw_path:
-        return dict(environment)
+        result = dict(environment)
+        for key in ("LD_LIBRARY_PATH", "LD_PRELOAD"):
+            saved_value = result.pop(f"GAME_OPTIMIZATION_APPIMAGE_{key}", None)
+            if saved_value is not None and result.get("APPDIR"):
+                result[key] = saved_value
+        return result
 
     expected_directory = host_home_directory(environment) / _STEAM_ENV_DIRECTORY
     snapshot = Path(raw_path)
@@ -634,7 +638,6 @@ def main(
     *,
     repository: GameOptimizationProfileRepository | None = None,
     detector: RuntimeToolDetector | None = None,
-    mangohud_repository: MangoHudProfileRepository | None = None,
     optiscaler_repository: OptiScalerProfileRepository | None = None,
     proton_tweaks_repository: ProtonTweaksRepository | None = None,
     executor: Callable[[str, Sequence[str], dict[str, str]], object] | None = None,
@@ -660,15 +663,6 @@ def main(
         )
         profiles = repository or GameOptimizationProfileRepository()
         profile = profiles.load(app_id)
-        mango_profiles = mangohud_repository or MangoHudProfileRepository(profiles.root)
-        mangohud_profile = mango_profiles.load(app_id)
-        mangohud_activation_owner = (
-            "per_application_config"
-            if mangohud_profile.enabled and mangohud_profile.executable_path
-            else "steam_environment"
-            if mangohud_profile.enabled
-            else "none"
-        )
         optiscaler_profiles = optiscaler_repository or OptiScalerProfileRepository(
             profiles.root
         )
@@ -727,18 +721,19 @@ def main(
             )
         measurement_environment: dict[str, str] = {}
         if baseline_session is not None:
-            measurement_environment = sessions.environment(baseline_session)
+            from .services.versehud import GUARDED, GUARDS, PROTECTED, UNAVAILABLE
+            protected = app_id in GUARDED or any(GUARDS.search(Path(arg).name) for arg in game_argv)
+            if not protected:
+                measurement_environment = sessions.environment(baseline_session)
+            if not measurement_environment:
+                sessions.fail(app_id, PROTECTED if protected else UNAVAILABLE,
+                              baseline_session.id, baseline_session.runner_token)
+                baseline_session = None
         fg_resolved = frame_generation_resolve(app_id, profiles.root,
             inherited={**steam_environment, **proton_environment}, gamescope=use_gamescope)
         fg_environment, fg_prefix = fg_resolved.environment, fg_resolved.prefix
         plan = OptimizationLaunchPlanner().build(
             profile, game_argv, gamemode=gamemode, gamescope=gamescope,
-            mangohud_fps_limit=(
-                None
-                if baseline_session is not None
-                or (use_gamescope and profile.target_fps_mode != "unlimited")
-                else mangohud_profile.fps_limit
-            ),
             optiscaler_override=optiscaler_override,
             post_processing_environment=optional_launch_environment(app_id, profiles.root),
             frame_generation_environment=fg_environment,
@@ -749,21 +744,14 @@ def main(
             existing_wine_overrides=steam_environment.get("WINEDLLOVERRIDES", ""),
             proton_environment=proton_environment,
             existing_environment=steam_environment,
-            mangohud_activation_owner=(
-                "measurement_session" if baseline_session else mangohud_activation_owner
-            ),
             measurement_environment=measurement_environment,
-            # With --mangoapp the generated per-game MangoHud profile is still
-            # the configuration MangoHud reads.
-            mangohud_config_path=(
-                mango_profiles.config_path(app_id)
-                if mangohud_profile.enabled and mango_profiles.config_path(app_id).is_file()
-                else ""
-            ),
             # Steam games run inside the Steam Linux Runtime container.
             gamemode_preload_client=True,
         )
-        plan = aqueous.wrap_plan(plan, scope, app_id, root=profiles.root, prepare_host=not plan_only)
+        plan = aqueous.wrap_plan(
+            plan, scope, app_id, root=profiles.root, environment=steam_environment,
+            prepare_host=not plan_only,
+        )
         print(
             f"game-optimization-run: LaunchPlan AppID={app_id} Steam command: "
             f"{shlex.join(plan.steam_command)}",
@@ -818,7 +806,6 @@ def main(
             ],
             "fpsLimitOwner": plan.fps_limit_owner,
             "fpsLimit": plan.fps_limit or 0,
-            "mangoHudActivationOwner": plan.mangohud_activation_owner,
             "executionTransport": (
                 "steam-host-runner" if host_launch_directory is not None else "native"
             ),
@@ -887,7 +874,7 @@ def main(
             return 0
         if in_flatpak and host_launch_directory is None:
             raise ValueError(
-                "the installed host runner is outdated; reopen Game Optimization Linux "
+                "the installed host runner is outdated; reopen GameOpti "
                 "to refresh it before launching the game"
             )
         if scope["selected"] == "aqueous" and not scope["active"]:

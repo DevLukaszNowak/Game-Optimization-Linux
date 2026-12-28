@@ -18,8 +18,10 @@ from typing import Any, Mapping
 
 from ..models import GameOptimizationProfile, Launcher, OptimizationAnalysis
 from ..services import aqueous, measured_optimization as mo
+from ..services.upscaling_support import supports_upscaling
 from ..services.measured_optimization import fingerprint as fpmod
 from ..services.measured_optimization import manual as manual_mod
+from ..services.game_settings import diagnosis_ids
 from ..services.measured_optimization.metrics import SessionMetrics
 from ..services.performance_session import ACTIVE_SESSION_STATUSES
 
@@ -113,7 +115,7 @@ class MeasuredOptimizationController:
         try:
             if self._app._optimization_controller._selected_executable(game, key):
                 return "", {}
-            resolution = self._app._mangohud_launch_integration.executable_resolver.resolve(game)
+            resolution = self._app._executable_resolver.resolve(game)
         except Exception:  # noqa: BLE001 - reported as missing
             return "executable_missing", {}
         if resolution.status == "ambiguous":
@@ -183,12 +185,6 @@ class MeasuredOptimizationController:
             "compositor": scope["effective"],
             "fpsLimit": (profile.target_fps if profile.target_fps_mode != "unlimited" else 0),
         }
-        try:
-            hud = self._app._mangohud_repository.load(key)
-            result["mangohud"] = bool(hud.enabled)
-            result["mangohudFpsLimit"] = hud.fps_limit or 0
-        except (OSError, ValueError):
-            result["mangohud"] = fpmod.UNKNOWN
         result["upscaler"] = "None"
         try:
             opti = self._app._optiscaler_service.profile_repository.load(key)
@@ -252,6 +248,21 @@ class MeasuredOptimizationController:
             gpu = gpu_path(game_key(game), self._games_root)
             files["gpu-memory.json"] = hashlib.sha256(gpu.read_bytes()).hexdigest() if gpu.is_file() else None
         return frozenset(keys), tuple(programs), files
+
+    def _user_frame_limiter(self, game: Any) -> str:
+        """A frame limit the user set in the launch environment or wrapper."""
+        found: list[str] = []
+        try:
+            from ..services.custom_launch import CustomLaunchRepository, launch_key
+            custom = CustomLaunchRepository(self._games_root).load(launch_key(game))
+            found.append(mo.candidates.user_frame_limiter(custom.active_environment(), custom.active_wrapper()))
+        except Exception:  # noqa: BLE001 - no custom launch identity
+            pass
+        configuration = self._manual(game).get("configuration")
+        if configuration is not None:
+            found.append(mo.candidates.user_frame_limiter(
+                dict(configuration.environment), configuration.runner_command))
+        return next((name for name in found if name), "")
 
     def fingerprint(self, game: Any, key: str) -> fpmod.RunFingerprint:
         analysis = self._analysis(game)
@@ -397,23 +408,38 @@ class MeasuredOptimizationController:
             explicit_experiments=bool(goal.get("explicitExperiments")),
             category=profile.game_category if profile.manual_overrides.get("category") else "unknown",
             launcher_integration_active=integration,
-            user_environment=self._user_launch(game)[0], user_programs=self._user_launch(game)[1])
+            findings=diagnosis_ids(analysis.bottleneck) if (analysis := self._analysis(game)) else (),
+            user_environment=self._user_launch(game)[0], user_programs=self._user_launch(game)[1],
+            user_frame_limiter=self._user_frame_limiter(game),
+            upscaling_supported=self.upscaling_supported(game))
 
-    def busy_reason(self, game: Any, key: str, *, allow_recording: bool = False) -> str:
+    def upscaling_supported(self, game: Any) -> bool:
+        analysis = self._analysis(game)
+        settings = getattr(analysis, "settings", None)
+        return supports_upscaling(
+            game, getattr(self._app._game_settings_advisor, "knowledge", None),
+            tuple(item.id for item in getattr(settings, "detected", ()) if item.adapter != "generic"))
+
+    def busy_reason(self, game: Any, key: str, *, allow_recording: bool = False, fresh: bool = True) -> str:
         session = self._app._baseline_sessions.load(key)
         if not allow_recording and session is not None and session.status in ACTIVE_SESSION_STATUSES:
             return "A recording is active for this game"
         if game.update_in_progress:
             return "Steam is updating the game"
+        unknown = "Cannot confirm that the game is closed"
+        detector = self._app._optimization_controller._process_detector()
+        if detector is None:
+            return unknown
+        if fresh:  # never write on a cached answer
+            detector.invalidate(game.id)
         if manual_mod.is_manual(game):
             if game.id in getattr(self._app, "_manual_launch_jobs", {}) and not allow_recording:
                 return "The game is running"
             if self._app._optimization_controller._manual_game_running(game)[0]:
                 return "The game is running"
-        else:
-            detector = self._app._optimization_controller._process_detector()
-            if detector is not None and detector.game_process_running(game.id) is True:
-                return "The game is running"
+        running = detector.game_process_running(game.id)
+        if running is not False:
+            return "The game is running" if running else unknown
         if game.launcher in (Launcher.HEROIC, Launcher.LUTRIS):
             try:
                 if self._app._launcher_integration.launcher_running(game) is True:
@@ -457,6 +483,7 @@ class MeasuredOptimizationController:
         state = str(workflow.get("state") or "")
         result: dict[str, Any] = {"success": True, "gameId": game.id, "key": key, "support": mo.support(kind, code),
                                   "goals": list(mo.GOALS), "floorGoals": list(FLOOR_GOALS),
+                                  "upscalingSupported": self.upscaling_supported(game),
                                   "workflow": workflow, "active": state in mo.ACTIVE,
                                   "matrix": [mo.support(*row) for row in mo.MATRIX]}
         step = mo.step_index(state) if workflow else 0
@@ -499,7 +526,7 @@ class MeasuredOptimizationController:
         result["recording"] = ({"sessionId": session.id, "status": session.status, "error": session.error}
                                if session is not None and linked and session.id == linked else
                                {"sessionId": linked, "status": "missing" if linked else ""})
-        result["busy"] = self.busy_reason(game, key, allow_recording=True) if code == "" else ""
+        result["busy"] = self.busy_reason(game, key, allow_recording=True, fresh=False) if code == "" else ""
         if fp is not None and code == "" and workflow and state in ("baseline_ready",):
             ctx = self.candidate_context(game, key, workflow, fp)
             tested = mo.tested_candidates(document["history"], scope, ctx.goal)
@@ -641,7 +668,9 @@ class MeasuredOptimizationController:
             from ..services.gpu_memory import load_profile as gpu_profile
             current = gpu_profile(self._gpu_key(key), self._games_root)
             values = {"priority": bool(current.get("priority")), "pressure": str(current.get("pressure") or "default"),
-                      "api": str(current.get("api") or "auto"), "region": str(current.get("region") or ""), **gpu}
+                      "api": str(current.get("api") or "auto"), "region": str(current.get("region") or ""),
+                      "smartScope": bool(current.get("smartScope")),
+                      "smartMode": str(current.get("smartMode") or "monitor"), **gpu}
             self._app._gpu_memory_service.apply(game, values)
 
     def _sync_launcher(self, game: Any) -> None:
@@ -734,9 +763,12 @@ class MeasuredOptimizationController:
             launcher_status = {}
             if game.launcher is Launcher.HEROIC:
                 launcher_status = dict(self._app._launcher_integration.status(game))
-            result = self._app._optimization_controller.recordOptimizationComparison(game.id)
+            # A measured run always needs a new recording, including the confirmation run.
+            result = self._app._optimization_controller.recordOptimizationComparison(game.id, retry=True)
             if not result.get("success"):
                 return result
+            if result.get("reused"):
+                return {"success": False, "error": "The current measurement is being saved."}
             session_id = str((result.get("baselineSession") or {}).get("id") or "")
             next_state = "candidate_applied" if workflow["state"] == "awaiting_confirmation" else None
             if next_state:
@@ -752,7 +784,8 @@ class MeasuredOptimizationController:
     def _metrics_for(self, key: str, session: Any, context: Mapping[str, Any]) -> tuple[dict[str, Any] | None, str]:
         log = mo.find_session_log(Path(session.log_directory))
         if log is None:
-            return None, "MangoHud did not write a log for this session"
+            from ..services.versehud import UNAVAILABLE
+            return None, UNAVAILABLE
         summary = None
         try:
             report = json.loads(self._app._runner_report_path(key).read_text(encoding="utf-8"))

@@ -13,6 +13,8 @@ Item {
     property var capabilities: ({})
     property var capabilityNotices: []
     signal optiScalerRequested()
+    signal optimizeRequested()
+    property bool canOptimize: false
     readonly property string gameId: String(value(["id"], ""))
     readonly property bool demoMode: Boolean(controller && controller.demoMode)
     readonly property bool localGame: Boolean(value(["localGame"], false))
@@ -56,6 +58,17 @@ Item {
     readonly property bool analysisActive: ["queued", "analyzing", "running", "paused"].indexOf(analysisStatus.toLowerCase()) >= 0
     readonly property bool reportAvailable: String(reportValue(["summary"], "")).length > 0
 
+    // Feature and backup names are feminine in Polish ("Dostępna", not "Dostępne").
+    function featureState(raw) {
+        switch (String(raw).toLowerCase()) {
+        case "available": return qsTr("Available", "feature")
+        case "unavailable": return qsTr("Unavailable", "feature")
+        case "unsupported": return qsTr("Unsupported", "feature")
+        case "not checked": return qsTr("Not checked", "feature")
+        }
+        return App.I18n.status(raw)
+    }
+
     ScrollView {
         id: scroll
         anchors.fill: parent
@@ -67,47 +80,42 @@ Item {
             width: scroll.availableWidth
             spacing: 14
 
-            GridLayout {
+            AppButton {
+                objectName: "optimizeThisGame"
+                text: qsTr("Optimize this game")
+                kind: "primary"
+                enabled: tab.canOptimize
+                onClicked: tab.optimizeRequested()
+            }
+
+            SurfaceCard {
                 Layout.fillWidth: true
-                columns: tab.width >= 950 ? 4 : 2
-                rowSpacing: 10
-                columnSpacing: 10
+                padding: 18
 
-                MetricTile {
-                    Layout.fillWidth: true
-                    wrapValue: true
-                    label: qsTr("Logical size")
-                    value: tab.value(["logicalSize", "size"], "-")
-                    iconSource: App.UiIcons.overviewLogicalSize
-                    tone: App.Theme.info
-                }
+                contentItem: ColumnLayout {
+                    spacing: 8
 
-                MetricTile {
-                    Layout.fillWidth: true
-                    wrapValue: true
-                    label: qsTr("Physical size")
-                    value: App.I18n.status(tab.value(["physicalSize"], "-"))
-                    iconSource: App.UiIcons.overviewPhysicalSize
-                    tone: App.Theme.secondary
-                }
+                    Label {
+                        text: qsTr("Game information")
+                        color: App.Theme.text
+                        font.pixelSize: 17
+                        font.weight: Font.Bold
+                    }
 
-                MetricTile {
-                    Layout.fillWidth: true
-                    wrapValue: true
-                    label: qsTr("Space saved")
-                    value: App.I18n.status(tab.value(["savedSpace"], "0 GB"))
-                    iconSource: App.UiIcons.overviewSavedSpace
-                    tone: App.Theme.success
-                }
+                    LabeledValue {
+                        Layout.fillWidth: true
+                        label: qsTr("Installation path")
+                        value: tab.value(["path", "installPath"], "-")
+                        mono: true
+                        wrap: true
+                    }
 
-                MetricTile {
-                    Layout.fillWidth: true
-                    wrapValue: true
-                    label: qsTr("Optimization profile")
-                    value: App.I18n.profile(
-                               tab.value(["optimizationStatus"], qsTr("Not configured")))
-                    iconSource: App.UiIcons.overviewOptimizationProfile
-                    tone: App.Theme.warning
+                    LabeledValue {
+                        Layout.fillWidth: true
+                        visible: String(tab.value(["status"], "ready")).toLowerCase() !== "ready"
+                        label: qsTr("Game status")
+                        value: App.I18n.status(tab.value(["status"], "ready"))
+                    }
                 }
             }
 
@@ -116,56 +124,6 @@ Item {
                 columns: tab.width >= 920 ? 2 : 1
                 rowSpacing: 12
                 columnSpacing: 12
-
-                SurfaceCard {
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: 222
-                    padding: 18
-
-                    contentItem: ColumnLayout {
-                        spacing: 12
-
-                        Label {
-                            text: qsTr("Game information")
-                            color: App.Theme.text
-                            font.pixelSize: 17
-                            font.weight: Font.Bold
-                        }
-
-                        LabeledValue {
-                            Layout.fillWidth: true
-                            label: qsTr("Launcher")
-                            value: tab.value(["launcher"], qsTr("Manual"))
-                        }
-
-                        Divider { Layout.fillWidth: true }
-
-                        LabeledValue {
-                            Layout.fillWidth: true
-                            label: qsTr("Installation path")
-                            value: tab.value(["path", "installPath"], "-")
-                            mono: true
-                        }
-
-                        Divider { Layout.fillWidth: true }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Filesystem")
-                                value: tab.value(["filesystem"], qsTr("Unknown"))
-                                mono: true
-                            }
-                            LabeledValue {
-                                Layout.fillWidth: true
-                                label: qsTr("Game status")
-                                visible: String(tab.value(["status"], "ready")).toLowerCase() !== "ready"
-                                value: App.I18n.status(tab.value(["status"], "ready"))
-                            }
-                        }
-                    }
-                }
 
                 SurfaceCard {
                     Layout.fillWidth: true
@@ -207,8 +165,8 @@ Item {
                                 font.pixelSize: App.Theme.fontBody
                             }
                             StatusBadge {
-                                text: App.I18n.status(tab.value(["backupStatus"], "not checked"))
-                                status: text
+                                text: tab.featureState(tab.value(["backupStatus"], "not checked"))
+                                status: String(tab.value(["backupStatus"], "not checked"))
                             }
                         }
 
@@ -230,6 +188,16 @@ Item {
                             }
                         }
                     }
+                }
+
+                OptiScalerSummaryCard {
+                    objectName: "optiScalerSummaryCard"
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: 222
+                    Layout.alignment: Qt.AlignTop
+                    controller: tab.controller
+                    gameData: tab.gameData
+                    onOpenRequested: tab.optiScalerRequested()
                 }
             }
 
@@ -313,16 +281,14 @@ Item {
 
                     GridLayout {
                         Layout.fillWidth: true
-                        columns: tab.width >= 870 ? 4 : 2
+                        columns: tab.width >= 870 ? 2 : 1
                         rowSpacing: 8
                         columnSpacing: 8
 
                         Repeater {
                             model: [
-                                { "name": qsTr("Btrfs compression"), "status": tab.value(["compressionAvailable"], false) ? qsTr("Available") : qsTr("Unsupported") },
-                                { "name": qsTr("Optimization"), "status": App.I18n.status(tab.capabilities.optimization ? (tab.capabilities.optimization.available ? "available" : "unavailable") : "not checked") },
-                                { "name": "OptiScaler", "status": App.I18n.status(tab.capabilities.optiscaler ? (tab.capabilities.optiscaler.available ? "available" : "unavailable") : "not checked") },
-                                { "name": "MangoHud", "status": App.I18n.status(tab.capabilities.mangohud ? (tab.capabilities.mangohud.available ? "available" : "unavailable") : "not checked") }
+                                { "name": qsTr("Btrfs compression"), "status": tab.featureState(tab.value(["compressionAvailable"], false) ? "available" : "unsupported") },
+                                { "name": qsTr("Optimization"), "status": tab.featureState(tab.capabilities.optimization ? (tab.capabilities.optimization.available ? "available" : "unavailable") : "not checked") }
                             ]
 
                             delegate: Rectangle {
@@ -346,7 +312,7 @@ Item {
                                     Label {
                                         Layout.fillWidth: true
                                         text: modelData.status
-                                        color: App.Theme.statusColor(modelData.status)
+                                        color: App.Theme.text
                                         font.pixelSize: App.Theme.fontCaption
                                         font.weight: Font.Bold
                                         elide: Text.ElideRight
@@ -357,16 +323,6 @@ Item {
                     }
                 }
             }
-
-            OptiScalerSummaryCard {
-                objectName: "optiScalerSummaryCard"
-                Layout.fillWidth: true
-                controller: tab.controller
-                gameData: tab.gameData
-                onOpenRequested: tab.optiScalerRequested()
-            }
-
-
 
             Label {
                 Layout.fillWidth: true
@@ -435,12 +391,12 @@ Item {
                         LabeledValue {
                             Layout.fillWidth: true
                             label: qsTr("Scanned")
-                            value: qsTr("%1 GB").arg(tab.reportValue(["scanned_size_gb", "scannedSizeGb"], "-"))
+                            value: qsTr("%1 GiB").arg(App.I18n.decimal(tab.reportValue(["scanned_size_gb", "scannedSizeGb"], "-")))
                         }
                         LabeledValue {
                             Layout.fillWidth: true
                             label: qsTr("Estimated saving")
-                            value: qsTr("%1 GB").arg(tab.reportValue(["estimated_savings_gb", "estimatedSavingsGb"], "-"))
+                            value: qsTr("%1 GiB").arg(App.I18n.decimal(tab.reportValue(["estimated_savings_gb", "estimatedSavingsGb"], "-")))
                         }
                     }
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101318">
+  <meta name="theme-color" content="#0d0e10">
   <meta name="description" content="Compress a game where Steam installed it. Btrfs stores eligible file data with Zstandard and reads it transparently.">
   <title>Native Btrfs compression | GameOpti</title>
   <link rel="icon" href="assets/logo.png" type="image/png">
@@ -16,12 +16,12 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
-      <a href="features.html">Features</a>
-      <a href="comparisons.html">Comparisons</a>
-      <a href="technologies.html">Technologies</a>
-      <a href="documentation.html">Documentation</a>
+        <a href="features.html">Features</a>
+        <a href="comparisons.html">Comparisons</a>
+        <a href="technologies.html">Technologies</a>
+        <a href="documentation.html">Documentation</a>
       </nav>
-      <a class="header-download button button-small" href="index.html#download">Download</a>
+      <a class="button button-small" href="index.html#download">Download</a>
     </div>
   </header>
   <main id="content">
@@ -51,29 +51,23 @@
         <section id="workflow">
           <h2>Analyze, choose a profile and verify</h2>
 <ol class="steps">
-            <li>Open the game’s <strong>Compression</strong> tab. Check that the detected filesystem is <strong>btrfs</strong>. In the 2.6.0 Beta, the <strong>Auto</strong> method selector displays the chosen method. For an ordinary Btrfs library it normally chooses native compression.</li>
+            <li>Open the game’s <strong>Compression</strong> tab. Check that the detected filesystem is <strong>btrfs</strong>. GameOpti picks the method from the filesystem and shows it under <strong>Auto selects</strong>. For an ordinary Btrfs library it chooses native compression. <strong>Change compression engine</strong> lets you pick another.</li>
             <li>Run <strong>Analyze compression</strong> to estimate the benefit and see how much data could be rewritten. Analysis reads samples and checks the library state. Review the space estimate and shared-extent warnings.</li>
             <li>Let Steam finish library updates, then close Steam and the game. Keep them closed until verification finishes. Pick a compression level. If the estimate justifies the rewrite, choose <strong>Compress Game</strong> and review the confirmation.</li>
-            <li>For a before-and-after result, have host <code>compsize</code> and the Polkit helper ready before starting the rewrite. GameOpti attempts the measurement during compression. Use <strong>Verify compression</strong> afterwards to check the current state and review the operation in the history. Steam’s file verification is a separate check for missing or damaged game files.</li>
+            <li>For a before-and-after result, have host <code>compsize</code> installed. Flatpak and installs with the measurement helper measure during compression and may ask for the administrator password. A native install without the helper does not ask during manual compression, so press <strong>Exact measurement</strong> before and after. Compression works without <code>compsize</code>. Use <strong>Verify compression</strong> afterwards for a basic check of the current state and review the operation in the history. Steam’s file verification is a separate check for missing or damaged game files.</li>
           </ol>
           <dl class="details-list">
             <dt>Fast</dt><dd>Zstandard level 1. Favor a shorter rewrite.</dd>
             <dt>Balanced</dt><dd>Zstandard level 3. Start here if you want a fixed profile.</dd>
             <dt>Maximum</dt><dd>Zstandard level 9. Try it when the sampled gain warrants more CPU time.</dd>
-            <dt>Auto level</dt><dd>Use sampled data to choose a level. The method selector and the level selector are separate controls in the preview.</dd>
+            <dt>Auto level</dt><dd>Use sampled data to choose a level. The method selector and the level selector are separate controls.</dd>
           </dl>
-          <figure>
-            <a class="capture-link" href="assets/cyberpunk-btrfs.webp" aria-label="Open the full-size Btrfs screenshot">
-              <img src="assets/cyberpunk-btrfs.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="The Compression tab detecting Btrfs in a Cyberpunk 2077 test library and selecting native compression">
-            </a>
-            <figcaption>Native Btrfs selected on a Btrfs test volume.</figcaption>
-          </figure>
         </section>
         <section id="measurement">
           <h2>Read the disk-space figures</h2>
 <dl class="details-list">
             <dt>Game file size</dt><dd>The size of the files as applications see them. It can stay the same after a successful compression.</dd>
-            <dt>Physical usage</dt><dd>The disk space used by extents referenced by the game. Exact before-and-after measurement needs host <code>compsize</code> and the required permission helper.</dd>
+            <dt>Physical usage</dt><dd>The disk space used by extents referenced by the game. Exact measurement needs host <code>compsize</code> and administrator access. If it cannot run, GameOpti shows the reason.</dd>
             <dt>Space reclaimed</dt><dd>The difference between measured physical usage before and after the operation. Without comparable measurements, use the estimates as planning figures.</dd>
             <dt>Filesystem free space</dt><dd>A separate figure for the entire filesystem, affected by snapshots, sharing and unrelated writes.</dd>
           </dl>
@@ -83,7 +77,13 @@
         <section id="recovery">
           <h2>Library recovery and other methods</h2>
 <p>Native compression changes the storage encoding of regular files. Btrfs decodes them on read. Once extents are rewritten, <strong>Restore regular files</strong> does not undo that rewrite. Keep a backup for recovery of important mods or other irreplaceable files.</p>
-          <p><strong>SquashFS with a writable layer</strong> is a separate preview method for supported Steam libraries. It creates an archive, mounts a writable view and keeps a recovery copy. Its restore operation returns that library to a regular directory. An archive’s size in the SquashFS benchmark does not predict the savings of native Btrfs on that game.</p>
+          <p><strong>SquashFS with a writable layer</strong> is the method for native (non-Flatpak) Steam libraries on ext4 and XFS. It needs <code>squashfuse</code>, <code>fuse-overlayfs</code> and FUSE 3 on the system, plus <code>squashfs-tools</code> for native packages of GameOpti. The app lists what is missing. It creates an archive, mounts a writable view and keeps a recovery copy. Its restore operation returns that library to a regular directory. An archive’s size in the SquashFS benchmark does not predict the savings of native Btrfs on that game.</p>
+          <figure>
+          <a class="capture-link" href="assets/screens/compression.webp" aria-label="Open the full-size screenshot: Compression tab for Grand Theft Auto IV on ext4, with SquashFS selected automatically">
+            <img src="assets/screens/compression.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="Compression tab for Grand Theft Auto IV on ext4, with SquashFS selected automatically">
+          </a>
+          <figcaption>The Compression tab on an ext4 library, where GameOpti selects SquashFS.</figcaption>
+        </figure>
           <p><a href="documentation.html#compression">Compression and recovery guide</a> · <a href="comparisons.html#btrfs">How to compare native Btrfs results</a></p>
         </section>
       </div>
@@ -91,10 +91,11 @@
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <p>GameOpti by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a>. Game titles and cover art belong to their respective owners.</p>
       <div class="footer-links">
-        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">2.6.0 Beta release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0">2.7.0 release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD</a>
         <a href="https://paypal.me/lukaszNowakPL">Donate</a>
       </div>
     </div>

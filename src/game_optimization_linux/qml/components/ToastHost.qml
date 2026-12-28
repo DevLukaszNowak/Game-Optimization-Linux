@@ -6,6 +6,8 @@ import ".." as App
 Item {
     id: host
 
+    property real bottomInset: 0
+
     function show(message, tone, duration) {
         toastModel.append({
             "message": String(message || "Done"),
@@ -47,17 +49,19 @@ Item {
 
     ListModel { id: toastModel }
 
-    ListView {
-        anchors.fill: parent
-        anchors.margins: 20
-        interactive: false
+    // Toasts stack in the bottom-right corner of the work area, above any
+    // bottom action bar, so they never cover the sidebar.
+    Column {
+        objectName: "toastStack"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: 18
+        anchors.bottomMargin: 18 + host.bottomInset
+        width: Math.min(390, parent.width - 36)
         spacing: 10
-        verticalLayoutDirection: ListView.BottomToTop
-        model: toastModel
 
-        add: Transition {
-            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: App.Theme.animationNormal }
-        }
+        Repeater {
+            model: toastModel
 
         delegate: Rectangle {
             id: toast
@@ -66,13 +70,12 @@ Item {
             required property string tone
             required property real duration
 
-            width: Math.min(390, ListView.view.width)
+            width: parent.width
             height: Math.max(58, toastRow.implicitHeight + 22)
-            x: ListView.view.width - width
             radius: App.Theme.radiusMedium
             color: App.Theme.surfaceRaised
             border.width: 1
-            border.color: host.colorFor(tone)
+            border.color: App.Theme.borderStrong
 
             RowLayout {
                 id: toastRow
@@ -101,8 +104,10 @@ Item {
                 }
 
                 IconButton {
+                    symbol: "×"
                     iconSource: App.UiIcons.actionCancel
                     toolTip: qsTr("Dismiss")
+                    Accessible.name: toolTip
                     onClicked: toastModel.remove(toast.index)
                 }
             }
@@ -117,5 +122,6 @@ Item {
             }
 
         }
+    }
     }
 }

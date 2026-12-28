@@ -1,8 +1,4 @@
-"""Measurement contract: metrics of one recorded session from its MangoHud log.
-
-MangoHud writes one row per ``log_interval`` (100 ms in GameOpti recordings),
-so frame statistics are computed from periodic samples, not from every frame.
-"""
+"""Frame and sensor statistics for VerseHUD and historical recordings."""
 
 from __future__ import annotations
 
@@ -21,8 +17,13 @@ MIN_SAMPLES = 300
 # and at least 8 ms longer than it (both conditions, stated in every result).
 STUTTER_FACTOR = 2.0
 STUTTER_MIN_EXTRA_MS = 8.0
+# With every frame recorded the rule is the one of VerseHUD: against the 30 frames around it.
+FRAME_FACTOR = 2.5
+FRAME_EXTRA_MS = 4.0
 
 METRIC_KEYS = (
+    "gpuHotspotC", "vramTemperatureC", "gpuFanRpm", "gpuFanPercent", "memoryClockMhz", "gameCpuPercent",
+    "gameRamMb", "gameVramMb", "busiestCorePercent",
     "averageFps", "onePercentLowFps", "p50FrametimeMs", "p95FrametimeMs", "p99FrametimeMs",
     "stuttersPerMinute", "vramMb", "gttMb", "ramMb", "gpuLoad", "cpuLoad", "gpuClockMhz",
     "cpuClockMhz", "gpuTempC", "cpuTempC", "gpuPowerW", "cpuPowerW",
@@ -58,16 +59,22 @@ class SessionMetrics:
         return (self.samples >= MIN_SAMPLES and self.gameplay_seconds is not None
                 and self.gameplay_seconds >= MIN_GAMEPLAY_SECONDS and not self.issues)
 
+    @property
+    def recorder(self) -> str:
+        return "VerseHUD" if self.source.endswith(".gobench") else "MangoHud"
+
     def value(self, name: str) -> float | None:
         return self.values.get(name)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"source": self.source, "totalSamples": self.total_samples, "samples": self.samples,
+        return {"recorder": self.recorder, "source": self.source, "totalSamples": self.total_samples, "samples": self.samples,
                 "warmupSeconds": self.warmup_seconds, "gameplaySeconds": _round(self.gameplay_seconds, 1),
                 "sampleIntervalMs": _round(self.sample_interval_ms, 1), "fpsKind": self.fps_kind,
                 "values": {key: _round(self.values.get(key)) for key in METRIC_KEYS},
                 "stutterCount": self.stutter_count, "stutterThresholdMs": _round(self.stutter_threshold_ms),
-                "stutterRule": f"frame time >= {STUTTER_FACTOR:g}x median and >= median + {STUTTER_MIN_EXTRA_MS:g} ms",
+                "stutterRule": (f"frame time >= {FRAME_FACTOR:g}x median of the frames around it and >= median + {FRAME_EXTRA_MS:g} ms"
+                                if self.recorder == "VerseHUD" else
+                                f"frame time >= {STUTTER_FACTOR:g}x median and >= median + {STUTTER_MIN_EXTRA_MS:g} ms"),
                 "issues": list(self.issues), "sufficient": self.sufficient, "gttSource": self.gtt_source,
                 "minimums": {"gameplaySeconds": MIN_GAMEPLAY_SECONDS, "samples": MIN_SAMPLES},
                 **dict(self.extra)}
@@ -93,15 +100,42 @@ def session_metrics(path: Path, *, frame_generation_active: bool = False,
     """Metrics after the warm-up and without the last seconds (exit to menu)."""
 
     source, rows = MangoHudLogParser().read_samples(Path(path))
+    return summarize(source, rows, frame_generation_active=frame_generation_active,
+                     gpu_memory_summary=gpu_memory_summary, warmup_seconds=warmup_seconds)
+
+
+def trimmed(rows, warmup_seconds=WARMUP_SECONDS):
+    start, end = rows[0]["time"], rows[-1]["time"]
+    return [row for row in rows if row.get("frametime", 0) > 0
+            and start + warmup_seconds <= row["time"] <= end - TAIL_SECONDS]
+
+
+def count_stutters(frametimes: list[float]) -> int:
+    """Frames that stand out from the 30 around them, as VerseHUD counts them.
+
+    Compared with the whole session, every frame of a demanding place would
+    count when the recording also holds a menu with a much higher frame rate.
+    """
+    found = 0
+    for i, value in enumerate(frametimes):
+        if value < FRAME_EXTRA_MS:
+            continue
+        around = frametimes[max(0, i - 15):i] + frametimes[i + 1:i + 16]
+        if len(around) >= 2:
+            middle = median(around)
+            found += value >= FRAME_FACTOR * middle and value - middle >= FRAME_EXTRA_MS
+    return found
+
+
+def summarize(source, rows, *, frame_generation_active=False, gpu_memory_summary=None,
+              warmup_seconds=WARMUP_SECONDS) -> SessionMetrics:
     issues: list[str] = []
     times = [row.get("time") for row in rows]
     if not rows or any(value is None for value in times):
         issues.append("timestamps_missing")
         usable = [row for row in rows if row.get("frametime", 0) > 0]
     else:
-        start, end = float(times[0]), float(times[-1])
-        usable = [row for row in rows if row.get("frametime", 0) > 0
-                  and start + warmup_seconds <= float(row["time"]) <= end - TAIL_SECONDS]
+        usable = trimmed(rows, warmup_seconds)
     frametimes = [row["frametime"] for row in usable]
     fps = [row["fps"] for row in usable if row.get("fps", 0) > 0]
     usable_times = [float(row["time"]) for row in usable if row.get("time") is not None]
@@ -109,7 +143,10 @@ def session_metrics(path: Path, *, frame_generation_active: bool = False,
     interval = (gameplay / (len(usable_times) - 1) * 1000) if gameplay and len(usable_times) > 1 else None
     middle = median(frametimes) if frametimes else None
     threshold = max(middle * STUTTER_FACTOR, middle + STUTTER_MIN_EXTRA_MS) if middle else None
-    stutters = sum(1 for value in frametimes if threshold is not None and value >= threshold)
+    if str(source).endswith(".gobench"):
+        threshold, stutters = None, count_stutters(frametimes)
+    else:  # a MangoHud log has a sample every 100 ms, neighbours are not consecutive frames
+        stutters = sum(1 for value in frametimes if threshold is not None and value >= threshold)
 
     def column(name: str) -> float | None:
         return _mean([row[name] for row in usable if name in row])
@@ -126,6 +163,8 @@ def session_metrics(path: Path, *, frame_generation_active: bool = False,
         "gpuTempC": column("gpu_temp"), "cpuTempC": column("cpu_temp"),
         "gpuPowerW": column("gpu_power"), "cpuPowerW": column("cpu_power"),
         "gttMb": None,
+        **{key: column(key) for key in ("gpuHotspotC", "vramTemperatureC", "gpuFanRpm", "gpuFanPercent",
+                                       "memoryClockMhz", "gameCpuPercent", "gameRamMb", "gameVramMb", "busiestCorePercent")},
     }
     # MangoHud logs 0 W when the sensor is unavailable: treat it as missing.
     for name in ("gpuPowerW", "cpuPowerW", "gpuClockMhz", "cpuClockMhz", "gpuTempC", "cpuTempC"):
@@ -146,9 +185,12 @@ def session_metrics(path: Path, *, frame_generation_active: bool = False,
 
 
 def find_session_log(log_directory: Path) -> Path | None:
-    """Largest MangoHud CSV of a session, excluding the summary file."""
+    """Prefer a session recording over legacy CSV files."""
 
     try:
+        recording = Path(log_directory) / "session.gobench"
+        if recording.is_file() and not recording.is_symlink():
+            return recording
         logs = [path for path in Path(log_directory).glob("*.csv")
                 if path.is_file() and not path.is_symlink() and not path.name.endswith("_summary.csv")]
     except OSError:

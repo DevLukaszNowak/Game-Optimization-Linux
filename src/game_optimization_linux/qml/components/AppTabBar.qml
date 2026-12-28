@@ -32,7 +32,14 @@ TabBar {
             : preferredWidths[index] * usableWidth / preferredWidth
     }
 
-    contentItem: Row { spacing: bar.spacing }
+    // Present the managed tab items instead of relying on their default visual parent.
+    contentItem: ListView {
+        model: bar.contentModel
+        currentIndex: bar.currentIndex
+        orientation: ListView.Horizontal
+        spacing: bar.spacing
+        interactive: false
+    }
 
     FontMetrics {
         id: labelMetrics
@@ -83,7 +90,15 @@ TabBar {
 
             background: Rectangle {
                 radius: App.Theme.radiusSmall
-                color: button.checked ? App.Theme.accentSoft : button.hovered ? App.Theme.surfaceHover : "transparent"
+                color: button.checked || button.hovered ? App.Theme.surfaceHover : "transparent"
+                Rectangle {
+                    visible: button.checked
+                    anchors.bottom: parent.bottom
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width - 16
+                    height: 2
+                    color: App.Theme.accent
+                }
                 border.width: button.visualFocus ? 2 : 0
                 border.color: App.Theme.accent
             }

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101318">
-  <meta name="description" content="Manage per-game launch settings, compress Steam installs and compare MangoHud sessions on Linux.">
-  <title>Game-Optimization-Linux | GameOpti</title>
+  <meta name="theme-color" content="#0d0e10">
+  <meta name="description" content="GameOpti is a Linux desktop app for Steam and Proton players: game settings, frametime recording, game file compression and per-game launch options.">
+  <title>GameOpti: tune and compress your Linux games</title>
   <link rel="icon" href="assets/logo.png" type="image/png">
   <link rel="stylesheet" href="assets/site.css">
 
@@ -16,126 +16,215 @@
     <div class="wrap header-inner">
       <a class="brand" href="index.html" aria-current="page"><img src="assets/logo.png" width="64" height="64" alt="">GameOpti</a>
       <nav class="nav" aria-label="Main">
-      <a href="features.html">Features</a>
-      <a href="comparisons.html">Comparisons</a>
-      <a href="technologies.html">Technologies</a>
-      <a href="documentation.html">Documentation</a>
+        <a href="features.html">Features</a>
+        <a href="comparisons.html">Comparisons</a>
+        <a href="technologies.html">Technologies</a>
+        <a href="documentation.html">Documentation</a>
       </nav>
-      <a class="header-download button button-small" href="#download">Download</a>
+      <a class="button button-small" href="#download">Download</a>
     </div>
   </header>
   <main id="content">
-<section class="hero" aria-labelledby="hero-title">
-      <div class="wrap hero-grid">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
         <div class="hero-copy">
-          <a class="release-link" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">Game Optimization Linux 2.6.0 Beta</a>
-          <h1 id="hero-title">Tune your Linux&nbsp;games</h1>
-          <p class="lede">Manage launch profiles, compress Steam games and compare frametime recordings. Save the settings once and launch the game from Steam.</p>
-          <div class="actions">
-            <a class="button button-primary" href="#download">Get GameOpti</a>
-            <a class="button" href="documentation.html">First Steam launch</a>
+          <h1 id="hero-title">Tune your Linux games, one at a time</h1>
+          <div>
+            <p class="lede">GameOpti is a desktop app for Steam and Proton players. Change game settings, record frame times and compress installed games, then keep launching from Steam.</p>
+            <div class="actions">
+              <a class="button button-primary" href="#download">Download 2.7.0</a>
+              <a href="documentation.html#steam">Set up your first game</a>
+            </div>
+            <p class="hero-note">Free and open source (GPL-3.0). Linux x86_64.</p>
           </div>
         </div>
-        <figure class="hero-media">
-          <a class="capture-link" href="assets/library.webp" aria-label="Open the full-size GameOpti library screenshot">
-            <img src="assets/library.webp" width="1440" height="1000" fetchpriority="high" alt="GameOpti showing Cyberpunk 2077, Elden Ring, Hades and The Witcher 3 with Steam covers in a Btrfs library">
+        <figure>
+          <a class="capture-link" href="assets/screens/library.webp" aria-label="Open the full-size screenshot: GameOpti game library with cover art for Cyberpunk 2077, Dying Light 2, Elden Ring and Grand Theft Auto V">
+            <img src="assets/screens/library.webp" width="1540" height="1000" fetchpriority="high" alt="GameOpti game library with cover art for Cyberpunk 2077, Dying Light 2, Elden Ring and Grand Theft Auto V">
           </a>
-          <figcaption>GameOpti preview with Steam cover art and a Btrfs test library.</figcaption>
+          <figcaption>The game library in GameOpti 2.7.0.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="section" aria-labelledby="tools-title">
       <div class="wrap">
-        <div class="section-head"><h2 id="tools-title">What you can do in GameOpti</h2><p><a href="features.html">Browse all features</a></p></div>
-        <div class="features">
-          <article class="feature">
-            <h3>Compress games in place</h3>
-            <p>On Btrfs, estimate how much space Zstandard could save and rewrite eligible files where Steam installed them. Check which results are measured and which are estimates.</p>
-            <a href="btrfs-compression.html">Native Btrfs compression</a>
-          </article>
-          <article class="feature">
-            <h3>Compare two runs</h3>
-            <p>Measure a baseline, change one setting and use the frametime graph to find when a spike occurred.</p>
-            <a href="comparisons.html">Measured comparisons</a>
-          </article>
-          <article class="feature">
-            <h3>Check what started</h3>
-            <p>See which upscaler and frame generation mode OptiScaler reported in the game's latest log.</p>
-            <a href="technologies.html#graphics">Upscaling and frame generation</a>
-          </article>
-          <article class="feature">
-            <h3>Manage CPU competition</h3>
-            <p>Smart GPU Scope can give the game more CPU weight when background tasks compete for time. The same panel reports the game’s separate GPU memory protection status.</p>
-            <a href="smart-gpu-scope.html">Smart GPU Scope and GPU memory</a>
-          </article>
-          <article class="feature">
-            <h3>Set up an Aqueous session</h3>
-            <p>Give a Steam game its own virtual resolution and choose how the nested window scales. Set the compositor’s renderer and the game’s GPU separately.</p>
-            <a href="aqueous.html">Aqueous setup and diagnostics</a>
-          </article>
-          <article class="feature">
-            <h3>Compress an ext4 library</h3>
-            <p>The 2.6.0 Beta can archive a game with SquashFS while exposing a writable Steam library. Check the host requirements, space for recovery and remount procedure first.</p>
-            <a href="documentation.html#squashfs">SquashFS and library recovery</a>
-          </article>
+        <div class="section-head">
+          <h2 id="tools-title">What you can do with a game</h2>
+          <p><a href="features.html">Browse all features</a></p>
         </div>
+        <article class="shot-row">
+          <div class="shot-text">
+            <h3>Change several settings at once</h3>
+            <div>
+            <p>Pick a Quality or Performance goal, tick the settings you want and apply them together. GameOpti backs up the file first.</p>
+            <p>It reads and writes settings files for Cyberpunk 2077, Dying Light 2 and compatible Unreal Engine games. In The Witcher 3 it can change only motion blur for now. In other games you change settings in the game menu.</p>
+            <p><a href="documentation.html#settings-analysis">How settings analysis works</a></p>
+            </div>
+          </div>
+          <figure>
+          <a class="capture-link" href="assets/screens/settings.webp" aria-label="Open the full-size screenshot: Game settings for Cyberpunk 2077 with three graphics settings ticked and an Apply selected button">
+            <img src="assets/screens/settings.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="Game settings for Cyberpunk 2077 with three graphics settings ticked and an Apply selected button">
+          </a>
+        </figure>
+        </article>
+        <article class="shot-row">
+          <div class="shot-text">
+            <h3>See where frames are lost</h3>
+            <div>
+            <p>Record a scene with the built-in VerseHUD engine, then compare two runs on a frametime chart. The diagnosis can name several causes, such as a processor limit and memory pressure.</p>
+            <p>Recording works with Vulkan games, including Direct3D through DXVK or VKD3D-Proton. OpenGL games are not recorded, and recording is off when GameOpti detects anti-cheat. For Lutris games, record with VerseHUD and import the file.</p>
+            <p><a href="documentation.html#measurements">Record and compare</a></p>
+            </div>
+          </div>
+          <figure>
+          <a class="capture-link" href="assets/screens/benchmark.webp" aria-label="Open the full-size screenshot: Benchmark view for Cyberpunk 2077 comparing two recordings on a frametime chart">
+            <img src="assets/screens/benchmark.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="Benchmark view for Cyberpunk 2077 comparing two recordings on a frametime chart">
+          </a>
+          <figcaption>Simulated recordings. They show the view, not a benchmark result.</figcaption>
+        </figure>
+        </article>
+        <article class="shot-row">
+          <div class="shot-text">
+            <h3>Get disk space back</h3>
+            <div>
+            <p>On Btrfs, GameOpti compresses game files in place with Zstandard. For native (non-Flatpak) Steam libraries on ext4 and XFS it builds a SquashFS image, which needs a few host tools. <a href="documentation.html#squashfs">SquashFS requirements</a></p>
+            <p>It detects the filesystem and picks the method. You can change it.</p>
+            <p><a href="documentation.html#compression">Compression and recovery</a></p>
+            </div>
+          </div>
+          <figure>
+          <a class="capture-link" href="assets/screens/compression.webp" aria-label="Open the full-size screenshot: Compression tab for Grand Theft Auto IV on ext4, with SquashFS selected automatically">
+            <img src="assets/screens/compression.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="Compression tab for Grand Theft Auto IV on ext4, with SquashFS selected automatically">
+          </a>
+        </figure>
+        </article>
+        <article class="shot-row">
+          <div class="shot-text">
+            <h3>Remaster textures (Beta)</h3>
+            <div>
+            <p>GTA IV Complete Edition can be processed as a whole, by texture category. Cyberpunk 2077 (needs WolvenKit), Quake and LibreQuake get a single sample texture for now, after a preview.</p>
+            <p>GameOpti keeps backups and restores the original files, unless they were changed after the installation.</p>
+            <p><a href="features.html#display">Graphics tools</a></p>
+            </div>
+          </div>
+          <figure>
+          <a class="capture-link" href="assets/screens/graphics.webp" aria-label="Open the full-size screenshot: Graphics tab for Grand Theft Auto IV with texture categories, marked Beta">
+            <img src="assets/screens/graphics.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="Graphics tab for Grand Theft Auto IV with texture categories, marked Beta">
+          </a>
+        </figure>
+        </article>
+        <article class="shot-row">
+          <div class="shot-text">
+            <h3>Light or dark</h3>
+            <div>
+            <p>Follow your system theme or choose one. The interface and built-in Help are available in English, Polish and Spanish.</p>
+            </div>
+          </div>
+          <figure>
+          <a class="capture-link" href="assets/screens/light.webp" aria-label="Open the full-size screenshot: GameOpti game library in the light theme">
+            <img src="assets/screens/light.webp" width="1540" height="1000" loading="lazy" decoding="async" alt="GameOpti game library in the light theme">
+          </a>
+        </figure>
+        </article>
+      </div>
+    </section>
+
+    <section class="section section-alt" aria-labelledby="launch-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="launch-title">Launch options for each game</h2>
+          <p>Save them once, connect the game to Steam and press Play there.</p>
+        </div>
+        <dl class="pairs">
+          <div><dt>Proton and GameMode</dt><dd>Set compatibility options for one game without touching the others.</dd></div>
+          <div><dt><a href="aqueous.html">Gamescope or Aqueous</a></dt><dd>Give a game its own resolution and scaling inside a nested window.</dd></div>
+          <div><dt><a href="technologies.html#graphics">Upscaling and frame generation</a></dt><dd>Set up OptiScaler, HelixSR or a frame generation layer in supported games.</dd></div>
+          <div><dt><a href="smart-gpu-scope.html">CPU priority and GPU memory</a></dt><dd>Give the game more processor time when other programs are busy, and protect its GPU memory on supported systems.</dd></div>
+        </dl>
       </div>
     </section>
 
     <section class="section" aria-labelledby="example-title" id="example">
       <div class="wrap split">
         <div>
-          <h2 id="example-title">Try it with Cyberpunk 2077</h2>
-          <ol class="steps">
-            <li>Close running games and wait for Steam downloads to finish. Open Cyberpunk 2077 in <strong>Games</strong>, then go to <strong>Overview → Steam connection</strong>. Choose <strong>Apply to Steam</strong> and confirm the account if prompted.</li>
-            <li>Reopen Steam and press <strong>Play</strong>. For the first run, leave your graphics and mod settings as they are.</li>
-            <li>Once the game starts normally, record a repeatable scene. Change one setting and repeat the scene. The 2.6.0 Beta lets you compare the saved sessions under <strong>Optimization → Auto optimization</strong> (also shown as <strong>Recommendations</strong>).</li>
-          </ol>
-          <a href="documentation.html#steam">Follow the Steam setup guide</a>
+          <h2 id="example-title">A first run with Cyberpunk 2077</h2>
+          <p>Start with the game as it is, so you know what each later change does.</p>
+          <div class="actions"><a href="documentation.html#steam">Follow the Steam setup guide</a></div>
         </div>
-        <figure>
-          <a class="capture-link" href="assets/cyberpunk-steam.webp" aria-label="Open the full-size Cyberpunk 2077 Steam connection screenshot">
-            <img src="assets/cyberpunk-steam.webp" width="1440" height="1000" loading="lazy" decoding="async" alt="Cyberpunk 2077 in GameOpti with Steam connection and Apply to Steam visible">
-          </a>
-          <figcaption>The Steam connection panel for Cyberpunk 2077 in the test library.</figcaption>
-        </figure>
+        <ol class="steps">
+          <li>Close running games and wait for Steam downloads to finish. Open Cyberpunk 2077 in <strong>Games</strong>, go to <strong>Overview → Steam connection</strong> and choose <strong>Apply to Steam</strong>.</li>
+          <li>Reopen Steam. In GameOpti, open <strong>Optimize → Benchmark</strong> and choose <strong>Record baseline</strong>. GameOpti starts the game.</li>
+          <li>Run the benchmark built into the game, then exit normally. Leave your graphics and mod settings as they are for this run.</li>
+          <li>Change your settings, choose <strong>Record comparison</strong> and repeat the same benchmark. The two sessions appear on one chart.</li>
+        </ol>
       </div>
     </section>
 
-    <section class="section" aria-labelledby="download-title" id="download">
+    <section class="section section-alt" aria-labelledby="versehud-title" id="versehud">
+      <div class="wrap split">
+        <div>
+          <h2 id="versehud-title">MangoHud and VerseHUD</h2>
+          <p>Since 2.7.0, GameOpti no longer manages MangoHud. For an on-screen overlay there is now a separate project, VerseHUD.</p>
+          <p>Your MangoHud installation and its config files stay as they are.</p>
+        </div>
+        <div>
+          <p>VerseHUD is a light performance overlay with built-in benchmarks and frametime analysis, in the spirit of CapFrameX and MSI Afterburner. GameOpti includes its recording engine, so recording a benchmark needs nothing extra.</p>
+          <div class="actions">
+            <a class="button" href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD website</a>
+            <a href="https://github.com/DevLukaszNowak/VerseHUD">VerseHUD on GitHub</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="plans-title" id="plans">
+      <div class="wrap split">
+        <div>
+          <h2 id="plans-title">Plans for 3.0</h2>
+          <p>This is the direction of the work. It is not a promise, and there is no date.</p>
+        </div>
+        <div class="plans">
+          <div>
+            <h3>Texture and graphics remaster</h3>
+            <p>It is in beta today. The goal is to make it work in many games on different engines. It is an ambitious goal, because each engine stores textures in its own way.</p>
+          </div>
+          <div>
+            <h3>Our own CPU optimization</h3>
+            <p>We are working on GameOpti's own way of sharing the processor between a game and background programs.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" aria-labelledby="download-title" id="download">
       <div class="wrap">
         <h2 id="download-title">Download GameOpti</h2>
-        <section class="download-channel" aria-labelledby="beta-title">
-          <h3 id="beta-title">2.6.0 Beta</h3>
-          <p class="download-note">AppImage, Flatpak, Fedora RPM and Arch package for Linux x86_64.</p>
+        <section aria-labelledby="release-title">
+          <p id="release-title" class="download-note">Version 2.7.0 for Linux x86_64. All files are on the GitHub release page.</p>
           <div class="actions">
-            <a class="button button-primary" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">Download 2.6.0 Beta</a>
-            <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.6.0/SHA256SUMS">Beta checksums</a>
-          </div>
-        </section>
-        <section class="download-channel" aria-labelledby="stable-title">
-          <h3 id="stable-title">2.4.0 Stable</h3>
-          <div class="downloads">
-            <a class="button" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/GameOpti-2.4.0-x86_64.flatpak">Stable Flatpak</a>
-            <a class="button" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/GameOpti-2.4.0-x86_64.AppImage">Stable AppImage</a>
-            <a class="button" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/gameopti-2.4.0-1-x86_64.pkg.tar.zst">Stable Arch package</a>
-          </div>
-          <div class="actions">
-            <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.4.0">2.4.0 Stable on GitHub</a>
-            <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.4.0/SHA256SUMS">Stable checksums</a>
+            <a class="button button-primary" href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0">Get 2.7.0 from GitHub</a>
             <a href="documentation.html#install">Installation guide</a>
+            <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/download/v2.7.0/SHA256SUMS">Checksums (SHA256SUMS)</a>
           </div>
+          <dl class="files">
+            <div><dt>Flatpak</dt><dd><code>GameOpti-2.7.0-x86_64.flatpak</code></dd></div>
+            <div><dt>AppImage</dt><dd><code>Game-Optimization-Linux-2.7.0-x86_64.AppImage</code>, needs glibc 2.35 or newer</dd></div>
+            <div><dt>Fedora RPM</dt><dd><code>gameopti-2.7.0-1.fc45.x86_64.rpm</code></dd></div>
+            <div><dt>Arch package</dt><dd><code>gameopti-2.7.0-1-x86_64.pkg.tar.zst</code></dd></div>
+            <div><dt>Source archive</dt><dd><code>gameopti-2.7.0.tar.gz</code></dd></div>
+          </dl>
         </section>
       </div>
     </section>
   </main>
   <footer class="site-footer">
     <div class="wrap footer-inner">
-      <p>Game-Optimization-Linux by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a></p>
+      <p>GameOpti by <a href="https://github.com/DevLukaszNowak">DevŁukaszNowak</a>. Game titles and cover art belong to their respective owners.</p>
       <div class="footer-links">
-        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.6.0">2.6.0 Beta release notes</a>
+        <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux/releases/tag/v2.7.0">2.7.0 release notes</a>
         <a href="https://github.com/DevLukaszNowak/Game-Optimization-Linux">Source code</a>
+        <a href="https://devlukasznowak.github.io/VerseHUD/">VerseHUD</a>
         <a href="https://paypal.me/lukaszNowakPL">Donate</a>
       </div>
     </div>

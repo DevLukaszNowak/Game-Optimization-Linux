@@ -12,20 +12,17 @@ ColumnLayout {
     property var controller
     property string gameId
     property bool opened: false
+    // False where the history is a whole section: always open, without the toggle.
+    property bool collapsible: true
     property var sessions: []
-    property var devices: []
     property var traces: []
     property string firstId: ""
     property string secondId: ""
-    property string selectedDevice: ""
     property string historyRequest: ""
     property string chartRequest: ""
     property string errorMessage: ""
     property bool loading: false
     readonly property bool canCompare: firstId !== "" && secondId !== "" && firstId !== secondId
-    readonly property var deviceChoices: [{id: "", label: qsTr("Automatic")}].concat(devices)
-        .concat(selectedDevice && !devices.some(row => row.id === selectedDevice)
-                ? [{id: selectedDevice, label: qsTr("%1 (unavailable)").arg(selectedDevice)}] : [])
     Layout.fillWidth: true
     spacing: 10
 
@@ -59,8 +56,6 @@ ColumnLayout {
     onGameIdChanged: {
         sessions = []
         traces = []
-        devices = []
-        selectedDevice = ""
         firstId = ""
         secondId = ""
         historyRequest = ""
@@ -69,6 +64,9 @@ ColumnLayout {
         errorMessage = ""
         if (opened) refresh()
     }
+    // New recordings may have appeared since the section was last shown.
+    onVisibleChanged: if (visible && !collapsible) refresh()
+    Component.onCompleted: if (!collapsible && !historyRequest) refresh()
     Timer { id: refreshChart; interval: 80; onTriggered: history.compare() }
 
     Connections {
@@ -83,8 +81,6 @@ ColumnLayout {
                     return
                 }
                 history.sessions = result.sessions || []
-                history.devices = (result.monitor || ({})).devices || []
-                history.selectedDevice = String((result.monitor || ({})).selected || "")
                 const ids = history.sessions.map(row => row.id)
                 if (!ids.includes(history.firstId)) history.firstId = ids[1] || ids[0] || ""
                 if (!ids.includes(history.secondId)) history.secondId = ids[0] || ""
@@ -100,6 +96,7 @@ ColumnLayout {
 
     AppButton {
         objectName: "frametimeHistoryToggle"
+        visible: history.collapsible
         text: qsTr("Compare saved frametime sessions")
         onClicked: {
             history.opened = !history.opened
@@ -159,7 +156,7 @@ ColumnLayout {
                 color: App.Theme.textSecondary
                 wrapMode: Text.WordWrap
                 text: history.errorMessage ? qsTr(history.errorMessage)
-                    : history.sessions.length < 2 ? qsTr("Record or import two MangoHud sessions for this game.")
+                    : history.sessions.length < 2 ? qsTr("Record or import two sessions for this game.")
                     : qsTr("Select two different sessions.")
             }
             Label {
@@ -178,43 +175,11 @@ ColumnLayout {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 color: App.Theme.textSecondary
-                text: qsTr("Logged samples only. GameOpti recordings use a 100 ms interval. Imported CSV files may use a different interval.")
+                text: qsTr("VerseHUD records every frame. MangoHud CSV files contain periodic samples.")
                     + (history.traces.some(row => row.sampleCount > row.points.length)
                        ? " " + qsTr("Dense sections are reduced with their lowest and highest samples retained.") : "")
             }
 
-            ColumnLayout {
-                visible: history.devices.length > 0 || history.selectedDevice !== ""
-                Layout.fillWidth: true
-                Label {
-                    text: qsTr("GPU monitored by MangoHud")
-                    color: App.Theme.text
-                    font.bold: true
-                }
-                AppComboBox {
-                    id: device
-                    objectName: "frametimeMonitorGpu"
-                    Layout.fillWidth: true
-                    Accessible.name: qsTr("GPU monitored by MangoHud")
-                    model: history.deviceChoices.map(row => row.label)
-                    currentIndex: Math.max(0, history.deviceChoices.findIndex(row => row.id === history.selectedDevice))
-                    optionEnabled: function(index) { return index <= history.devices.length }
-                    onActivated: function(index) {
-                        if (index > history.devices.length) return
-                        const id = history.deviceChoices[index].id
-                        if (history.controller.saveMeasurementMonitor(history.gameId, id))
-                            history.selectedDevice = id
-                        else
-                            currentIndex = history.deviceChoices.findIndex(row => row.id === history.selectedDevice)
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: App.Theme.textSecondary
-                    text: qsTr("Used only for GameOpti recordings. The game keeps its rendering GPU.")
-                }
-            }
 
             AppButton {
                 text: qsTr("Refresh saved sessions")

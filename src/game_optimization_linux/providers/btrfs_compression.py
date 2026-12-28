@@ -671,11 +671,15 @@ class BtrfsCompressionProvider:
                 sample_files=False,
                 measure_compsize=False,
             )
+            reason_reader = getattr(provider, "unavailable_reason", None)
+            reason = reason_reader() if callable(reason_reader) else ""
             return replace(
                 self.measurement_from_report(report),
                 measurement_source="basic_btrfs",
+                # Basic verification never runs compsize; it only reports a
+                # reason when an exact measurement could not be requested.
                 measurement_error=(
-                    _EXACT_MEASUREMENT_UNAVAILABLE if exact else None
+                    reason or (_EXACT_MEASUREMENT_UNAVAILABLE if exact else None)
                 ),
             )
         measurement = provider.measure(game)
@@ -726,9 +730,12 @@ class BtrfsCompressionProvider:
         provider = self._measurement_provider
         if provider is None:
             return fallback
-        if not interactive:
-            # The exact provider always asks for a password (pkexec); it runs
-            # only as the explicit "exact measurement" action.
+        if not interactive or not getattr(
+            provider, "measures_during_compression", True
+        ):
+            # Unattended runs never ask for a password, and neither does a
+            # provider that would ask once per measurement: it runs only as the
+            # explicit "exact measurement" action.
             warnings.append(
                 "Exact compsize measurement was not requested; savings are not measured"
             )

@@ -27,8 +27,11 @@ from game_optimization_linux.models.enums import FilesystemType
 
 from .btrfs_analysis import BtrfsCompressionAnalyzer
 from .privileged_measurement import (
+    COMPSIZE_NEEDS_ADMIN,
     PrivilegedMeasurementClient,
     PrivilegedMeasurementError,
+    compsize_failed_message,
+    compsize_missing_message,
 )
 
 
@@ -42,7 +45,6 @@ _TOOLS = frozenset(
         "flatpak",
         "gamescope",
         "gamemode",
-        "mangohud",
         "vulkan",
         "btrfs-progs",
         "compsize",
@@ -58,7 +60,6 @@ _HOST_EXECUTABLES = frozenset(
         "gamescope",
         "gamemoderun",
         "gamemoded",
-        "mangohud",
         "vulkaninfo",
         "vkcube",
         "btrfs",
@@ -89,10 +90,6 @@ _TOOL_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "flatpak": (("flatpak",), ()),
     "gamescope": (("gamescope",), ()),
     "gamemode": (("gamemoderun",), ()),
-    "mangohud": (
-        ("mangohud",),
-        ("org.freedesktop.Platform.VulkanLayer.MangoHud",),
-    ),
     "vulkan": (("vulkaninfo",), ()),
     "btrfs-progs": (("btrfs",), ()),
     "compsize": (("compsize",), ()),
@@ -105,7 +102,6 @@ _TOOL_SPECS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 _LIVE_PREVIEW_PROBES: dict[str, tuple[str, ...]] = {
     "gamescope": ("--version",),
-    "mangohud": ("--version",),
     "vkcube": ("--help",),
 }
 _VERSION_ARGUMENTS: dict[str, tuple[str, ...]] = {
@@ -114,7 +110,6 @@ _VERSION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     # Execute only the fixed no-op program; gamemoderun has no version flag of
     # its own and a no-argument call may dump environment details.
     "gamemode": ("true",),
-    "mangohud": ("--version",),
     "vulkan": ("--summary",),
     "btrfs-progs": ("--version",),
     "compsize": ("--version",),
@@ -134,13 +129,12 @@ _MAX_OUTPUT = 256 * 1024
 # Nothing else can reach ``flatpak install`` through the host bridge.
 FLATPAK_EXTENSION_WHITELIST = frozenset(
     {
-        "org.freedesktop.Platform.VulkanLayer.MangoHud",
         "org.freedesktop.Platform.VulkanLayer.gamescope",
         "org.freedesktop.Platform.VulkanLayer.vkBasalt",
     }
 )
 _FLATPAK_EXTENSION_REF = re.compile(
-    r"^runtime/(?P<name>org\.freedesktop\.Platform\.VulkanLayer\.(?:MangoHud|gamescope|vkBasalt))"
+    r"^runtime/(?P<name>org\.freedesktop\.Platform\.VulkanLayer\.(?:gamescope|vkBasalt))"
     r"/(?P<arch>x86_64|aarch64|i386)/(?P<branch>[0-9]{2}\.[0-9]{2})$"
 )
 _FLATPAK_REMOTE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -184,6 +178,7 @@ class HostServiceClient:
         self._measurement_helper = Path(measurement_helper)
         self._tool_cache: dict[str, dict[str, Any]] = {}
         self._measurement_capability: bool | None = None
+        self._pkexec_probe: subprocess.CompletedProcess[str] | None = None
         self._measurement_mode = ""
         self._measurement_processes: set[subprocess.Popen[str]] = set()
         self._measurement_processes_lock = RLock()
@@ -200,19 +195,39 @@ class HostServiceClient:
 
     @property
     def measurement_available(self) -> bool:
-        if self._measurement_capability is None:
+        # Only success is cached, so installing compsize needs no app restart.
+        if not self._measurement_capability:
             self._measurement_capability = self._probe_measurement_component()
         return self._measurement_capability
+
+    def unavailable_reason(self) -> str:
+        """Why an exact measurement cannot be requested; "" when it can."""
+
+        if self.measurement_available:
+            return ""
+        try:
+            compsize = self.tool_info("compsize")
+            if compsize.get("available") is not True:
+                return compsize_missing_message("compsize")
+        except HostServiceError as error:
+            return compsize_failed_message(error)
+        pkexec = self._pkexec_probe
+        if pkexec is None or self._missing_command(pkexec):
+            return compsize_missing_message("pkexec")
+        return compsize_failed_message(
+            pkexec.stderr or pkexec.stdout or "the host tools could not be checked"
+        )
 
     def diagnose(self) -> dict[str, Any]:
         tools: dict[str, dict[str, Any]] = {}
         for name in sorted(_TOOLS):
             try:
-                tools[name] = self.tool_info(name)
+                tools[name] = self.tool_info(name, refresh=name in {"compsize", "btrfs-progs"})
             except Exception as error:
                 tools[name] = self._unknown_tool(
                     name, f"Host probe failed: {type(error).__name__}"
                 )
+        self._measurement_capability = self._probe_measurement_component(tools.get("compsize"))
         return {
             "schema_version": 1,
             "service_version": HOST_SERVICE_VERSION,
@@ -220,7 +235,7 @@ class HostServiceClient:
             "transport": "flatpak-spawn" if self.in_flatpak else "native",
             "tools": tools,
             "gpu": self._gpu_info(),
-            "measurement_component_available": self.measurement_available,
+            "measurement_component_available": self._measurement_capability,
             "read_only": True,
         }
 
@@ -292,7 +307,20 @@ class HostServiceClient:
         status = "available" if selected or flatpak_id else "unavailable"
         version = ""
         if result is not None:
-            version = self._one_line(result.stdout or result.stderr)
+            output = re.sub(r"\x1b\[[0-9;]*m", "", f"{result.stdout or ''}\n{result.stderr or ''}")
+            if normalized == "gamescope":
+                from .optimization_runtime import parse_gamescope_version
+
+                number = parse_gamescope_version(output)
+                version = f"Gamescope {number}" if number else ""
+            elif normalized == "vulkan":
+                match = re.search(r"Vulkan Instance Version\s*:\s*(\d+\.\d+\.\d+)", output, re.I)
+                version = f"Vulkan {match[1]}" if match else ""
+            elif normalized in {"btrfs-progs", "compsize"}:
+                match = re.search(r"\b(?:btrfs-progs|compsize)\s+(?:version\s+)?v?(\d+(?:\.\d+)+)", output, re.I)
+                version = match[1] if match else ""
+            else:
+                version = self._one_line(result.stdout or result.stderr)
             if result.returncode != 0:
                 probe_error = f"Version probe exited with status {result.returncode}"
         if flatpak_version:
@@ -362,52 +390,11 @@ class HostServiceClient:
             "supported_scalers": list(supported_scalers),
             "supported_backends": list(supported_backends),
         }
-        if normalized == "mangohud":
-            payload.update(
-                {
-                    "layer_available": bool(selected),
-                    "flatpak_layer_available": bool(flatpak_id),
-                }
-            )
         self._tool_cache[normalized] = dict(payload)
         return payload
 
-    def mangohud_runtime_info(self, app_id: str = "") -> dict[str, Any]:
-        """Read MangoHud's version, example and architecture in its launch environment."""
-        if app_id and not _FLATPAK_APP_ID.fullmatch(app_id):
-            raise HostServiceError("Invalid launcher ID")
-        key = "mangohud-runtime:" + app_id
-        cached = self._tool_cache.get(key)
-        if cached and cached.get("_expires", 0) > datetime.now(UTC).timestamp():
-            return cached
-        probe = ("export LC_ALL=C; printf '__VERSION__\\n'; mangohud --version 2>/dev/null || true; "
-            "printf '__LAYERS__\\n'; "
-            "for f in /usr/share/vulkan/implicit_layer.d/*[Mm]ango[Hh]ud*.json "
-            "/usr/local/share/vulkan/implicit_layer.d/*[Mm]ango[Hh]ud*.json "
-            "/usr/lib/extensions/vulkan/*/share/vulkan/implicit_layer.d/*[Mm]ango[Hh]ud*.json; "
-            "do [ ! -r \"$f\" ] || printf '%s\\n' \"$f\"; done; "
-            "printf '__EXAMPLE__\\n'; "
-            "for f in /usr/share/doc/mangohud/MangoHud.conf.example "
-            "/usr/local/share/doc/mangohud/MangoHud.conf.example "
-            "/usr/lib/extensions/vulkan/*/share/doc/MangoHud.conf.example "
-            "/usr/lib/extensions/vulkan/*/share/doc/mangohud/MangoHud.conf.example; "
-            "do if [ -r \"$f\" ]; then cat \"$f\"; break; fi; done; exit 0")
-        args = ("run", "--command=sh", app_id, "-c", probe) if app_id else ("-c", probe)
-        result = self._run_fixed("flatpak" if app_id else "sh", args, timeout=5.0)
-        text = result.stdout if result and result.returncode == 0 else ""
-        version = text.split("__VERSION__\n", 1)[-1].split("__LAYERS__", 1)[0].strip() if "__VERSION__" in text else ""
-        layers = text.split("__LAYERS__\n", 1)[-1].split("__EXAMPLE__", 1)[0].splitlines() if "__LAYERS__" in text else []
-        example = text.split("__EXAMPLE__\n", 1)[-1] if "__EXAMPLE__" in text else ""
-        payload = {"checked": bool(text), "available": bool(layers), "version": version,
-            "layer64": any("64" in line for line in layers),
-            "layer32": any("x86.json" in line or "32" in line for line in layers),
-            "example": example[:65536], "launcherAppId": app_id,
-            "_expires": datetime.now(UTC).timestamp() + 60}
-        self._tool_cache[key] = payload
-        return payload
-
     def host_command_available(self, command: str) -> bool:
-        """Whether a MangoHud live-preview command exists on the host PATH.
+        """Whether a Gamescope test command exists on the host PATH.
 
         Only the two fixed preview programs are accepted.  ``vkcube --help``
         prints usage and exits without opening a window.
@@ -478,16 +465,26 @@ class HostServiceClient:
             "host_launch_available": available,
         }
 
+    def analysis_compsize_command(self, game: Game) -> list[str] | None:
+        """Use host compsize without polkit for a background analysis."""
+        if not self.in_flatpak:
+            return None
+        if self.measurement_available and self._measurement_mode == "installed_helper":
+            return None
+        if self.tool_info("compsize").get("available") is not True:
+            raise HostServiceError(compsize_missing_message("compsize"))
+        root = self._measurement_root(game)
+        return [
+            self._flatpak_spawn, "--host", "--env=LC_ALL=C", "--env=LANG=C",
+            "compsize", "--bytes", "--one-file-system", "--", os.fspath(root),
+        ]
+
     def analysis(self, game: Game) -> dict[str, Any]:
         available = self.measurement_available
         if self._measurement_mode == "direct_compsize":
-            raise HostServiceError(
-                "Exact compsize is available as an explicit authenticated measurement"
-            )
+            raise HostServiceError(COMPSIZE_NEEDS_ADMIN)
         if not available:
-            raise HostServiceError(
-                "Exact compsize measurement is unavailable because host compsize or pkexec was not detected"
-            )
+            raise HostServiceError(self.unavailable_reason())
         payload = self._compression_measure(game)
         try:
             PrivilegedMeasurementClient._validate_identity(game, payload)
@@ -497,11 +494,9 @@ class HostServiceClient:
 
     def measure(self, game: Game) -> CompressionMeasurement:
         if not self.measurement_available:
-            raise HostServiceError(
-                "Exact compsize measurement is unavailable because host compsize or pkexec was not detected"
-            )
+            raise HostServiceError(self.unavailable_reason())
         if self._measurement_mode == "direct_compsize":
-            return self._measure_direct_compsize(game)
+            return self.measure_direct_compsize(game)
         payload = self._compression_measure(game)
         try:
             PrivilegedMeasurementClient._validate_identity(game, payload)
@@ -805,7 +800,6 @@ done'''
     _SANDBOX_PROBE = (
         'for c in "$@"; do command -v "$c" >/dev/null 2>&1 && echo "cmd:$c"; done; '
         'for d in /usr/lib/extensions/vulkan/*/; do [ -d "$d" ] && echo "ext:$(basename "$d")"; done; '
-        '[ -d "$HOME/.config/MangoHud" ] && [ -r "$HOME/.config/MangoHud" ] && echo "cfg:MangoHud"; '
         'exit 0'
     )
 
@@ -840,7 +834,6 @@ done'''
             "commands": sorted(line[4:] for line in lines if line.startswith("cmd:")),
             "extensions": sorted(line[4:] for line in lines if line.startswith("ext:")),
             # Host config folders readable inside the app's sandbox.
-            "configDirs": sorted(line[4:] for line in lines if line.startswith("cfg:")),
             "_expires": datetime.now(UTC).timestamp() + 60.0,
         }
         self._tool_cache[key] = payload
@@ -1078,10 +1071,15 @@ done'''
             )
         return payload
 
-    def _probe_measurement_component(self) -> bool:
+    def _probe_measurement_component(self, compsize: Mapping[str, Any] | None = None) -> bool:
+        self._pkexec_probe = None
+        self._measurement_mode = ""
         try:
-            compsize = self.tool_info("compsize", refresh=True)
-            pkexec = self._run_fixed("pkexec", ("--version",), timeout=5.0)
+            if compsize is None:
+                compsize = self.tool_info("compsize", refresh=True)
+            pkexec = self._pkexec_probe = self._run_fixed(
+                "pkexec", ("--version",), timeout=5.0
+            )
         except HostServiceError:
             compsize = {}
             pkexec = None
@@ -1111,7 +1109,8 @@ done'''
             self._measurement_mode = "installed_helper"
         return available
 
-    def _measure_direct_compsize(self, game: Game) -> CompressionMeasurement:
+    @staticmethod
+    def _measurement_root(game: Game) -> Path:
         try:
             root = game.install_path.resolve(strict=True)
         except OSError as error:
@@ -1125,11 +1124,26 @@ done'''
         ):
             raise HostServiceError("Exact compsize is available only for a verified Btrfs game")
 
-        result = self._run_privileged(
-            [self._flatpak_spawn, "--host", "pkexec", "compsize", "--", os.fspath(root)]
-            if self.in_flatpak
-            else [str(self._which("pkexec") or "pkexec"), "compsize", "--", os.fspath(root)]
-        )
+        return root
+
+    def measure_direct_compsize(self, game: Game) -> CompressionMeasurement:
+        root = self._measurement_root(game)
+        # Same flags as the unprivileged analysis: raw bytes keep small savings
+        # from rounding away, and nested mounts/subvolumes are not crossed.
+        compsize = ["compsize", "--bytes", "--one-file-system", "--", os.fspath(root)]
+        locale = {"LC_ALL": "C", "LANG": "C"}
+        if self.in_flatpak:
+            # The environment does not cross flatpak-spawn by itself.
+            command = [
+                self._flatpak_spawn,
+                "--host",
+                *(f"--env={key}={value}" for key, value in locale.items()),
+                "pkexec",
+                *compsize,
+            ]
+        else:
+            command = [str(self._which("pkexec") or "pkexec"), *compsize]
+        result = self._run_privileged(command, env={**os.environ, **locale})
         stdout = str(result.stdout or "")[:_MAX_OUTPUT]
         stderr = str(result.stderr or "")[:_MAX_OUTPUT]
         debug_measurement = (
@@ -1151,16 +1165,21 @@ done'''
                 stderr,
             )
         if result.returncode in {126, 127}:
+            # pkexec: 126 = dialog dismissed, 127 = authorization not obtained.
             raise HostServiceError(
-                "Authorization cancelled",
+                "Authorization cancelled"
+                if result.returncode == 126
+                else "compsize needs administrator access: "
+                + (self._one_line(stderr, limit=200) or "authorization was not granted"),
                 exit_code=int(result.returncode),
                 stdout=stdout,
                 stderr=stderr,
             )
         if result.returncode != 0:
-            detail = " ".join(stderr.split())
             raise HostServiceError(
-                detail or f"compsize exited with status {result.returncode}",
+                compsize_failed_message(
+                    stderr or f"exit status {result.returncode}"
+                ),
                 exit_code=int(result.returncode),
                 stdout=stdout,
                 stderr=stderr,
@@ -1203,8 +1222,10 @@ done'''
             or parsed.referenced_bytes <= 0
         ):
             raise HostServiceError(
-                "Exact compsize returned an incomplete result: "
-                + (parsed.message or "required values are missing"),
+                compsize_failed_message(
+                    "incomplete result: "
+                    + (parsed.message or "required values are missing")
+                ),
                 exit_code=int(result.returncode),
                 stdout=stdout,
                 stderr=stderr,
@@ -1242,7 +1263,7 @@ done'''
         )
 
     def _run_privileged(
-        self, command: list[str]
+        self, command: list[str], *, env: Mapping[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
         if self._command_runner is not subprocess.run:
             try:
@@ -1254,6 +1275,7 @@ done'''
                     check=False,
                     timeout=self._timeout_seconds,
                     shell=False,
+                    **({} if env is None else {"env": env}),
                 )
             except (OSError, subprocess.SubprocessError) as error:
                 raise HostServiceError(
@@ -1268,6 +1290,7 @@ done'''
                 text=True,
                 shell=False,
                 start_new_session=True,
+                env=env,
             )
         except OSError as error:
             raise HostServiceError(

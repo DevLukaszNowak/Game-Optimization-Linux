@@ -41,7 +41,7 @@ from .dlss_enabler_pins import (
     wine_overrides,
 )
 from .fsr_variants import FsrArtifact, FsrArtifactClient, PinnedArchive, _hash_file
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 from .optiscaler_fsr4 import update_ini_text
 from .optiscaler import (
     OptiScalerConflictError,

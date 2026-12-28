@@ -12,45 +12,9 @@ import sys
 from PySide6.QtCore import QObject, Signal, Slot
 
 from ..models import Launcher
-from ..services import host_distro
 from ..services.host_bootstrap import _atomic_install, host_home_directory
+from ..services.host_packages import host_distribution, install_command, package_name
 from ..services.steam_launch import uses_flatpak_steam
-
-
-PACKAGES = {
-    "btrfs": {"default": "btrfs-progs"},
-    "compsize": {"debian": "btrfs-compsize", "default": "compsize"},
-    "mksquashfs": {"default": "squashfs-tools"},
-    "squashfuse": {"default": "squashfuse"},
-    "fuse-overlayfs": {"default": "fuse-overlayfs"},
-    "fusermount3": {"default": "fuse3"},
-    "pkexec": {"debian": "pkexec", "default": "polkit"},
-    "findmnt": {"fedora": "util-linux-core", "default": "util-linux"},
-    "flatpak": {"default": "flatpak"},
-    "python3": {"arch": "python", "default": "python3"},
-}
-
-
-def install_command(tools, distro):
-    family = distro.get("family")
-    commands = {"fedora": "sudo dnf install", "debian": "sudo apt install", "arch": "sudo pacman -S"}
-    command = commands.get(family)
-    if family == "fedora" and distro.get("atomic"):
-        command = "rpm-ostree install"
-    packages = list(dict.fromkeys(package_name(tool, distro) for tool in tools))
-    return " ".join((command, *packages)) if command and packages else ""
-
-
-def package_name(tool, distro):
-    mapping = PACKAGES[tool]
-    return mapping.get(distro.get("family"), mapping["default"])
-
-
-def host_distribution():
-    try:
-        return host_distro.detect()
-    except ValueError:
-        return {}
 
 
 def bundled_archive_arguments():
@@ -72,7 +36,9 @@ def invoke(action, path=""):
         _atomic_install(helper, target, {})
         command = ["flatpak-spawn", "--host", "python3", str(target)]
     else:
-        command = [sys.executable, str(helper)]
+        # Keep the helper's directory off sys.path. Our compression.py would
+        # otherwise shadow Python's standard-library compression package.
+        command = [sys.executable, "-P", str(helper)]
     arguments = [action, str(path), *bundled_archive_arguments()] if path else [action]
     timeout = 15 if action in {"status", "tools"} else None
     result = subprocess.run([*command, *arguments], stdin=subprocess.DEVNULL,
@@ -96,13 +62,17 @@ def tool_status():
         local_btrfs = name == "btrfs" and bool(shutil.which(name)) and bool(os.environ.get("FLATPAK_ID"))
         if local_btrfs or (name == "mksquashfs" and bundled):
             rows.append({"name": name, "source": "bundled"})
-        if name == "mksquashfs" and bundled:
-            continue
+            continue  # one row per tool
         rows.append({"name": name, "source": "host" if path else "missing", "path": path,
                      "package": package_name(name, distro) if distro.get("family") != "unknown" and distro else ""})
         if not path:
             missing.append(name)
     return {**result, "rows": rows, "install": install_command(missing, distro)}
+
+
+def _availability(tools):
+    return (sorted(row["name"] for row in tools.get("rows", ()) if row.get("source") == "missing"),
+            tools.get("fuseAccess"))
 
 
 class SquashfsController(QObject):
@@ -130,8 +100,22 @@ class SquashfsController(QObject):
 
     @Slot("QVariantMap")
     def _receive_tools(self, result):
+        changed = _availability(result) != _availability(self.tools)
         self.tools = result
         self.toolsChanged.emit()
+        if changed:
+            self._forget_stale_states()
+
+    def _forget_stale_states(self):
+        """Library checks made with other tools available no longer hold."""
+        selected = getattr(self.app, "_selected_game_id", "")
+        for key, path in list(self.states):
+            result = self.states[key, path]
+            if key == selected:
+                self.start(key, "status")
+            elif not result.get("failed") and (result.get("state") in {None, "plain"}
+                    or result.get("missing") or result.get("fuseAccess") is False):
+                del self.states[key, path]
 
     def refresh_tools(self):
         if self.tools.get("busy"):
@@ -160,6 +144,14 @@ class SquashfsController(QObject):
         return {"eligible": True, "busy": self.active is not None,
                 **self.states.get((key, str(game.install_path)), {})}
 
+    def has_problem(self, game, engine):
+        """A failed operation, an unmounted library or an unfinished transaction."""
+        result = self.states.get((game.id, str(game.install_path)), {})
+        if result.get("failed") or result.get("state") in {"offline", "recovery"}:
+            return True
+        # A probe error matters only to a game that would use SquashFS.
+        return engine == "squashfs" and bool(result.get("error"))
+
     def start(self, key, action):
         game = self.app._find_game(key)
         if not self.state(key).get("eligible") or action not in {"status", "compress", "restore", "remount"} or self.active is not None:
@@ -167,7 +159,8 @@ class SquashfsController(QObject):
         path = str(game.install_path)
         previous = self.states.get((key, path), {})
         if action != "status" and (game.update_in_progress or self.app._recompression_game_running(game)):
-            self.states[key, path] = {**previous, "error": "Close the game and finish its Steam update before continuing."}
+            self.states[key, path] = {**previous, "failed": True,
+                                      "error": "Close the game and finish its Steam update before continuing."}
             self.changed.emit(key)
             return False
         self.active = key
@@ -182,6 +175,8 @@ class SquashfsController(QObject):
                 result = {"error": str(error)}
             if result.get("error") and (action != "status" or previous.get("state") in {"mounted", "offline"}):
                 result = {**previous, **result}
+            if result.get("error") and action != "status":
+                result = {**result, "failed": True}
             self.finished.emit(key, path, result)
 
         future.add_done_callback(finish)

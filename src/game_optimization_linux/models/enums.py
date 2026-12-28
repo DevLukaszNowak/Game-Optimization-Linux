@@ -104,9 +104,9 @@ class OptimizationProfile(StringEnum):
 
 
 class TextureMode(StringEnum):
-    CLASSIC_ENHANCE = "Classic Enhance"
-    AI_LITE = "AI Lite"
-    AI_QUALITY = "AI Quality"
+    CLASSIC_ENHANCE = "Remaster Tekstur"
+    AI_LITE = "Remaster AI Light"
+    AI_QUALITY = "Remaster AI Max"
 
 
 class TextureScope(StringEnum):

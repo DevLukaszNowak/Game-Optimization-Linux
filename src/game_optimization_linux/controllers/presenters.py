@@ -65,7 +65,7 @@ def _number(value: Any, default: float = 0.0) -> float:
 
 
 def _size_label(value: Any) -> str:
-    return f"{_number(value):.1f} GB"
+    return f"{_number(value):.1f} GiB"
 
 
 def _byte_size_label(value: int) -> str:
@@ -150,7 +150,7 @@ def game_to_qml(
         verification_measurement,
         "compsize_referenced_bytes"
     )
-    scanner_logical_bytes = max(0, int(logical_size * 1_000_000_000))
+    scanner_logical_bytes = max(0, int(logical_size * 1024**3))
     verification_logical_bytes = positive_measurement_int(
         verification_measurement,
         "logical_bytes",
@@ -232,19 +232,19 @@ def game_to_qml(
     )
     if current_measurement_complete:
         measured_saved_bytes = current_saved_bytes
-        saved_space = measured_saved_bytes / 1_000_000_000
+        saved_space = measured_saved_bytes / 1024**3
     elif verification:
         measured_saved_bytes = None
     elif measured_saved_known and filesystem_label.casefold() != "btrfs":
         measured_saved_bytes = int(measured_saved_raw)
-        saved_space = measured_saved_bytes / 1_000_000_000
+        saved_space = measured_saved_bytes / 1024**3
     elif result or (
         filesystem_label.casefold() == "btrfs"
         and str(raw.get("data_source", "")).casefold() != "demo"
     ):
         measured_saved_bytes = None
     else:
-        measured_saved_bytes = int(saved_space * 1_000_000_000)
+        measured_saved_bytes = int(saved_space * 1024**3)
     estimated_size = physical_size
     last_status = raw.get("last_task_status") or "Not run"
     legacy_artwork_path = str(raw.get("cover_asset") or "")
@@ -299,7 +299,7 @@ def game_to_qml(
     )
     physical_bytes = current_disk_bytes
     if physical_bytes is None and filesystem_label.casefold() != "btrfs":
-        physical_bytes = int(physical_size * 1_000_000_000)
+        physical_bytes = int(physical_size * 1024**3)
     normalized_benchmark = dict(benchmark_estimate or {})
     normalized_benchmark["projections"] = {
         str(level): normalized_benchmark_projection(
@@ -332,7 +332,7 @@ def game_to_qml(
         "launcher": str(raw.get("launcher", "Unknown")),
         "launcherGameId": str(raw.get("launcher_game_id") or ""),
         "customManualGame": custom_manual_game,
-        # Key of saved per-game profiles (OptiScaler, optimization, MangoHud).
+        # Key of saved per-game profiles (OptiScaler, optimization).
         "profileKey": profile_key,
         "store": str(raw.get("store") or "unknown"),
         "launchUri": str(raw.get("launch_uri") or ""),
@@ -364,8 +364,6 @@ def game_to_qml(
         ),
         "physicalSize": (
             _byte_size_label(physical_bytes)
-            if current_measurement_complete
-            else f"{physical_bytes / 1_000_000_000:.1f} GB"
             if physical_bytes is not None
             else "Measurement unavailable"
         ),
@@ -374,7 +372,7 @@ def game_to_qml(
             physical_bytes is not None and filesystem_label.casefold() == "btrfs"
         ),
         "physicalSizeGb": (
-            physical_bytes / 1_000_000_000
+            physical_bytes / 1024**3
             if current_measurement_complete and physical_bytes is not None
             else physical_size
         ),

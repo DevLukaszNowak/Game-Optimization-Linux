@@ -1,0 +1,696 @@
+{
+  "schema_version": 1,
+  "id": "dying-light-2",
+  "name": "Dying Light 2: Stay Human",
+  "engine": "C-Engine",
+  "kind": "game",
+  "match": {
+    "steam_app_ids": [
+      "534380"
+    ],
+    "exe_names": [
+      "DyingLightGame_x64_rwdi.exe"
+    ],
+    "engine": "C-Engine",
+    "known_game_only": true
+  },
+  "config": {
+    "format": "dl2_video_scr",
+    "path_windows": "%USERPROFILE%/Documents/Dying Light 2/out/settings/video.scr",
+    "file_names": [
+      "video.scr"
+    ],
+    "notes": "Plain text in the Version(2000) sample. Never execute the SCR file. Skip ! declarations and // comments. Edit a single existing active call only when the local declaration matches. Preserve quotes, BOM and line endings."
+  },
+  "settings": [
+    {
+      "id": "voxel_gi_quality",
+      "label": "Voxel Global Illumination",
+      "label_pl": "Wokselowe oświetlenie globalne",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "dl2_video_scr": [
+          "VoxelGiQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Lower voxel quality reduces detail in indirect lighting.",
+        "description_pl": "Niższa jakość wokseli zmniejsza szczegółowość oświetlenia pośredniego."
+      },
+      "recommended": {
+        "gpu_bound": "3"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings",
+        "https://checkfps.io/optimizar-fps/dying-light-2",
+        "https://gamepretty.com/dying-light-2-tweak-guide-4k-shadow-maps-voxel-global-illumination-ultra-unlocked/"
+      ],
+      "manual": true,
+      "notes": "0 is off and 3 is high. RT_GiDif() is a separate flag."
+    },
+    {
+      "id": "ambient_occlusion_quality",
+      "label": "Ambient Occlusion Quality",
+      "label_pl": "Jakość okluzji otoczenia",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "dl2_video_scr": [
+          "AmbientOcclusionQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Lower quality reduces shading in creases and corners.",
+        "description_pl": "Zagłębienia i narożniki są słabiej zacienione."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings",
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ],
+      "manual": true,
+      "notes": "0 means low. Check AmbientOcclusion and RT_AO() separately."
+    },
+    {
+      "id": "contact_shadows_quality",
+      "label": "Contact Shadows Quality",
+      "label_pl": "Jakość cieni kontaktowych",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "dl2_video_scr": [
+          "ContactShadowsQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Small objects may appear less firmly grounded.",
+        "description_pl": "Drobne obiekty mogą wyglądać, jakby unosiły się nad podłożem."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings",
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ],
+      "manual": false,
+      "notes": "0 means off. The sample labels 4 as very high."
+    },
+    {
+      "id": "sun_shadows",
+      "label": "Sun Shadows Quality",
+      "label_pl": "Jakość cieni od słońca",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "dl2_video_scr": [
+          "ShadowsQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "PCF changes the softness of shadows cast by the sun.",
+        "description_pl": "Filtrowanie PCF zmienia miękkość cieni rzucanych przez słońce."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings"
+      ],
+      "manual": true,
+      "notes": "0 is PCF, 1–3 are PCSS, 4 is ray traced. Check RT_SS() and ShadowsPreset."
+    },
+    {
+      "id": "reflections_quality",
+      "label": "Reflection Quality",
+      "label_pl": "Jakość odbić",
+      "category": "Reflections",
+      "category_pl": "Odbicia",
+      "keys": {
+        "dl2_video_scr": [
+          "ReflectionsQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Reflected surfaces show less detail.",
+        "description_pl": "W odbiciach widać mniej szczegółów."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings",
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ],
+      "manual": true,
+      "notes": "0 means low. Check RT_GiSpc() separately."
+    },
+    {
+      "id": "fog_quality",
+      "label": "Volumetric Fog",
+      "label_pl": "Mgła wolumetryczna",
+      "category": "Atmosphere",
+      "category_pl": "Atmosfera",
+      "keys": {
+        "dl2_video_scr": [
+          "FogQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Fog and light shafts may look grainier.",
+        "description_pl": "Mgła i smugi światła mogą wyglądać na bardziej ziarniste."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings",
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ],
+      "manual": false,
+      "notes": "0 is low and 2 is high."
+    },
+    {
+      "id": "texture_quality",
+      "label": "Texture Quality",
+      "label_pl": "Jakość tekstur",
+      "category": "VRAM",
+      "category_pl": "VRAM",
+      "keys": {
+        "dl2_video_scr": [
+          "TextureQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Surface textures look softer at close range.",
+        "description_pl": "Z bliska tekstury powierzchni są mniej ostre."
+      },
+      "recommended": {
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://checkfps.io/optimizar-fps/dying-light-2",
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ],
+      "manual": false,
+      "notes": "Preserve double quotes around the string."
+    },
+    {
+      "id": "dlss_mode",
+      "label": "DLSS Mode",
+      "label_pl": "Tryb DLSS",
+      "category": "Upscaling",
+      "category_pl": "Skalowanie obrazu",
+      "keys": {
+        "dl2_video_scr": [
+          "Upscaling"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Lower input resolution can soften detail in motion.",
+        "description_pl": "Przy niższej rozdzielczości wejściowej detale w ruchu mogą tracić ostrość."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings"
+      ],
+      "manual": true,
+      "notes": "Shared preset for the selected upscaler. For DLSS check Upscaler (2) first. 2 means quality. Do not edit Scale3D or sharpness automatically."
+    },
+    {
+      "id": "fsr_mode",
+      "label": "FSR Mode",
+      "label_pl": "Tryb FSR",
+      "category": "Upscaling",
+      "category_pl": "Skalowanie obrazu",
+      "keys": {
+        "dl2_video_scr": [
+          "Upscaling"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Lower input resolution can soften detail in motion.",
+        "description_pl": "Przy niższej rozdzielczości wejściowej detale w ruchu mogą tracić ostrość."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://wccftech.com/heres-how-you-can-improve-amd-fsr-quality-in-dying-light-2/"
+      ],
+      "manual": true,
+      "notes": "Shared preset for the selected upscaler. For FSR check Upscaler (3 or 4) first. 2 means quality. Do not edit Scale3D or sharpness automatically."
+    },
+    {
+      "id": "async_compute",
+      "label": "Async Compute",
+      "label_pl": "Obliczenia asynchroniczne",
+      "category": "Performance",
+      "category_pl": "Wydajność",
+      "keys": {
+        "dl2_video_scr": [
+          "AsyncCompute"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "none",
+        "description": "This scheduling switch does not directly change image quality.",
+        "description_pl": "Zmiana sposobu kolejkowania obliczeń nie wpływa bezpośrednio na jakość obrazu."
+      },
+      "recommended": {
+        "gpu_bound": "1"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/DrevilYT/OptimizeV2/984fcc610cf6c4ebfcb40f25f9d63681c224c0d5/dl2/video.scr",
+        "https://www.pcgamingwiki.com/wiki/Dying_Light_2_Stay_Human",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings"
+      ],
+      "manual": true,
+      "notes": "1 permits async compute if supported. Compare frame times on the target GPU."
+    },
+    {
+      "id": "shadow_map_size",
+      "label": "Shadow map resolution",
+      "label_pl": "Rozdzielczość map cieni",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "dl2_video_scr": [
+          "ShadowMapSize"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "integer",
+      "values": [
+        "924",
+        "1024",
+        "1536",
+        "2048",
+        "4096"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Sun shadows lose sharpness, especially at a distance.",
+        "description_pl": "Cienie od słońca tracą ostrość, szczególnie w oddali."
+      },
+      "recommended": {
+        "gpu_bound": "1024",
+        "cpu_bound": "1024",
+        "vram_limited": "1024"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://gamepretty.com/dying-light-2-tweak-guide-4k-shadow-maps-voxel-global-illumination-ultra-unlocked/"
+      ]
+    },
+    {
+      "id": "anti_aliasing",
+      "label": "Anti-aliasing",
+      "label_pl": "Wygładzanie krawędzi",
+      "category": "Post-processing",
+      "category_pl": "Postprocessing",
+      "keys": {
+        "dl2_video_scr": [
+          "AntiAliasing"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Edges can shimmer or look jagged without anti-aliasing.",
+        "description_pl": "Po wyłączeniu wygładzania krawędzie mogą migotać lub wyglądać na poszarpane."
+      },
+      "recommended": {
+        "gpu_bound": "0",
+        "cpu_bound": "0",
+        "vram_limited": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ]
+    },
+    {
+      "id": "ambient_occlusion",
+      "label": "Ambient occlusion",
+      "label_pl": "Okluzja otoczenia",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "dl2_video_scr": [
+          "AmbientOcclusion"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Creases and contact areas lose some depth shading.",
+        "description_pl": "Zacienienie w zagłębieniach i na styku powierzchni jest mniej wyraźne."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ],
+      "manual": true
+    },
+    {
+      "id": "gpu_fx_quality",
+      "label": "GPU effects quality",
+      "label_pl": "Jakość efektów GPU",
+      "category": "Effects / volumetrics",
+      "category_pl": "Efekty wolumetryczne",
+      "keys": {
+        "dl2_video_scr": [
+          "GpuFxQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Particles and extra GPU-driven effects become simpler.",
+        "description_pl": "Cząsteczki i dodatkowe efekty obliczane przez GPU stają się prostsze."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ]
+    },
+    {
+      "id": "grass_quality",
+      "label": "Grass quality",
+      "label_pl": "Jakość trawy",
+      "category": "View distance",
+      "category_pl": "Zasięg widzenia",
+      "keys": {
+        "dl2_video_scr": [
+          "GrassQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Grass is drawn less densely and at shorter distances.",
+        "description_pl": "Trawa jest rzadsza i znika w mniejszej odległości od kamery."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ]
+    },
+    {
+      "id": "film_grain",
+      "label": "Film grain",
+      "label_pl": "Ziarno filmowe",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {
+        "dl2_video_scr": [
+          "FilmGrain"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "The grain overlay is removed for a cleaner image.",
+        "description_pl": "Zniesienie efektu ziarna daje czystszy obraz."
+      },
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://gameplay.tips/guides/dying-light-2-how-to-run-on-potato-and-get-higher-fps.html"
+      ]
+    }
+  ]
+}

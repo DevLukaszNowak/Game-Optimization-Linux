@@ -61,11 +61,15 @@ def _known_appimage(filename: str, *identity: int) -> bool:
         if helper is None:
             return False
         members = {
-            "AppRun": {"131264b5f5db17fa51a1568b1374498b5b0c3722f983d573063f6a3660117d83"},
+            "AppRun": {
+                "131264b5f5db17fa51a1568b1374498b5b0c3722f983d573063f6a3660117d83",
+                "b164371785710ec547b1871ece1cd4bd747b2d2f1d6dff09ca7817a8477b0071",
+            },
             "usr/lib/python3.13/site-packages/game_optimization_linux/runner.py": {
                 "dc3eafe1a3a9cff8bd50b1fe3df9bf25038b950a491b37b3bf5912fbbb08691a",  # 2.3.0 Beta
                 "0a4010ace7783e9067609014bd81a696d72624b39c925d8ba4e245a06dbece53",  # 2.4.0
                 "c5460ecec51a077443f60c313a9ddb47a564f58ed08d632fcfac058491a4df11",  # 2.4.0 runner with Aqueous diagnostics
+                "0897c0114c3227310ad18b0caf6aaba6e624b713b5e17a4a4a561b70ebeda432",  # 2.5.0 runner with Steam loader handoff
             },
         }
         for member, expected in members.items():
@@ -85,6 +89,20 @@ def _known_appimage(filename: str, *identity: int) -> bool:
         return True
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+# Wrappers that may stand between the runner's "--" and %command%. VerseHUD puts its own there.
+INNER_WRAPPERS = {"versehud-run", "gamemoderun", "mangohud", "prime-run", "obs-gamecapture", "game-performance"}
+
+
+def _starts_command(tokens: list[str]) -> bool:
+    """Whether these tokens are %command%, alone or behind known wrappers."""
+    for token in tokens:
+        if token == "%command%":
+            return True
+        if Path(token).name not in INNER_WRAPPERS:
+            return False
+    return False
 
 
 def _safe_appimage_prefix(tokens: list[str]) -> bool:
@@ -193,7 +211,7 @@ class RunnerIntegration:
                 installed = False
         return RunnerStatus(
             self.path, installed,
-            "Game Optimization Runner is installed" if installed else "Install the Game Optimization Runner for this user",
+            "GameOpti Runner is installed" if installed else "Install the GameOpti Runner for this user",
             digest,
         )
 
@@ -242,7 +260,7 @@ class RunnerIntegration:
             expected,
             "",
             (
-                "Game Optimization Runner is not configured for this game"
+                "GameOpti Runner is not configured for this game"
                 if found_app
                 else "Steam Launch Options could not be verified; the runner handshake will be used"
             ),
@@ -325,7 +343,8 @@ class RunnerIntegration:
             valid = (len(images) == 1 and _safe_appimage_prefix(tokens[:index])
                      and not any(c in value for c in (";", "|", "&", "`", "\n", "\r", "$", "<", ">", "\\"))
                      and value.count("%command%") == 1
-                     and tokens[index + 1:index + 5] == ["--appid", app_id, "--", "%command%"]
+                     and tokens[index + 1:index + 4] == ["--appid", app_id, "--"]
+                     and _starts_command(tokens[index + 4:])
                      and tokens.count("--appid") == 1)
             return _LaunchOptionParse(valid, executable=executable,
                                       app_id=tokens[index + 2] if index + 2 < len(tokens) else "",
@@ -380,7 +399,7 @@ class RunnerIntegration:
                 command_placeholder_found=command_placeholder_found,
                 reason="appid_after_separator",
             )
-        if marker + 1 >= len(tokens) or tokens[marker + 1] != "%command%":
+        if not _starts_command(tokens[marker + 1:]):
             return _LaunchOptionParse(
                 False, executable=executable, app_id=parsed_app_id,
                 separator_found=True,
@@ -406,9 +425,9 @@ class RunnerIntegration:
             expected,
             str(source),
             (
-                "Game Optimization Runner is configured for this game"
+                "GameOpti Runner is configured for this game"
                 if parsed.configured
-                else "Game Optimization Runner is not configured for this game"
+                else "GameOpti Runner is not configured for this game"
             ),
             app_node_found=True,
             app_node_path=node_path,

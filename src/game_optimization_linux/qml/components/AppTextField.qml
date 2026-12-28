@@ -6,10 +6,11 @@ TextField {
     id: control
 
     property string leadingSymbol: ""
+    property url leadingIcon: ""
 
     implicitHeight: App.Theme.controlHeight
     implicitWidth: 220
-    leftPadding: leadingSymbol.length > 0 ? 38 : 13
+    leftPadding: leadingSymbol.length > 0 || leadingIcon.toString().length > 0 ? 38 : 13
     rightPadding: 13
     color: App.Theme.text
     placeholderTextColor: App.Theme.textMuted
@@ -24,6 +25,18 @@ TextField {
         font.pixelSize: 16
         anchors.left: parent.left
         anchors.leftMargin: 13
+        anchors.verticalCenter: parent.verticalCenter
+    }
+
+    UiIcon {
+        visible: control.leadingIcon.toString().length > 0
+        source: control.leadingIcon
+        width: 18
+        height: 18
+        sourceSize.width: 18
+        sourceSize.height: 18
+        anchors.left: parent.left
+        anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter
     }
 

@@ -57,12 +57,17 @@ ColumnLayout {
     }
     onGameIdChanged: { confirmationPending = false; accountChoice = ""; statusData = ({}); refresh() }
     Component.onCompleted: refresh()
-    Timer { interval: 600; running: panel.visible && panel.gameId.length > 0; repeat: true; onTriggered: panel.refresh() }
+    PanelRefreshTimer {
+        view: panel
+        interval: 600
+        polling: panel.gameId.length > 0
+        onTriggered: panel.refresh()
+    }
 
-    Label { Layout.fillWidth: true; text: qsTr("Steam connection"); color: App.Theme.text; font.pixelSize: 18; font.bold: true }
+    Label { Layout.fillWidth: true; text: qsTr("Write the command into Steam"); color: App.Theme.text; font.pixelSize: 18; font.bold: true }
     Label {
         Layout.fillWidth: true
-        text: panel.statusText
+        text: App.I18n.message(panel.statusText)
         color: panel.statusData.operationError || panel.statusData.error ? App.Theme.warning : App.Theme.textSecondary
         wrapMode: Text.WordWrap
     }

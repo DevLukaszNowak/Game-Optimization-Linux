@@ -16,7 +16,6 @@ Item {
     readonly property bool demoMode: Boolean(controller && controller.demoMode)
     readonly property string gameId: String(value(["id"], ""))
     readonly property bool hasSelection: gameId.length > 0
-    readonly property bool compactSettingsHeader: tabBar.currentIndex === 2 || tabBar.currentIndex === 3
     readonly property bool launchAllowed: Boolean(value(["launchAllowed"], false))
     readonly property bool analysisAllowed: Boolean(value(["analysisAllowed"], false))
     readonly property bool customManualGame: Boolean(value(["customManualGame"], false))
@@ -24,8 +23,8 @@ Item {
     // runner, launcher config), not from its source. Each entry carries a
     // concrete reason when unavailable; the tab stays visible but disabled.
     property var capabilities: ({})
-    readonly property var tabCapabilityKeys: ["", "", "optimization", "optiscaler", "mangohud", "optimization"]
-    readonly property var tabTitles: [qsTr("Overview"), qsTr("Compression"), qsTr("Optimization"), qsTr("Upscaling & effects"), qsTr("MangoHud"), qsTr("Performance analysis")]
+    readonly property var tabCapabilityKeys: ["", "optimization", "optimization", "optiscaler", "", ""]
+    readonly property var tabTitles: [qsTr("Overview"), qsTr("Optimize"), qsTr("Launch & Proton"), qsTr("Upscaling & effects"), qsTr("Graphics"), qsTr("Compression")]
     function refreshCapabilities() {
         page.capabilities = page.controller && page.controller.getGameCapabilities && page.gameId
                             ? (page.controller.getGameCapabilities(page.gameId) || ({})) : ({})
@@ -53,11 +52,11 @@ Item {
             }
         }
         // Tools checked in the environment that starts the game (e.g. the
-        // launcher's Flatpak): GameMode / Gamescope inside Optimization.
+        // launcher's Flatpak): GameMode / Gamescope inside Launch & Proton.
         var tools = page.capabilities.tools || ({})
         for (var name in tools) {
             var tool = tools[name] || ({})
-            if (name !== "mangohud" && !tool.available && String(tool.reason || "").length > 0)
+            if (!tool.available && String(tool.reason || "").length > 0)
                 lines.push(String(tool.label || name) + ": " + App.I18n.message(String(tool.reason)))
         }
         return lines
@@ -70,7 +69,7 @@ Item {
         running: Boolean(page.capabilities.pending) && page.capabilityPolls < 40
         onTriggered: { page.capabilityPolls += 1; page.refreshCapabilities() }
     }
-    function showOptimization(): void { tabBar.currentIndex = 2 }
+    function showOptimization(): void { tabBar.currentIndex = 1 }
 
     signal toastRequested(string message, string tone)
 
@@ -108,7 +107,7 @@ Item {
         visible: page.hasSelection
         anchors.fill: parent
         anchors.margins: App.Theme.contentPadding
-        spacing: page.compactSettingsHeader ? 10 : 16
+        spacing: 10
 
         RowLayout {
             Layout.fillWidth: true
@@ -117,6 +116,7 @@ Item {
             IconButton {
                 Layout.alignment: Qt.AlignTop
                 symbol: "‹"
+                iconSource: App.UiIcons.navBack
                 toolTip: qsTr("Back to Games")
                 onClicked: page.goBack()
             }
@@ -124,24 +124,25 @@ Item {
             GameCover {
                 id: headerArtwork
                 objectName: "detailsGameArtwork"
-                Layout.preferredWidth: page.compactSettingsHeader ? (page.width < 850 ? 120 : 168)
-                                                                       : (page.width < 980 ? 280 : 420)
-                Layout.preferredHeight: Layout.preferredWidth / (artworkAspectRatio >= 1.4 ? artworkAspectRatio : 16 / 9)
+                Layout.preferredWidth: 76
+                Layout.preferredHeight: Layout.preferredWidth * 1.5
+                cornerRadius: 8
                 gameId: page.gameId
                 diagnosticViewKind: "details"
                 title: page.value(["name", "title"], qsTr("Game"))
                 launcher: page.value(["launcher"], qsTr("Library"))
                 artworkSource: page.value([
+                    "portraitArtwork",
+                    "portraitArtworkUrl",
                     "headerArtworkUrl",
                     "headerArtwork",
                     "effectiveArtworkUrl",
                     "fallbackArtwork",
-                    "portraitArtwork",
                     "cover"
                 ], "")
-                artworkFillMode: Image.PreserveAspectFit
-                wideBackdrop: true
-                compact: page.compactSettingsHeader
+                artworkFillMode: Image.PreserveAspectCrop
+                wideBackdrop: false
+                compact: true
 
                 // Cover only the four corner cutouts. Unlike an offscreen shader
                 // mask, this also renders with Qt's software backend.
@@ -149,7 +150,7 @@ Item {
                     id: artworkCorners
                     objectName: "headerArtworkCorners"
                     anchors.fill: parent
-                    readonly property real r: App.Theme.radiusMedium
+                    readonly property real r: 8
                     ShapePath {
                         strokeColor: "transparent"
                         fillColor: App.Theme.background
@@ -187,11 +188,10 @@ Item {
                         Layout.fillWidth: true
                         text: page.value(["name", "title"], qsTr("Untitled game"))
                         color: App.Theme.text
-                        font.pixelSize: page.compactSettingsHeader ? 24
-                                                                       : (page.width < 980 ? 24 : App.Theme.fontDisplay)
+                        font.pixelSize: 24
                         font.weight: Font.Bold
-                        wrapMode: page.compactSettingsHeader ? Text.Wrap : Text.NoWrap
-                        maximumLineCount: page.compactSettingsHeader ? 2 : 1
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
                         elide: Text.ElideRight
                         ToolTip.visible: nameHover.hovered && truncated
                         ToolTip.text: text
@@ -216,18 +216,6 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: page.value(["path", "installPath"], qsTr("Location unavailable"))
-                    color: App.Theme.textMuted
-                    font.pixelSize: App.Theme.fontCaption
-                    font.family: "monospace"
-                    elide: Text.ElideMiddle
-                    ToolTip.visible: pathHover.hovered && truncated
-                    ToolTip.text: text
-                    HoverHandler { id: pathHover }
-                }
-
-                Label {
-                    Layout.fillWidth: true
                     visible: String(page.value(["sizeScanStatus"], "")) === "failed"
                     text: qsTr("Exact size scan incomplete: %1").arg(
                               App.I18n.message(page.value(
@@ -242,47 +230,38 @@ Item {
                 }
 
                 RowLayout {
-                    visible: page.width >= (page.compactSettingsHeader ? 650 : 850)
+                    visible: page.width >= 650
                     Layout.fillWidth: true
-                    Layout.topMargin: page.compactSettingsHeader ? 2 : 6
-                    spacing: page.compactSettingsHeader ? 16 : 22
+                    Layout.topMargin: 2
+                    spacing: 16
 
                     LabeledValue {
                         objectName: "detailsHeaderScannerSize"
-                        Layout.preferredWidth: page.compactSettingsHeader ? 135 : 105
+                        Layout.preferredWidth: 135
                         Layout.alignment: Qt.AlignTop
                         wrap: true
                         label: qsTr("Scanner file size")
-                        value: page.value(["logicalSize", "size"], "-")
+                        value: App.I18n.decimal(page.value(["logicalSize", "size"], "-"))
                     }
 
                     LabeledValue {
                         objectName: "detailsHeaderPhysicalSize"
-                        Layout.preferredWidth: page.compactSettingsHeader ? 165 : 105
+                        visible: page.value(["physicalSizeBytes"], null) !== null
+                        Layout.preferredWidth: 165
                         Layout.alignment: Qt.AlignTop
                         wrap: true
                         label: qsTr("Current physical usage")
-                        value: App.I18n.status(page.value(["physicalSize"], "-"))
+                        value: App.I18n.decimal(App.I18n.status(page.value(["physicalSize"], "-")))
                     }
 
                     LabeledValue {
                         objectName: "detailsHeaderSavedSpace"
-                        visible: page.width >= (page.compactSettingsHeader ? 820 : 1080)
-                        Layout.preferredWidth: page.compactSettingsHeader ? 145 : 115
+                        visible: page.value(["savedSpaceGb"], null) !== null && page.width >= 820
+                        Layout.preferredWidth: 145
                         Layout.alignment: Qt.AlignTop
                         wrap: true
                         label: qsTr("Current saving")
-                        value: App.I18n.status(page.value(["savedSpace"], "0 GB"))
-                    }
-
-                    LabeledValue {
-                        visible: page.width >= (page.compactSettingsHeader ? 950 : 1180)
-                        Layout.preferredWidth: page.compactSettingsHeader ? 150 : 150
-                        Layout.alignment: Qt.AlignTop
-                        wrap: true
-                        label: qsTr("Optimization profile")
-                        value: App.I18n.profile(
-                                   page.value(["optimizationStatus"], qsTr("Not configured")))
+                        value: App.I18n.decimal(App.I18n.status(page.value(["savedSpace"], "0 GiB")))
                     }
 
                     Item { Layout.fillWidth: true }
@@ -294,7 +273,7 @@ Item {
                 Layout.alignment: Qt.AlignTop
                 text: page.demoMode ? qsTr("Launch (demo)") : qsTr("Launch")
                 iconSource: App.UiIcons.actionLaunch
-                kind: "primary"
+                kind: "secondary"
                 enabled: Boolean(page.hasSelection && page.launchAllowed)
                 toolTip: enabled ? "" : String(page.value(
                     ["launchUnavailableReason"], qsTr("Launch is unavailable")))
@@ -307,6 +286,7 @@ Item {
             IconButton {
                 Layout.alignment: Qt.AlignTop
                 symbol: "⋯"
+                iconSource: App.UiIcons.navMore
                 toolTip: qsTr("More actions")
                 onClicked: moreMenu.popup()
 
@@ -324,7 +304,7 @@ Item {
                         visible: page.customManualGame
                         onTriggered: removeManualDialog.ask(
                                          qsTr("Remove custom game?"),
-                                         qsTr("This removes only the Game Optimization Linux entry. Game files and artwork are not deleted."),
+                                         qsTr("This removes only the GameOpti entry. Game files and artwork are not deleted."),
                                          qsTr("Remove"), true, page.gameId)
                     }
 
@@ -361,14 +341,15 @@ Item {
 
         Loader {
             id: tabLoader
+            objectName: "detailsTabLoader"
             Layout.fillWidth: true
             Layout.fillHeight: true
             sourceComponent: {
-                if (tabBar.currentIndex === 1) return storageComponent
-                if (tabBar.currentIndex === 2) return performanceComponent
+                if (tabBar.currentIndex === 1) return optimizeComponent
+                if (tabBar.currentIndex === 2) return launchComponent
                 if (tabBar.currentIndex === 3) return optiScalerComponent
-                if (tabBar.currentIndex === 4) return mangoHudComponent
-                if (tabBar.currentIndex === 5) return diagnosticsComponent
+                if (tabBar.currentIndex === 4) return graphicsComponent
+                if (tabBar.currentIndex === 5) return storageComponent
                 return overviewComponent
             }
             onLoaded: {
@@ -418,6 +399,8 @@ Item {
     Component {
         id: overviewComponent
         OverviewTab {
+            canOptimize: page.tabAvailable(1)
+            onOptimizeRequested: tabBar.currentIndex = 1
             controller: page.controller
             gameData: page.gameData
             tasksData: page.tasksData
@@ -439,23 +422,24 @@ Item {
     }
 
     Component {
-        id: performanceComponent
+        id: launchComponent
         OptimizationTab {
-            section: "performance"
+            section: "launch"
             workspaceLayout: true
             controller: page.controller
             gameData: page.gameData
             onToastRequested: function(message, tone) { page.toastRequested(message, tone) }
             onOptiScalerRequested: tabBar.currentIndex = 3
             onIntegrationRequested: tabBar.currentIndex = 0
-            onDiagnosticsRequested: if (page.tabAvailable(5)) tabBar.currentIndex = 5
+            onDiagnosticsRequested: if (page.tabAvailable(1)) tabBar.currentIndex = 1
         }
     }
 
     Component {
-        id: diagnosticsComponent
+        id: optimizeComponent
         OptimizationTab {
-            section: "diagnostics"
+            section: "optimize"
+            workspaceLayout: true
             controller: page.controller
             gameData: page.gameData
             onToastRequested: function(message, tone) { page.toastRequested(message, tone) }
@@ -474,12 +458,10 @@ Item {
     }
 
     Component {
-        id: mangoHudComponent
-        MangoHudTab {
+        id: graphicsComponent
+        GraphicsTab {
             controller: page.controller
             gameData: page.gameData
-            onOptimizationRequested: page.showOptimization()
-            onToastRequested: function(message, tone) { page.toastRequested(message, tone) }
         }
     }
 

@@ -1,0 +1,457 @@
+{
+  "schema_version": 1,
+  "id": "generic-tips",
+  "name": "Generic Optimization Tips",
+  "engine": "Generic",
+  "kind": "generic",
+  "settings": [
+    {
+      "id": "generic_ray_tracing",
+      "label": "Ray Tracing Settings",
+      "label_pl": "Ray tracing",
+      "category": "Ray Tracing",
+      "category_pl": "Ray tracing",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Disabling ray tracing changes shadows, reflections or indirect light.",
+        "description_pl": "Wyłączenie ray tracingu zmienia cienie, odbicia lub oświetlenie pośrednie."
+      },
+      "recommended": {
+        "gpu_bound": "Off",
+        "vram_limited": "Off"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings",
+        "https://www.pcgamer.com/the-best-settings-for-cyberpunk-2077/"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_volumetrics",
+      "label": "Volumetric Effects (Fog/Clouds)",
+      "label_pl": "Efekty wolumetryczne (mgła i chmury)",
+      "category": "Atmosphere",
+      "category_pl": "Atmosfera",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Lower volumetric quality can make clouds or light shafts look coarse.",
+        "description_pl": "Chmury i smugi światła mogą stracić drobne szczegóły."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_shadows",
+      "label": "Shadow Quality",
+      "label_pl": "Jakość cieni",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Distant shadows may end sooner or look softer.",
+        "description_pl": "Cienie w oddali mogą zanikać bliżej kamery lub mieć bardziej rozmyte krawędzie."
+      },
+      "recommended": {
+        "gpu_bound": "High"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_ambient_occlusion",
+      "label": "Ambient Occlusion",
+      "label_pl": "Okluzja otoczenia",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Surfaces can look flatter where they meet.",
+        "description_pl": "Miejsca styku powierzchni mogą wyglądać bardziej płasko."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2022-dying-light-2-pc-analysis-best-settings"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_reflections",
+      "label": "Screen Space Reflections",
+      "label_pl": "Odbicia w przestrzeni ekranu",
+      "category": "Reflections",
+      "category_pl": "Odbicia",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Reflections can lose detail or show more noise.",
+        "description_pl": "Odbicia mogą stracić szczegóły lub bardziej szumieć."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_texture_quality",
+      "label": "Texture Quality",
+      "label_pl": "Jakość tekstur",
+      "category": "VRAM",
+      "category_pl": "VRAM",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Lower texture quality can make nearby surfaces look softer.",
+        "description_pl": "Z bliska szczegóły powierzchni mogą wyglądać na rozmyte."
+      },
+      "recommended": {
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://fpscalculator.net/blog/game/cyberpunk-2077/cyberpunk-2077-best-settings-gtx-1650-rtx-3050/"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_crowd_density",
+      "label": "Crowd Density & Physics",
+      "label_pl": "Gęstość tłumu i fizyka",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Crowded areas may have fewer people or less physical detail.",
+        "description_pl": "W zatłoczonych miejscach może być mniej ludzi lub uproszczona fizyka."
+      },
+      "recommended": {
+        "cpu_bound": "Low"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_upscaling",
+      "label": "Upscaling (DLSS/FSR/XeSS)",
+      "label_pl": "Skalowanie obrazu (DLSS/FSR/XeSS)",
+      "category": "Performance",
+      "category_pl": "Wydajność",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Performance",
+        "Balanced",
+        "Quality",
+        "Ultra Quality"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Upscaling can soften details and cause ghosting in motion.",
+        "description_pl": "Skalowanie może rozmywać detale i zostawiać smugi w ruchu."
+      },
+      "recommended": {
+        "gpu_bound": "Quality"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://wccftech.com/heres-how-you-can-improve-amd-fsr-quality-in-dying-light-2/"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_post_processing",
+      "label": "Post-Processing Effects",
+      "label_pl": "Efekty postprocessingu",
+      "category": "Post-Processing",
+      "category_pl": "Postprocessing",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Disabling post-processing can remove blur, grain or lens effects.",
+        "description_pl": "Wyłączenie postprocessingu może usunąć rozmycie, ziarno lub flary."
+      },
+      "recommended": {
+        "gpu_bound": "Off"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_view_distance",
+      "label": "View Distance & LOD",
+      "label_pl": "Zasięg widzenia i poziom szczegółowości",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Objects can switch detail levels closer to the camera.",
+        "description_pl": "Prostsze modele obiektów mogą pojawiać się bliżej kamery."
+      },
+      "recommended": {
+        "gpu_bound": "High",
+        "cpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true
+    },
+    {
+      "id": "generic_effects",
+      "label": "Effects and particle quality",
+      "label_pl": "Jakość efektów i cząsteczek",
+      "category": "Effects / volumetrics",
+      "category_pl": "Efekty wolumetryczne",
+      "keys": {},
+      "keys_verified": false,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Explosions and particles become less dense during busy scenes.",
+        "description_pl": "W scenach z dużą ilością akcji eksplozje i efekty mają mniej cząsteczek."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [],
+      "manual": true
+    },
+    {
+      "id": "generic_anti_aliasing",
+      "label": "Anti-aliasing",
+      "label_pl": "Wygładzanie krawędzi",
+      "category": "Post-processing",
+      "category_pl": "Postprocessing",
+      "keys": {},
+      "keys_verified": false,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Edges can shimmer more, especially on thin objects and foliage.",
+        "description_pl": "Krawędzie mogą bardziej migotać, zwłaszcza na cienkich obiektach i roślinności."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [],
+      "manual": true
+    }
+  ]
+}

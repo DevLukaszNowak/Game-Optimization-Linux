@@ -27,8 +27,15 @@ SurfaceCard {
         return qsTr("Automatic")
     }
 
+    readonly property string helixSrWay: String(statusData.helixSrWay || "")
+    readonly property bool externalFiles: helixSrWay.length > 0
+        || ["unmanaged", "conflict"].indexOf(String(statusData.snapshotState || "")) >= 0
+
     function stateLabel() {
+        if (helixSrWay.length > 0) return "HelixSR"
         var state = String(statusData.snapshotState || "unknown")
+        if (state === "unmanaged" || state === "conflict") return qsTr("External files")
+        if (state === "unavailable") return qsTr("Game directory unavailable")
         if (state === "installed") return qsTr("Installed")
         if (state === "missing") return qsTr("Installation missing")
         if (state === "parked") return qsTr("Parked by DLSS Enabler")
@@ -68,14 +75,15 @@ SurfaceCard {
             Layout.fillWidth: true
             Label {
                 Layout.fillWidth: true
-                text: qsTr("OptiScaler")
+                text: qsTr("Upscaling")
                 color: App.Theme.text
                 font.pixelSize: 18
                 font.weight: Font.Bold
             }
             StatusBadge {
+                visible: card.helixSrWay.length === 0
                 text: card.statusData.loading ? qsTr("Detecting…") : card.stateLabel()
-                status: String(card.statusData.snapshotState || "") === "installed" ? "available"
+                status: card.helixSrWay.length > 0 || String(card.statusData.snapshotState || "") === "installed" ? "available"
                       : ["corrupt", "partial"].indexOf(String(card.statusData.snapshotState || "")) >= 0 ? "warning"
                       : "neutral"
             }
@@ -89,15 +97,20 @@ SurfaceCard {
             Label { text: qsTr("Installed"); color: App.Theme.textMuted }
             Label {
                 Layout.fillWidth: true
-                text: String(card.statusData.installedVersion
-                             || (String(card.statusData.snapshotState || "unknown") === "not_installed"
-                                 ? qsTr("No") : qsTr("Unknown")))
+                objectName: "upscalingInstalledValue"
+                wrapMode: Text.WordWrap
+                text: card.helixSrWay === "scaler" ? "HelixSR Scaler"
+                      : card.helixSrWay === "fsr" ? qsTr("HelixSR FSR drop-in")
+                      : card.externalFiles ? qsTr("Files not managed by GameOpti")
+                      : card.statusData.installedVersion ? "OptiScaler " + String(card.statusData.installedVersion)
+                      : String(card.statusData.snapshotState || "unknown") === "not_installed"
+                        ? qsTr("No") : qsTr("Unknown")
                 color: App.Theme.text
             }
-            Label { text: qsTr("Installed FSR"); color: App.Theme.textMuted }
-            Label { Layout.fillWidth: true; text: String(card.statusData.fidelityFxUpscalerVersion || qsTr("None")); color: App.Theme.text }
-            Label { text: qsTr("Configured"); color: App.Theme.textMuted }
-            Label { Layout.fillWidth: true; text: card.configuredLabel(); color: App.Theme.text }
+            Label { visible: !card.externalFiles; text: qsTr("Installed FSR"); color: App.Theme.textMuted }
+            Label { visible: !card.externalFiles; Layout.fillWidth: true; text: String(card.statusData.fidelityFxUpscalerVersion || qsTr("None")); color: App.Theme.text }
+            Label { visible: card.statusData.snapshotState === "installed"; text: qsTr("Configured"); color: App.Theme.textMuted }
+            Label { Layout.fillWidth: true; visible: card.statusData.snapshotState === "installed"; text: card.configuredLabel(); color: App.Theme.text }
         }
 
         Label {
@@ -113,8 +126,8 @@ SurfaceCard {
             Item { Layout.fillWidth: true }
             AppButton {
                 objectName: "openOptiScalerButton"
-                text: qsTr("Open OptiScaler")
-                kind: "primary"
+                text: qsTr("Open upscaling")
+                kind: "secondary"
                 onClicked: card.openRequested()
             }
         }

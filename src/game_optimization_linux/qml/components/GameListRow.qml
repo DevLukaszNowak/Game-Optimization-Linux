@@ -52,14 +52,14 @@ SurfaceCard {
             launcher: row.value(["launcher", "provider"], qsTr("Library"))
             diagnosticViewKind: "list"
             artworkSource: row.value([
-                "effectiveArtworkUrl",
                 "headerArtwork",
                 "headerArtworkUrl",
+                "effectiveArtworkUrl",
                 "fallbackArtwork",
                 "portraitArtwork",
                 "cover"
             ], "")
-            artworkFillMode: Image.PreserveAspectFit
+            artworkFillMode: Image.PreserveAspectCrop
         }
 
         ColumnLayout {
@@ -109,7 +109,7 @@ SurfaceCard {
             label: row.calculatingSize() ? qsTr("Calculating…")
                                          : row.sizeScanFailed() ? qsTr("Scan incomplete")
                                                                 : qsTr("Size")
-            value: row.value(["size", "logicalSize", "logical_size"], "-")
+            value: App.I18n.decimal(row.value(["size", "logicalSize", "logical_size"], "-"))
             ToolTip.visible: sizeScanHover.hovered && row.sizeScanFailed()
             ToolTip.text: App.I18n.message(
                               row.value(["sizeScanError", "size_scan_error"],
@@ -120,7 +120,7 @@ SurfaceCard {
 
         LabeledValue {
             visible: row.width >= 560
-            Layout.preferredWidth: 75
+            Layout.preferredWidth: 95
             label: qsTr("Filesystem")
             value: row.value(["filesystem", "fileSystem", "file_system"], "-")
             mono: true
@@ -132,16 +132,28 @@ SurfaceCard {
             spacing: 4
 
             Label {
-                text: App.I18n.compressionClassification(
-                          row.value(["compressionClassificationKey"],
-                                    "measurement_unavailable"))
+                objectName: "listRowCompression"
+                readonly property string engine: String(row.value(["compressionEngine"], ""))
+                readonly property string engineState: String(row.value(["compressionEngineState"], ""))
+                Layout.fillWidth: true
+                text: engine === "squashfs" || engineState === "missing" || engineState === "error"
+                      ? App.I18n.compressionEngine(row.value(["filesystem"], ""), engine, engineState,
+                                                   row.value(["compressionMissing"], []))
+                      : App.I18n.compressionClassification(
+                            row.value(["compressionClassificationKey"], "measurement_unavailable"))
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 color: App.Theme.textMuted
                 font.pixelSize: App.Theme.fontCaption
                 elide: Text.ElideRight
             }
 
             Label {
-                text: row.value(["savedSpace", "saved_space"], qsTr("Not available"))
+                objectName: "listRowSaving"
+                // Without a measurement the line above already says so.
+                visible: String(row.value(["compressionClassificationKey"], "measurement_unavailable"))
+                         !== "measurement_unavailable"
+                text: App.I18n.decimal(row.value(["savedSpace", "saved_space"], qsTr("Not available")))
                 color: App.Theme.success
                 font.pixelSize: App.Theme.fontBody
                 font.weight: Font.Bold
@@ -156,6 +168,7 @@ SurfaceCard {
 
         IconButton {
             symbol: "›"
+            iconSource: App.UiIcons.navForward
             toolTip: qsTr("Open details")
             onClicked: row.openRequested(row.value(["id"], ""))
         }

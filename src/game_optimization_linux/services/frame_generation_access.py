@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from .host_bootstrap import host_home_directory
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 
 LAUNCHERS = {"Steam": "com.valvesoftware.Steam", "Heroic": "com.heroicgameslauncher.hgl", "Lutris": "net.lutris.Lutris"}
 MAKO_FLATPAK_BLOCKER = "Managed MAKO 5.5 requires a native launcher. Flatpak games need MAKO's matching Vulkan extension."

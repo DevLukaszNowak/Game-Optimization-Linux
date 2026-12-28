@@ -65,6 +65,8 @@ def check_comparability(before: Mapping[str, Any], after: Mapping[str, Any], *, 
         elif old != new:
             violations.append(row)
     issues: list[str] = []
+    if before_metrics and after_metrics and before_metrics.recorder != after_metrics.recorder:
+        issues.append("Record both sessions with the same recorder.")
     if not config_diff_ok:
         issues.append("more_than_one_variable")
     for label, metrics in (("baseline", before_metrics), ("candidate", after_metrics)):
@@ -97,8 +99,15 @@ def final_level(automatic: Mapping[str, Any], user: str, *, unverified_confirmed
 
 def metric_table(before: SessionMetrics, after: SessionMetrics) -> list[dict[str, Any]]:
     rows = []
+    if before.recorder != after.recorder:
+        return []
     for name in METRIC_KEYS:
         old, new = before.value(name), after.value(name)
+        if old is None and new is None and name in {
+            "gpuHotspotC", "vramTemperatureC", "gpuFanRpm", "gpuFanPercent",
+            "memoryClockMhz", "gameCpuPercent", "gameRamMb", "gameVramMb", "busiestCorePercent",
+        }:
+            continue
         delta = (new - old) if old is not None and new is not None else None
         percent = (delta / old * 100.0) if delta is not None and old else None
         rows.append({"metric": name, "before": _r(old), "after": _r(new), "absolute": _r(delta),
@@ -145,6 +154,9 @@ def score(goal: str, before: SessionMetrics | None, after: SessionMetrics | None
         costs.append(_reason("cost_visual_reported", "You reported worse image quality"))
     if not after or not before:
         return _result("inconclusive", [_reason("missing_session", "A measured session is missing")], costs, level, before, after)
+    if before.recorder != after.recorder:
+        return _result("inconclusive", [_reason("recorder", "Record both sessions with the same recorder.")],
+                       costs, "not_comparable", before, after)
     table = metric_table(before, after)
 
     def done(decision: str) -> dict[str, Any]:

@@ -47,15 +47,11 @@ from ..models.optimization_profile import (
     sharpness_cli_to_percent,
     sharpness_percent_to_cli,
 )
+from ..services.remaster_text import current_language
+from ..services.upscaling_support import supports_upscaling
 from ..services.host_bootstrap import host_home_directory
 from ..services.runner_integration import SteamLaunchOptionStatus
 from ..services.game_capabilities import game_capabilities
-from ..services.launcher_mangohud import (
-    LauncherMangoHudError,
-    launcher_mangohud_path,
-    read_launcher_mangohud,
-    write_launcher_mangohud,
-)
 from ..services.launcher_components import TOOLS as LAUNCHER_COMPONENT_TOOLS, LauncherComponentsService
 from ..services.launcher_integration import launcher_argument_setting
 from ..services.launcher_integration import (
@@ -63,12 +59,18 @@ from ..services.launcher_integration import (
     LauncherSyncError,
     launcher_facts,
 )
-from ..services.mangohud import CONFIG_FILE_NAME, MangoHudConfigWriter
+from ..services.measured_optimization import manual as manual_mod
+from ..services.game_optimization import SettingsConflict, measurement_mismatch, settings_bundle_verdict
+from .cause_plan_controller import CausePlanController
+from ..services.game_settings import (
+    PREFERENCE_EFFECT, diagnosis_ids, meets_fps_target, settings_target_fps, suggested_fps_cap,
+)
 from ..services.performance_analysis import compare_measurements
+from ..services import versehud
 from ..services.tweaks_capabilities import runner_capabilities, log_directory, conflicts, merge_tweak_environment
 from ..services.launcher_integration import locate_config
 from ..services.game_activity import GameActivityDetector
-from ..services.performance_session import RUNNER_HEARTBEAT_STALE_SECONDS
+from ..services.performance_session import RUNNER_HEARTBEAT_STALE_SECONDS, measurement_conflict
 from ..services.automatic_optimization import verify_runtime_activation
 from ..services.post_processing import optional_launch_environment
 from ..services.frame_generation import FrameGenerationLaunch, resolve_launch as frame_generation_resolve, load_profile as load_fg_profile
@@ -97,10 +99,22 @@ def _display_path(value: str) -> str:
     return re.sub(re.escape(home) + r"(?=/|$)", "~", value)
 
 
+BUNDLE_KINDS = ("settings_bundle", "launch_bundle")
+
+
+def _ignored_capture(launch: Mapping[str, Any]) -> tuple[str, ...]:
+    """Recording facts that a pending launch change alters on purpose."""
+    upscaled = any(item.get("id") == "gamescope_fsr_upscale" for item in launch.get("items") or ())
+    return ("resolution",) if upscaled else ()
+
+
 class OptimizationController:
     def __init__(self, app: AppController) -> None:
         self._app = app
         self._analysis_cache_states: dict[str, str] = {}
+        self._analysis_languages: dict[str, str] = {}
+        self._pending_bundle_checks: set[str] = set()
+        self._bundle_check_errors: dict[str, str] = {}
         # Launcher Flatpak sandbox checks run `flatpak run` (up to ~20 s) and
         # must never run on the QML thread: results are cached and refreshed
         # by one background worker.
@@ -108,10 +122,6 @@ class OptimizationController:
         self._sandbox_jobs: dict[tuple[str, tuple[str, ...]], Future[Any]] = {}
         self._sandbox_lock = Lock()
         self._sandbox_executor: ThreadPoolExecutor | None = None
-        # MangoHud config sync for launcher games (profile save -> host file).
-        self._mangohud_sync: dict[str, dict[str, str]] = {}
-        self._mangohud_sync_lock = Lock()
-        self._mangohud_sync_executor: ThreadPoolExecutor | None = None
         # Heroic measurement sessions: game process observation.
         self._launcher_activity: Any | None = None
         self._launcher_negative_reads: dict[str, int] = {}
@@ -180,7 +190,6 @@ class OptimizationController:
         return {
             "gamemode": options.gamemode,
             "gamescope": options.gamescope,
-            "mangohud": options.mangohud,
             "fpsLimit": options.fps_limit,
             "adaptiveSync": options.adaptive_sync,
             "cursorGrab": options.cursor_grab,
@@ -314,9 +323,9 @@ class OptimizationController:
             return current
         game = self._app._resolve_game(game_id, show_error=False)
         try:
-            with aqueous.profile_update(self._profile_key(game), values,
-                                         root=self._app._optimization_profile_repository.root):
-                self._app._sync_mangohud_fps_owner(game)
+            aqueous.save_profile(
+                self._profile_key(game), values, root=self._app._optimization_profile_repository.root
+            )
             self._app._emit_toast("Scope profile saved", "success")
             return self.getScopeProfile(game_id)
         except (OSError, ValueError) as error:
@@ -334,10 +343,18 @@ class OptimizationController:
         runner_supported = aqueous.runner_supported()
         full_integration = (available and runner_supported and aqueous.supports_game(game)
                             and bool(os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")))
+        runtime = aqueous.selected_info()
+        capabilities = aqueous.capabilities(runtime.get("version", ""))
+        outer_window_controls = bool(runtime.get("patchApplied") and os.environ.get("WAYLAND_DISPLAY"))
+        capabilities.update(outerFullscreen=outer_window_controls, forcedCursorCapture=outer_window_controls,
+                            gameoptiVariant=runtime.get("variant", ""))
         return {**value, "success": True, "available": available, "installUrl": aqueous.INSTALL_URL,
                 "fullIntegrationAvailable": full_integration, "runnerSupported": runner_supported,
                 "status": "Available" if available else "Not installed",
                 "vrrSupported": False, "hdrSupported": False,
+                "aqueousRuntime": runtime,
+                "aqueousCapabilities": capabilities,
+                "hostDisplays": [display.to_dict() for display in self._app._optimization_displays()],
                 "lastMeasurement": aqueous.last_history(key, root=self._app._optimization_profile_repository.root)}
 
     def _draft_scope(self, profile: GameOptimizationProfile, values: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -355,8 +372,7 @@ class OptimizationController:
         if not app_id:
             return {"success": False, "error": "Optimization profiles require a supported game"}
         try:
-            previous_profile = self._app._optimization_profile_repository.load(app_id)
-            profile = previous_profile
+            profile = self._app._optimization_profile_repository.load(app_id)
             result = self._optimization_profile_to_qml(profile, game=game)
             result["gameAnalysis"] = self.getGameOptimizationAnalysis(game_id)
             if include_launch_activation:
@@ -379,7 +395,7 @@ class OptimizationController:
         if game.launcher is Launcher.MANUAL and game.data_source.casefold() == "local":
             return {"state": "active", "message": "Local games start through the GameOpti runner"}
         if game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}:
-            status = self._with_mangohud_config_state(game, self._app._launcher_integration.status(game))
+            status = self._app._launcher_integration.status(game)
             state = {"applied": "active", "unavailable": "unknown"}.get(
                 str(status.get("state")), "launcher_not_applied"
             )
@@ -418,7 +434,7 @@ class OptimizationController:
                       profile_draft: Any = None, scope_draft: Any = None) -> LauncherPlan:
         """Wrapper prefix and environment of the saved profiles for a Heroic/Lutris game.
 
-        Every feature (GameMode, Gamescope, MangoHud, OptiScaler, Proton
+        Every feature (GameMode, Gamescope, OptiScaler, Proton
         tweaks) is checked on its own: one that is enabled but not available
         (on the host or inside the launcher's Flatpak) is left out of the plan
         with its reason, and the remaining features are still applied.
@@ -443,7 +459,6 @@ class OptimizationController:
                 gamemode = replace(gamemode, executable="gamemoderun")
             if gamescope.executable:
                 gamescope = replace(gamescope, executable="gamescope")
-        mangohud_profile = app._mangohud_repository.load(key)
         warnings: list[str] = [scope_warning] if scope_warning else []
         blockers: list[str] = []
         features: dict[str, dict[str, Any]] = {}
@@ -461,10 +476,9 @@ class OptimizationController:
 
         want_gamemode = bool(profile.gamemode_enabled)
         want_gamescope = bool(profile.gamescope_enabled and profile.gamescope_mode != "disabled")
-        want_mangohud = bool(mangohud_profile.enabled)
         facts = launcher_facts(game, getattr(app._launcher_integration, "_home", None))
         builtins = dict(facts.builtins)
-        builtin_labels = {"gamemode": "GameMode", "gamescope": "Gamescope", "mangohud": "MangoHud"}
+        builtin_labels = {"gamemode": "GameMode", "gamescope": "Gamescope"}
 
         def launcher_owns(name: str, wanted_tool: bool) -> bool:
             """The launcher already enables this tool: never add it twice."""
@@ -479,19 +493,16 @@ class OptimizationController:
 
         skip_gamemode = launcher_owns("gamemode", want_gamemode)
         skip_gamescope = launcher_owns("gamescope", want_gamescope)
-        skip_mangohud = launcher_owns("mangohud", want_mangohud)
         want_gamemode = want_gamemode and not skip_gamemode
         want_gamescope = want_gamescope and not skip_gamescope
-        want_mangohud = want_mangohud and not skip_mangohud
         sandbox: dict[str, Any] | None = None
         pending = False
-        if game.launcher_variant == "flatpak" and (want_gamemode or want_gamescope or want_mangohud):
+        if game.launcher_variant == "flatpak" and (want_gamemode or want_gamescope):
             wanted = [
                 name
                 for name, wanted_tool in (
                     ("gamemoderun", want_gamemode),
                     ("gamescope", want_gamescope),
-                    ("mangohud", want_mangohud),
                 )
                 if wanted_tool
             ]
@@ -506,17 +517,14 @@ class OptimizationController:
             if sandbox is None:
                 return ""
             commands = set(sandbox.get("commands", ()))
-            extensions = set(sandbox.get("extensions", ()))
             if tool == "gamemoderun":
                 return "" if tool in commands else f"GameMode is not available inside the {launcher} Flatpak"
             if tool == "gamescope" and tool in commands:
                 return ""
-            if tool == "mangohud" and ("MangoHud" in extensions or tool in commands):
-                return ""
             extension = f"org.freedesktop.Platform.VulkanLayer.{self._SANDBOX_LAYER_EXTENSIONS[tool]}"
             branch = str(sandbox.get("branch", ""))
             ref = f"{extension}//{branch}" if branch else extension
-            label = "Gamescope" if tool == "gamescope" else "MangoHud"
+            label = "Gamescope"
             return (
                 f"{label} is not available inside the {launcher} Flatpak; "
                 f"install it with: flatpak install flathub {ref}"
@@ -538,74 +546,7 @@ class OptimizationController:
             use_gamescope = feature("gamescope", want_gamescope, not missing, missing)
         plan_profile = replace(profile, gamemode_enabled=use_gamemode, gamescope_enabled=use_gamescope)
 
-        mangohud_owner = "none"
-        mangohud_config = ""
         environment: dict[str, str] = {}
-        if want_mangohud:
-            availability, _runtime = app._mangohud_controller._availability(game, mangohud_profile)
-            if not availability.available:
-                use_mangohud = feature(
-                    "mangohud", True, False, availability.message or "MangoHud is not available"
-                )
-            else:
-                missing = sandbox_missing("mangohud")
-                heroic_flatpak = game.launcher is Launcher.HEROIC and game.launcher_variant == "flatpak"
-                if not missing and heroic_flatpak:
-                    # The per-game config must live where Heroic's sandbox can
-                    # read it (xdg-config/MangoHud), never in GameOpti's own
-                    # private folders.
-                    config_dir = host_home_directory(os.environ) / ".config/MangoHud"
-                    if not config_dir.is_dir():
-                        config_dir.mkdir(parents=True, exist_ok=True)
-                        warnings.append(
-                            f"Created {config_dir}; restart {launcher} if it is running so it can read it"
-                        )
-                    if sandbox is not None and "MangoHud" not in set(sandbox.get("configDirs", ())):
-                        missing = (
-                            f"The {launcher} Flatpak cannot read ~/.config/MangoHud "
-                            "(permission xdg-config/MangoHud); MangoHud is not applied"
-                        )
-                use_mangohud = feature("mangohud", True, not missing, missing)
-            if use_mangohud and use_gamescope and game.launcher is not Launcher.HEROIC:
-                # Heroic: the WSI error came from the UMU container (see
-                # launcher_settings below), MangoHud is drawn by --mangoapp.
-                # Lutris has not been tested with this combination yet.
-                reason = (
-                    f"MangoHud together with Gamescope is not confirmed for {launcher} yet "
-                    "(Gamescope would draw MangoHud with --mangoapp); turn one of them off "
-                    "and test them separately"
-                )
-                blockers.append(reason)
-                features["mangohud"] = {"enabled": True, "available": False, "reason": reason}
-                features["gamescope"] = {"enabled": True, "available": False, "reason": reason}
-                use_mangohud = use_gamescope = False
-                plan_profile = replace(plan_profile, gamescope_enabled=False)
-            if use_mangohud:
-                # The Gamescope FPS limit only wins while Gamescope is in this plan.
-                effective = (
-                    app._effective_mangohud_profile(mangohud_profile)
-                    if use_gamescope
-                    else mangohud_profile
-                )
-                # One place for every launcher: ~/.config/MangoHud of the host
-                # home (Heroic Flatpak can read only xdg-config/MangoHud), never
-                # GameOpti's private folders. Kept in sync on profile saves.
-                target = launcher_mangohud_path(key)
-                if write:
-                    try:
-                        write_launcher_mangohud(
-                            target,
-                            MangoHudConfigWriter(availability.supported_keys).render(effective),
-                            host_writer=getattr(app._launcher_integration, "_host_writer", None)
-                            if callable(getattr(app._launcher_integration, "_host_writer", None)) else None,
-                            staging_dir=self._mangohud_staging_dir(),
-                        )
-                    except LauncherMangoHudError as error:
-                        raise LauncherSyncError(str(error)) from error
-                mangohud_config = str(target)
-                mangohud_owner = "steam_environment"
-        elif not skip_mangohud:
-            feature("mangohud", False, False)
         try:
             optiscaler = app._optiscaler_service.profile_repository.load(key)
             installed = optiscaler.installation_state == "installed"
@@ -642,11 +583,6 @@ class OptimizationController:
         custom_profile = custom_launch if custom_launch is not None and not write else self._custom_launch(key, blockers)
         plan = app._optimization_launch_planner.build(
             plan_profile, ["%command%"], gamemode=gamemode, gamescope=gamescope,
-            mangohud_fps_limit=(
-                None
-                if use_gamescope and app._gamescope_owns_fps_limit(plan_profile)
-                else mangohud_profile.fps_limit if mangohud_config else None
-            ),
             optiscaler_override=optiscaler_override,
             post_processing_environment=self._post_environment(key),
             frame_generation_environment=fg_environment,
@@ -655,15 +591,9 @@ class OptimizationController:
             custom_launch=custom_profile,
             proton_environment=proton_environment,
             existing_environment=self._launcher_tweaks_environment(game),
-            mangohud_activation_owner=mangohud_owner,
             allow_placeholder=True,
-            mangohud_config_path=mangohud_config,
         )
         environment.update(plan.environment)
-        if mangohud_config:
-            environment["MANGOHUD_CONFIGFILE"] = mangohud_config
-            if plan.mangohud_activation_owner != "mangoapp":
-                environment["MANGOHUD"] = "1"
         settings: dict[str, Any] = {}
         if (
             use_gamescope
@@ -875,9 +805,9 @@ class OptimizationController:
                 "planRevision": digest[:12], "generatedAt": datetime.now(UTC).isoformat(),
                 "applicationCommit": commit[:12],
                 "runnerSource": runner_source}
-    _SANDBOX_LAYER_EXTENSIONS = {"gamescope": "gamescope", "mangohud": "MangoHud"}
+    _SANDBOX_LAYER_EXTENSIONS = {"gamescope": "gamescope"}
 
-    _SANDBOX_TOOLS = ("gamemoderun", "gamescope", "mangohud")
+    _SANDBOX_TOOLS = ("gamemoderun", "gamescope")
     _SANDBOX_TTL_SECONDS = 60.0
     _SANDBOX_FAILURE_TTL_SECONDS = 10.0
 
@@ -972,7 +902,6 @@ class OptimizationController:
         profile = repository.load(game.profile_key)
         _, scope, _ = aqueous.select_scope(profile, root=repository.root, allow_aqueous=False)
         wanted = {
-            "mangohud": bool(self._app._mangohud_repository.load(game.profile_key).enabled),
             "gamescope": scope["effective"] == "gamescope",
         }
         environments = self._launcher_tool_environments(game)
@@ -1026,9 +955,6 @@ class OptimizationController:
 
     def shutdown(self) -> None:
         self._components.shutdown()
-        sync_executor, self._mangohud_sync_executor = self._mangohud_sync_executor, None
-        if sync_executor is not None:
-            sync_executor.shutdown(wait=False, cancel_futures=True)
         executor = self._sandbox_executor
         self._sandbox_executor = None
         if executor is not None:
@@ -1060,7 +986,7 @@ class OptimizationController:
                                       "reason": "" if support["supported"] else reason}
         return result
 
-    _TOOL_LABELS = {"gamemoderun": "GameMode", "gamescope": "Gamescope", "mangohud": "MangoHud"}
+    _TOOL_LABELS = {"gamemoderun": "GameMode", "gamescope": "Gamescope"}
 
     def _cached_host_tools(self) -> dict[str, bool | None]:
         """Host availability only from detectors that already ran (never
@@ -1070,13 +996,10 @@ class OptimizationController:
         if isinstance(cached, tuple) and len(cached) == 2:
             result["gamemoderun"] = bool(cached[0].available)
             result["gamescope"] = bool(cached[1].available)
-        mangohud_cache = getattr(self._app._mangohud_detector, "_cache", None)
-        if isinstance(mangohud_cache, dict) and "native" in mangohud_cache:
-            result["mangohud"] = bool(mangohud_cache["native"].available)
         return result
 
     def _launcher_tool_environments(self, game: Game) -> dict[str, dict[str, Any]]:
-        """GameMode/Gamescope/MangoHud per environment: host, GameOpti's own
+        """GameMode/Gamescope per environment: host, GameOpti's own
         sandbox and the launcher/game runtime that really starts the game."""
         launcher = game.launcher.value
         host = self._cached_host_tools()
@@ -1087,17 +1010,12 @@ class OptimizationController:
         if flatpak:
             sandbox, reason, pending = self._launcher_sandbox(game, list(self._SANDBOX_TOOLS))
         commands = set((sandbox or {}).get("commands", ()))
-        extensions = set((sandbox or {}).get("extensions", ()))
         branch = str((sandbox or {}).get("branch", ""))
         result: dict[str, dict[str, Any]] = {}
         for tool, label in self._TOOL_LABELS.items():
             if flatpak:
                 if sandbox is None:
                     in_launcher: bool | None = None
-                elif tool == "mangohud":
-                    in_launcher = "MangoHud" in extensions or tool in commands
-                elif tool == "gamescope":
-                    in_launcher = tool in commands
                 else:
                     in_launcher = tool in commands
             else:
@@ -1127,105 +1045,11 @@ class OptimizationController:
             }
         return result
 
-    # -- MangoHud config of launcher games ------------------------------------
-    def _mangohud_staging_dir(self) -> Path | None:
-        staging = getattr(self._app._launcher_integration, "_staging_dir", None)
-        return staging() if callable(staging) else None
-
-    def _launcher_mangohud_expected(self, game: Game) -> tuple[Path, str] | None:
-        """Host path and exact text the launcher should read for this game."""
-        key = game.profile_key
-        if not key:
-            return None
-        profile = self._app._mangohud_repository.load(key)
-        if not profile.enabled:
-            return None
-        availability, _runtime = self._app._mangohud_controller._availability(game, profile)
-        effective = self._app._effective_mangohud_profile(profile)
-        return launcher_mangohud_path(key), MangoHudConfigWriter(availability.supported_keys).render(effective)
-
-    def schedule_launcher_mangohud_sync(self, game: Game) -> dict[str, str]:
-        """After a MangoHud profile save: refresh the host config the launcher
-        reads, but only while GameOpti's launcher integration is really applied
-        and points at GameOpti's own file. Runs on a worker."""
-        service = self._app._launcher_integration
-        if not service.supports(game) or not game.profile_key:
-            return {"state": "not_launcher", "message": ""}
-        applied = service.managed_env_value(game, "MANGOHUD_CONFIGFILE")
-        if applied is None:
-            return {"state": "not_applied", "message": "Profile saved; apply it to the launcher"}
-        expected = launcher_mangohud_path(game.profile_key)
-        if applied != str(expected):
-            return {
-                "state": "refused",
-                "message": "The launcher uses a MangoHud config GameOpti does not manage; it was not changed",
-            }
-        with self._mangohud_sync_lock:
-            self._mangohud_sync[game.id] = {"state": "syncing", "message": ""}
-            if self._mangohud_sync_executor is None:
-                self._mangohud_sync_executor = ThreadPoolExecutor(
-                    max_workers=1, thread_name_prefix="game-optimization-mangohud-sync"
-                )
-            self._mangohud_sync_executor.submit(self._sync_launcher_mangohud, game)
-        return {"state": "syncing", "message": "Synchronizing the MangoHud config"}
-
-    def _sync_launcher_mangohud(self, game: Game) -> None:
-        state, message = "current", ""
-        try:
-            service = self._app._launcher_integration
-            expected = self._launcher_mangohud_expected(game)
-            if expected is None:
-                state, message = "error", "MangoHud is disabled in the profile"
-            elif service.managed_env_value(game, "MANGOHUD_CONFIGFILE") != str(expected[0]):
-                state, message = "error", "The launcher integration is no longer applied"
-            else:
-                writer = getattr(service, "_host_writer", None)
-                write_launcher_mangohud(
-                    expected[0], expected[1],
-                    host_writer=writer if callable(writer) else None,
-                    staging_dir=self._mangohud_staging_dir(),
-                )
-                logger.info("Synchronized launcher MangoHud config for %s: %s", game.id, expected[0])
-        except (LauncherMangoHudError, OSError, ValueError) as error:
-            state, message = "error", str(error)
-            logger.warning("Could not synchronize launcher MangoHud config for %s: %s", game.id, error)
-        with self._mangohud_sync_lock:
-            self._mangohud_sync[game.id] = {"state": state, "message": message}
-
-    def _with_mangohud_config_state(self, game: Game, status: dict[str, Any]) -> dict[str, Any]:
-        """'Applied' needs the launcher entries AND the host MangoHud config
-        to match the saved profile."""
-        if status.get("state") != "applied" or "MANGOHUD_CONFIGFILE" not in (status.get("environment") or {}):
-            return status
-        with self._mangohud_sync_lock:
-            job = dict(self._mangohud_sync.get(game.id, {}))
-        launcher = game.launcher.value
-        if job.get("state") == "syncing":
-            return {**status, "state": "syncing", "canApply": False,
-                    "message": "Synchronizing the MangoHud config"}
-        expected = self._launcher_mangohud_expected(game)
-        current = read_launcher_mangohud(expected[0]) if expected is not None else None
-        if expected is not None and current == expected[1]:
-            return {**status, "configCurrent": True,
-                    "message": f"{launcher} starts this game with the GameOpti settings; the MangoHud config is current"}
-        error = job.get("message") if job.get("state") == "error" else ""
-        return {
-            **status, "state": "config_outdated", "configCurrent": False, "canSyncConfig": True,
-            "message": "The MangoHud config is outdated" + (f": {error}" if error else ""),
-        }
-
-    def syncLauncherMangoHudConfig(self, game_id: str) -> dict[str, Any]:
-        game = self._app._resolve_game(game_id, show_error=False)
-        if game is None:
-            return {"state": "unsupported", "message": "Select a game first"}
-        sync = self.schedule_launcher_mangohud_sync(game)
-        return {**self.getLauncherIntegration(game_id), "sync": sync}
-
     def getLauncherIntegration(self, game_id: str) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
         if game is None:
             return {"state": "unsupported", "message": "Select a game first"}
-        return self._with_mangohud_config_state(game, self._app._launcher_integration.status(game))
+        return self._app._launcher_integration.status(game)
 
     def _launcher_change(self, game_id: str, action: str) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
@@ -1236,11 +1060,8 @@ class OptimizationController:
             result = getattr(service, action)(game)
         except (LauncherSyncError, OSError) as error:
             logger.warning("Launcher %s failed for %s: %s", action, game.id, error)
-            return {**self._with_mangohud_config_state(game, service.status(game)),
+            return {**service.status(game),
                     "success": False, "error": str(error)}
-        with self._mangohud_sync_lock:
-            # Apply wrote the latest profile; Restore makes old sync state moot.
-            self._mangohud_sync.pop(game.id, None)
         try:
             from ..services import launch_hooks
             home = Path(getattr(service, "_home", None) or Path.home())
@@ -1251,7 +1072,7 @@ class OptimizationController:
             launch_hooks.prune(game, home, keep)
         except (OSError, ValueError) as error:
             logger.warning("Could not tidy GameOpti launch hook files for %s: %s", game.id, error)
-        return {**self._with_mangohud_config_state(game, result), "success": True}
+        return {**result, "success": True}
 
     def applyLauncherIntegration(self, game_id: str) -> dict[str, Any]:
         return self._launcher_change(game_id, "apply")
@@ -1285,8 +1106,6 @@ class OptimizationController:
             return {"success": False, "error": "Optimization profiles require a supported game"}
         try:
             repository = self._app._optimization_profile_repository
-            had_profile = repository.path(app_id).is_file()
-            previous_profile = repository.load(app_id)
             profile = self._app._optimization_profile_from_payload(app_id, values)
             scope = self._draft_scope(profile, values)
             display = self._app._optimization_display_for(profile.target_display_id)
@@ -1300,7 +1119,7 @@ class OptimizationController:
                 profile,
                 target_fps=(
                     recommendation.target_fps
-                    if profile.target_fps_mode == "automatic"
+                    if profile.preset == "custom" and profile.target_fps_mode == "automatic"
                     else profile.target_fps
                 ),
                 last_recommendation=recommendation.to_dict(),
@@ -1312,14 +1131,6 @@ class OptimizationController:
             result = self._optimization_profile_to_qml(profile, game=game, scope_draft=scope)
             with aqueous.profile_update(app_id, scope, root=repository.root):
                 path = repository.save(profile)
-                try:
-                    self._app._sync_mangohud_fps_owner(game)
-                except Exception:
-                    if had_profile:
-                        repository.save(previous_profile)
-                    else:
-                        path.unlink(missing_ok=True)
-                    raise
             result.update({"success": True, "profilePath": str(path),
                            "launchActivation": self._launch_activation(game),
                            "launcherPreview": self._launcher_preview(game)})
@@ -1379,11 +1190,6 @@ class OptimizationController:
                 updated_at=datetime.now(UTC),
             )
             path = repository.save(profile)
-            try:
-                self._app._sync_mangohud_fps_owner(game)
-            except Exception:
-                repository.save(previous)
-                raise
         except Exception as error:
             self._app._emit_toast(f"Could not restore Gamescope settings: {error}", "error")
             return {"success": False, "error": str(error)}
@@ -1423,19 +1229,12 @@ class OptimizationController:
             gamescope_hdr=bool(profile.gamescope_hdr and include_hdr),
         )
         try:
-            mangohud_profile = self._app._mangohud_repository.load(app_id)
-            owner = "steam_environment" if mangohud_profile.enabled else "none"
-            config = (
-                str(self._app._mangohud_repository.config_path(app_id))
-                if mangohud_profile.enabled else ""
-            )
             plan = self._app._optimization_launch_planner.build(
                 profile, ["vkcube"], gamemode=_gamemode, gamescope=gamescope,
-                mangohud_activation_owner=owner, mangohud_config_path=config,
             )
         except Exception as error:
             return {"success": False, "code": "invalid", "message": str(error)}
-        allowed = {"MANGOHUD_CONFIGFILE", *(gamescope.wsi_environment[:1] if gamescope.wsi_environment else ())}
+        allowed = gamescope.wsi_environment[:1] if gamescope.wsi_environment else ()
         environment = {key: value for key, value in plan.environment.items() if key in allowed}
         result = self._app._gamescope_test_run.start(
             gamescope.executable, list(plan.gamescope_wrapper[1:-1]), environment
@@ -1472,7 +1271,7 @@ class OptimizationController:
             profile = self._app._optimization_profile_repository.load(app_id)
             display = self._app._optimization_display_for(profile.target_display_id)
             gamemode, gamescope = self._app._runtime_tool_detector.detect()
-            selected_log = self._select_mangohud_log(game, app_id, log_path)
+            selected_log = Path(log_path).expanduser().resolve(strict=True) if log_path else None
             future = self._app._optimization_executor.submit(
                 self._analyze_game,
                 game,
@@ -1492,53 +1291,6 @@ class OptimizationController:
             "gameId": game_id,
             "baselineLog": str(selected_log or ""),
         }
-
-    def _measurement_devices(self) -> list[dict[str, str]]:
-        from ..services.performance_session import PCI_ADDRESS
-
-        devices = {}
-        drivers = {"amdgpu": "AMD", "nvidia": "NVIDIA", "i915": "Intel", "xe": "Intel"}
-        for link in Path("/sys/class/drm").glob("renderD[0-9]*/device"):
-            address = link.resolve().name.casefold()
-            driver = (link / "driver").resolve().name
-            if PCI_ADDRESS.fullmatch(address) and driver in drivers:
-                devices[address] = {"id": address, "label": f"{drivers[driver]} · {address}", "driver": driver}
-        return [devices[address] for address in sorted(devices)]
-
-    def _monitoring_info(self, game: Game, key: str) -> dict[str, Any]:
-        selected = self._app._baseline_sessions.monitor_pci(key)
-        devices = self._measurement_devices()
-        if devices:
-            availability, capabilities = self._app._mangohud_detector.for_game(game)
-            if not capabilities.get("pciMonitoring"):
-                devices = []
-            else:
-                version = re.search(r"(\d+)\.(\d+)\.(\d+)", availability.version)
-                if not version or tuple(map(int, version.groups())) < (0, 8, 2):
-                    devices = [device for device in devices if device["driver"] in {"amdgpu", "nvidia"}]
-        return {"devices": devices, "selected": selected}
-
-    def _measurement_pci(self, game: Game, key: str) -> str:
-        selected = self._app._baseline_sessions.monitor_pci(key)
-        if not selected:
-            return ""
-        monitor = self._monitoring_info(game, key)
-        if not any(device["id"] == selected for device in monitor["devices"]):
-            raise ValueError("The selected monitoring GPU is unavailable in this MangoHud runtime")
-        return selected
-
-    def save_measurement_pci(self, game_id: str, choice: str) -> bool:
-        game = self._app._resolve_game(game_id, show_error=False)
-        key = self._profile_key(game)
-        if not key:
-            return False
-        if choice and not any(device["id"] == choice for device in self._measurement_devices()):
-            return False
-        try:
-            self._app._baseline_sessions.set_monitor_pci(key, choice)
-        except (OSError, ValueError):
-            return False
-        return True
 
     def request_frametime(self, game_id: str, request_id: str, before: str, after: str) -> bool:
         game = self._app._resolve_game(game_id, show_error=False)
@@ -1565,9 +1317,11 @@ class OptimizationController:
                 sessions.sort(key=lambda row: (row["recordedAt"], row["writtenAt"]), reverse=True)
                 for row in sessions:
                     del row["writtenAt"]
-                return {"sessions": sessions, "monitor": self._monitoring_info(game, key)}
+                return {"sessions": sessions}
             if before == after or before not in logs or after not in logs:
                 return {"error": "Select two available sessions."}
+            if logs[before].suffix != logs[after].suffix:
+                return {"error": "Record both sessions with the same recorder."}
             traces = []
             for identifier in (before, after):
                 path = logs[identifier]
@@ -1578,7 +1332,7 @@ class OptimizationController:
             try:
                 result = future.result()
             except (OSError, ValueError, csv.Error):
-                result = {"error": "Could not read the recorded MangoHud data."}
+                result = {"error": "Could not read the recording."}
             self._app.frametimeHistoryReady.emit(game_id, request_id, result)
 
         try:
@@ -1615,11 +1369,11 @@ class OptimizationController:
         return self._record_optimization_measurement(game_id, kind="baseline")
 
     LAUNCHER_MEASUREMENT_UNSUPPORTED = (
-        "Automatic recording is not available for Lutris games yet. Record a "
-        "MangoHud log in the game (logging key) and use Import MangoHud log"
+        "Automatic recording is not available for Lutris games yet. Record the "
+        "game in the VerseHUD application and use Import recording"
     )
     # Heroic Flatpak may write only below ~/Games/Heroic (permission
-    # ~/Games/Heroic:create); MangoHud logs from inside the game there.
+    # ~/Games/Heroic:create); VerseHUD records from inside the game there.
     HEROIC_MEASUREMENT_FOLDER = "Games/Heroic/.gameopti-measurements"
     LAUNCHER_EXIT_CONFIRMATIONS = 3
     LAUNCHER_PROCESS_CHECK_SECONDS = 5.0
@@ -1650,33 +1404,10 @@ class OptimizationController:
         return detector
 
     def _record_launcher_measurement(self, game: Game, app_id: str, kind: str) -> dict[str, Any]:
-        """Baseline/comparison for a Heroic game: GameOpti writes the private
-        MangoHud logging variables into the game's Heroic settings, starts the
-        game through Heroic, observes the real game process and removes the
-        variables again when the game has ended. Only a real MangoHud log is
-        analysed."""
-
+        """Install the one-shot Heroic wrapper and observe the game process."""
         service = self._app._launcher_integration
         launcher = game.launcher.value
         game_id = game.id
-        if game.launcher_variant == "flatpak":
-            mangohud = self._launcher_tool_environments(game).get("mangohud", {})
-            if mangohud.get("launcher") is None:
-                return self._measurement_rejection(
-                    game_id, app_id, kind, "launcher_sandbox_pending",
-                    str(mangohud.get("reason")
-                        or f"Checking the {launcher} Flatpak sandbox; try again in a moment"),
-                )
-            if mangohud.get("launcher") is False:
-                return self._measurement_rejection(
-                    game_id, app_id, kind, "mangohud_unavailable", str(mangohud.get("reason") or ""),
-                )
-        else:
-            availability = self._app._mangohud_detector.detect("native")
-            if not availability.available:
-                return self._measurement_rejection(
-                    game_id, app_id, kind, "mangohud_unavailable", availability.message,
-                )
         if self._process_detector() is None:
             return self._measurement_rejection(
                 game_id, app_id, kind, "process_list_unavailable",
@@ -1692,9 +1423,12 @@ class OptimizationController:
             session = self._app._baseline_sessions.create(
                 app_id, game_id, kind=kind, launcher=launcher,
                 output_root=self._launcher_measurement_root(game),
-                monitor_pci=self._measurement_pci(game, app_id),
             )
-            service.begin_measurement(game, self._app._baseline_sessions.environment(session))
+            environment = self._app._baseline_sessions.environment(session)
+            if environment:
+                service.begin_measurement(game, environment)
+            else:
+                self._app._emit_toast(versehud.UNAVAILABLE, "warning")
             if kind == "baseline":
                 self._app._optimization_comparisons.pop(game_id, None)
             command = self._app._launcher_native.launch(game)
@@ -1746,6 +1480,9 @@ class OptimizationController:
         else:
             running = detector.game_process_running(game.id) if detector is not None else None
             match = getattr(detector, "last_match", {}).get(game.id, "") if detector is not None else ""
+        if session.status == "waiting_for_launcher" and versehud.has_state(session.log_directory, "ended"):
+            sessions.mark_launcher_game_running(app_id, session.id, "")
+            return sessions.finish_launcher_session(app_id, session.id) or session
         if running is True:
             self._launcher_negative_reads.pop(game.id, None)
             return sessions.mark_launcher_game_running(app_id, session.id, match) or session
@@ -1766,7 +1503,7 @@ class OptimizationController:
                 return sessions.finish_launcher_session(app_id, session.id) or session
         elif session.started_at and datetime.now(UTC) - session.started_at > timedelta(hours=4, minutes=5):
             return sessions.fail(
-                app_id, "Baseline recording exceeded the four-hour MangoHud limit", session.id,
+                app_id, "Recording exceeded four hours.", session.id,
             ) or session
         return session
 
@@ -1807,7 +1544,7 @@ class OptimizationController:
 
         The launch is the normal Manual lifecycle (same runner, environment,
         custom launch and pre/post commands) inside a tracked host scope; only
-        the game command gets private MangoHud logging variables.
+        the game command gets private recording settings.
         """
         from ..services.measured_optimization.capabilities import REASONS
         game_id = game.id
@@ -1815,26 +1552,29 @@ class OptimizationController:
         if not support["supported"]:
             return self._measurement_rejection(game_id, app_id, kind, support["code"],
                                                support.get("reason") or REASONS.get(support["code"], support["code"]))
-        availability = self._app._mangohud_detector.detect("native")
-        if not availability.available:
-            return self._measurement_rejection(game_id, app_id, kind, "mangohud_unavailable", availability.message)
         if self._process_detector() is None:
             return self._measurement_rejection(
                 game_id, app_id, kind, "process_list_unavailable",
                 "GameOpti cannot see running games here, so it could not tell when the game ends")
         if game.id in getattr(self._app, "_manual_launch_jobs", {}) or self._manual_game_running(game)[0]:
-            return self._measurement_rejection(game_id, app_id, kind, "game_running", "The game is running")
+            reason = (
+                "Finish the game session first, then launch the comparison."
+                if kind == "comparison" else "The game is running"
+            )
+            return self._measurement_rejection(game_id, app_id, kind, "game_running", reason)
         session = None
         try:
             session = self._app._baseline_sessions.create(
                 app_id, game_id, kind=kind, launcher="Manual",
-                monitor_pci=self._measurement_pci(game, app_id),
             )
             if kind == "baseline":
                 self._app._optimization_comparisons.pop(game_id, None)
+            environment = self._app._baseline_sessions.environment(session)
+            if not environment:
+                self._app._emit_toast(versehud.UNAVAILABLE, "warning")
             plan = self._app._manual_launch_plan(
                 game, support["configuration"],
-                measurement_environment=self._app._baseline_sessions.environment(session),
+                measurement_environment=environment,
                 gpu_metrics=session.directory / "gpu-memory.jsonl", require_tree=True)
             report = dict(self._app._manual_runtime_reports.get(game_id) or {})
             from ..services.gpu_memory import launch_prefix as gpu_prefix, game_key as gpu_key
@@ -1966,15 +1706,30 @@ class OptimizationController:
             **details,
         }
 
-    def recordOptimizationComparison(self, game_id: str) -> dict[str, Any]:
+    def recordOptimizationComparison(self, game_id: str, retry: bool = False) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
         app_id = self._profile_key(game)
-        if not app_id or self._app._baseline_sessions.load_measurement(
-            app_id, slot="before"
-        ) is None:
+        baseline = self._app._baseline_sessions.load_measurement(app_id, slot="before") if app_id else None
+        if baseline is None:
             return {"success": False, "error": "Record a baseline before the comparison"}
-        if game is None or self._active_optimization_change(game) is None:
-            return {"success": False, "error": "No optimization change is pending comparison"}
+        if baseline.recorder != "VerseHUD":
+            return {"success": False, "error": "Record both sessions with the same recorder."}
+        # A player can change the profile or the in-game options between runs.
+        active = self._active_optimization_change(game) or {}
+        if active.get("kind") in BUNDLE_KINDS and self._app._baseline_sessions.load_measurement(app_id, slot="after"):
+            return {"success": False, "error": "A comparison has already been saved for this settings bundle"}
+        sessions = self._app._baseline_sessions
+        current = sessions.load(app_id)
+        if current and current.kind == "comparison":
+            # "reused" tells callers that no new game launch or recording started.
+            reused = {"success": True, "reused": True, "status": current.status,
+                      "baselineSession": current.to_dict()}
+            if current.status == "processing":
+                return reused
+            if current.status == "completed" and not retry:
+                after = sessions.load_measurement(app_id, slot="after")
+                if after is not None and Path(after.source_path).parent == current.log_directory.resolve():
+                    return reused
         result = self._record_optimization_measurement(game_id, kind="comparison")
         if result.get("success"):
             self._mark_automatic_comparison_started(
@@ -1998,21 +1753,20 @@ class OptimizationController:
                 "Baseline recording requires an available game",
             )
         current = self._app._baseline_sessions.load(app_id)
-        if current is not None and current.status in {
-            "waiting_for_steam",
-            "waiting_for_runner",
-            "waiting_for_launcher",
-            "recording",
-            "waiting_for_game_exit",
-            "processing",
-        }:
-            return self._measurement_rejection(
-                game_id,
-                app_id,
-                kind,
-                "active_measurement_session",
-                "A baseline recording is already active for this game",
-            )
+        conflict = measurement_conflict(current.status, current.kind) if current else None
+        if conflict:
+            return self._measurement_rejection(game_id, app_id, kind, *conflict)
+        if kind == "comparison":
+            detector = self._process_detector()
+            if detector is not None:
+                detector.invalidate()
+                if detector.game_process_running(game.id) is True:
+                    return self._measurement_rejection(
+                        game_id, app_id, kind, "game_running",
+                        "Finish the game session first, then launch the comparison.",
+                    )
+        if versehud.guarded(app_id, game.install_path):
+            return self._measurement_rejection(game_id, app_id, kind, "anti_cheat", versehud.PROTECTED)
         if game.launcher is Launcher.HEROIC:
             return self._record_launcher_measurement(game, app_id, kind)
         from ..services.measured_optimization.manual import is_manual
@@ -2035,19 +1789,9 @@ class OptimizationController:
                 app_id,
                 kind,
                 "runner_unavailable",
-                "Install Game Optimization Runner first",
+                "Install GameOpti Runner first",
             )
         try:
-            steam_type = "flatpak" if uses_flatpak_steam(game) else "native"
-            availability = self._app._mangohud_detector.detect(steam_type)
-            if not availability.available:
-                return self._measurement_rejection(
-                    game_id,
-                    app_id,
-                    kind,
-                    "mangohud_unavailable",
-                    availability.message,
-                )
             if game.launcher is not Launcher.MANUAL or game.data_source.casefold() != "local":
                 preflight_method = getattr(
                     self._app._runner_integration,
@@ -2070,7 +1814,6 @@ class OptimizationController:
                 kind=kind,
                 expected_runner_path=str(runner_status.path),
                 expected_runner_hash=runner_status.sha256,
-                monitor_pci=self._measurement_pci(game, app_id),
             )
             if kind == "baseline":
                 self._app._optimization_comparisons.pop(game.id, None)
@@ -2124,13 +1867,24 @@ class OptimizationController:
         }
 
     def importOptimizationBaseline(
-        self, game_id: str, log_path: str
+        self, game_id: str, log_path: str, *, kind: str = "baseline"
     ) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
         app_id = self._profile_key(game)
         if game is None or not app_id:
             return {"success": False, "error": "Select an available game"}
-        if self._active_optimization_change(game) is not None:
+        active = self._active_optimization_change(game) or {}
+        if kind == "comparison":
+            if game_id in self._app._optimization_jobs:
+                return {"success": False, "error": "Wait for the current analysis to finish"}
+            baseline = self._app._baseline_sessions.load_measurement(app_id, slot="before")
+            if (active and active.get("kind") not in BUNDLE_KINDS) or baseline is None:
+                return {"success": False, "error": "No optimization change is pending comparison"}
+            if baseline.recorder != "VerseHUD":
+                return {"success": False, "error": "Record both sessions with the same recorder."}
+            if self._app._baseline_sessions.load_measurement(app_id, slot="after") is not None:
+                return {"success": False, "error": "A comparison has already been saved for this settings bundle"}
+        elif active:
             return {
                 "success": False,
                 "error": "Record a comparison or revert the pending setting test first",
@@ -2139,20 +1893,36 @@ class OptimizationController:
         url = QUrl(text)
         if url.isValid() and url.isLocalFile():
             text = url.toLocalFile()
+        if kind == "comparison":
+            if Path(text).suffix.lower() != ".gobench":
+                return {"success": False, "error": "Record both sessions with the same recorder."}
+            try:
+                imported = self._app._mangohud_log_parser.parse(Path(text))
+            except (OSError, ValueError) as error:
+                return {"success": False, "error": str(error) or type(error).__name__}
+            if not imported.available:
+                return {"success": False, "error": "The recording is too short or not representative"}
+            launch = self._app._optimization_change_service.latest_bundle(game, "launch_bundle")
+            if measurement_mismatch(baseline, imported, ignore=_ignored_capture(
+                    launch if launch.get("state") == "applied" else {})):
+                return {"success": False, "error": "The recording does not match the baseline: "
+                        "use the same game, hardware, resolution and a similar length"}
+        session = None
         try:
             session = self._app._baseline_sessions.import_log(
-                app_id, game.id, Path(text)
+                app_id, game.id, Path(text), kind=kind
             )
             log = self._app._baseline_sessions.newest_log(app_id)
             if log is None:
-                raise ValueError("The imported MangoHud log is empty")
+                raise ValueError("The imported recording is empty")
             self._app._mangohud_log_parser.parse(log)
             result = self.analyzeGameOptimization(game.id, str(log))
             if not result.get("success"):
                 raise ValueError(str(result.get("error") or "Could not analyze the imported log"))
         except Exception as error:
             try:
-                self._app._baseline_sessions.fail(app_id, str(error))
+                if session is not None:
+                    self._app._baseline_sessions.fail(app_id, str(error), session.id)
             except Exception:
                 pass
             return {"success": False, "error": str(error) or type(error).__name__}
@@ -2175,6 +1945,11 @@ class OptimizationController:
                 "waiting_for_launcher", "recording", "waiting_for_game_exit",
             }:
                 session = self._poll_launcher_session(game, app_id, session)
+            if (session.status in {"recording", "waiting_for_game_exit"} and session.started_at
+                    and datetime.now(UTC) - session.started_at > timedelta(seconds=120)
+                    and not self._app._baseline_sessions.newest_log(app_id)
+                    and not versehud.has_state(session.log_directory, "vulkan")):
+                session = self._app._baseline_sessions.fail(app_id, versehud.UNAVAILABLE, session.id) or session
             if session.status == "processing":
                 log = self._app._baseline_sessions.newest_log(app_id)
                 if log is not None:
@@ -2194,7 +1969,7 @@ class OptimizationController:
                         app_id
                     )
                     logger.error(
-                        "MangoHud baseline output missing: session=%s appId=%s "
+                        "VerseHUD baseline output missing: session=%s appId=%s "
                         "config=%s configExists=%s outputDirectory=%s "
                         "outputDirectoryExists=%s files=%s runnerCompletion=%s",
                         session.id,
@@ -2208,7 +1983,7 @@ class OptimizationController:
                     )
                     session = self._app._baseline_sessions.fail(
                         app_id,
-                        "MangoHud did not produce a baseline log in the private session directory",
+                        versehud.UNAVAILABLE,
                         session.id,
                     ) or session
             elif session.launcher:
@@ -2225,7 +2000,7 @@ class OptimizationController:
                 ):
                     session = self._app._baseline_sessions.fail(
                         app_id,
-                        "Baseline recording exceeded the four-hour MangoHud limit",
+                        "Recording exceeded four hours.",
                         session.id,
                     ) or session
             elif session.status == "waiting_for_game_exit":
@@ -2254,12 +2029,12 @@ class OptimizationController:
                 runner_path = Path(session.expected_runner_path)
                 if session.runner_invocation_count:
                     failure = (
-                        "Game Optimization Runner was invoked but rejected the baseline "
+                        "GameOpti Runner was invoked but rejected the baseline "
                         f"session: {session.runner_rejection or 'reason not reported'}"
                     )
                 else:
                     failure = (
-                        "Steam did not invoke Game Optimization Runner "
+                        "Steam did not invoke GameOpti Runner "
                         f"within {session.handshake_timeout_seconds} seconds"
                     )
                 logger.error(
@@ -2339,14 +2114,12 @@ class OptimizationController:
                 app_id, slot="before"
             )
         )
+        frame_rate = self._app._frame_rate_analyzer.analyze(measurement, fingerprint.system)
         bottleneck = self._app._bottleneck_analyzer.analyze(
             measurement,
             fingerprint.system,
             target_fps=profile.target_fps,
-        )
-        frame_rate = self._app._frame_rate_analyzer.analyze(
-            measurement,
-            fingerprint.system,
+            frame_rate=frame_rate,
         )
         candidates = self._app._game_recommendation_engine.recommend(
             fingerprint,
@@ -2356,36 +2129,32 @@ class OptimizationController:
             gamemode_available=gamemode_available,
             gamescope_available=gamescope_available,
         )
-        settings, settings_candidates = self._app._game_settings_advisor.analyze(
+        settings, _ = self._app._game_settings_advisor.analyze(
             game,
             fingerprint,
             measurement,
             bottleneck,
             frame_rate,
         )
+        # Scans the game folder here, off the UI thread, and caches the answer.
+        supports_upscaling(game, getattr(self._app._game_settings_advisor, "knowledge", None))
         return OptimizationAnalysis(
             fingerprint,
             measurement,
             bottleneck,
-            (*candidates, *settings_candidates),
+            candidates,
             frame_rate,
             settings,
         )
 
     def _selected_executable(self, game: Game, app_id: str) -> str:
-        resolver = self._app._mangohud_launch_integration.executable_resolver
+        resolver = self._app._executable_resolver
         candidates: list[str] = [game.executable_path]
         try:
             candidates.append(
                 self._app._optiscaler_service.profile_repository.load(app_id).executable
             )
         except Exception:
-            pass
-        try:
-            candidates.append(
-                self._app._mangohud_repository.load(app_id).executable_path
-            )
-        except (OSError, ValueError):
             pass
         for candidate in candidates:
             if candidate and resolver.validate_selected(game, candidate) is not None:
@@ -2445,6 +2214,12 @@ class OptimizationController:
         )
 
     def _poll_analysis_jobs(self) -> None:
+        for game_id in tuple(self._pending_bundle_checks):
+            game = self._app._resolve_game(game_id, show_error=False)
+            if game is None:
+                self._pending_bundle_checks.discard(game_id)
+            else:
+                self._finish_settings_bundle(game, self._profile_key(game))
         for game_id, future in tuple(self._app._optimization_jobs.items()):
             if not future.done():
                 continue
@@ -2453,6 +2228,11 @@ class OptimizationController:
                 analysis = future.result()
             except Exception as error:
                 logger.exception("Game analysis failed for %s", game_id)
+                game = self._app._resolve_game(game_id, show_error=False)
+                key = self._profile_key(game)
+                session = self._app._baseline_sessions.load(key) if key else None
+                if session and session.status == "processing":
+                    self._app._baseline_sessions.fail(key, str(error), session.id)
                 self._app._optimization_analyses[game_id] = {
                     "success": False,
                     "status": "failed",
@@ -2462,12 +2242,18 @@ class OptimizationController:
             else:
                 payload = analysis.to_dict()
                 payload.update({"success": True, "status": "completed"})
+                # The worker may have written the texts in another language.
+                self._analysis_languages.pop(game_id, None)
                 self._app._optimization_analyses[game_id] = analysis
                 game = self._app._resolve_game(game_id, show_error=False)
                 app_id = self._profile_key(game)
                 session = self._app._baseline_sessions.load(app_id) if app_id else None
                 toast_message = "Game analysis completed"
                 toast_level = "success"
+                if session is not None and session.status == "processing" and session.kind == "comparison":
+                    log = self._app._baseline_sessions.newest_log(app_id)
+                    if log is None or analysis.measurement is None or Path(analysis.measurement.source_path) != log.resolve():
+                        session = None
                 if session is not None and session.status == "processing":
                     if analysis.measurement is not None and analysis.measurement.available:
                         if session.kind == "comparison":
@@ -2497,7 +2283,7 @@ class OptimizationController:
                             )
                             self._app._optimization_comparisons.pop(game_id, None)
                         self._app._baseline_sessions.complete(app_id, session.id)
-                        toast_message = "Baseline recorded"
+                        toast_message = "Comparison measurement saved" if session.kind == "comparison" else "Baseline recorded"
                     elif analysis.measurement is not None and analysis.measurement.samples > 0:
                         if session.kind == "comparison":
                             before = self._app._baseline_sessions.load_measurement(
@@ -2526,14 +2312,20 @@ class OptimizationController:
                     else:
                         self._app._baseline_sessions.fail(
                             app_id,
-                            "The MangoHud log did not contain usable performance samples",
+                            "No usable frames remain after trimming the recording.",
                             session.id,
                         )
                         toast_message = (
-                            "Baseline recording failed: the MangoHud log contained "
-                            "no performance samples"
+                            "No usable frames remain after trimming the recording."
                         )
                         toast_level = "error"
+                if game is not None and session is not None and session.status == "processing" and session.kind == "comparison":
+                    active = self._active_optimization_change(game) or {}
+                    if active.get("kind") in BUNDLE_KINDS and analysis.measurement is not None:
+                        if not analysis.measurement.samples:
+                            self._app._baseline_sessions.save_measurement(app_id, analysis.measurement, slot="after")
+                        self._pending_bundle_checks.add(game_id)
+                        self.cause_plans.verify(game, app_id, session)
                 measured = getattr(self._app, "_measured_optimization", None)
                 if measured is not None and game is not None and session is not None and session.status == "processing":
                     measured.on_measurement_processed(game, app_id, session)
@@ -2597,6 +2389,13 @@ class OptimizationController:
             self._app._optimization_analyses.pop(game_id, None)
             value = self._restore_persisted_analysis(game, app_id)
         if isinstance(value, OptimizationAnalysis):
+            if (game is not None and self._active_optimization_change(game) is None
+                    and self._cached_settings_changed(value.settings)):
+                value = self._app._optimization_analyses[game_id] = self._reread_settings(game, value)
+            if game is not None:
+                translated = self._in_current_language(game, value)
+                if translated is not value:
+                    value = self._app._optimization_analyses[game_id] = translated
             result = value.to_dict()
             result.update({"success": True, "status": "completed"})
             result["analysisCacheState"] = self._analysis_cache_states.get(
@@ -2626,7 +2425,25 @@ class OptimizationController:
             result["afterMeasurement"] = after.to_dict() if after else {}
             result["comparison"] = comparison.to_dict() if comparison else {}
             active = self._active_optimization_change(game)
+            result["candidates"] = [
+                candidate for candidate in result["candidates"] if not candidate.get("configAdapter")
+            ]
             result["appliedChange"] = dict(active or {})
+            if game is not None:
+                service = self._app._optimization_change_service
+                latest = service.latest_settings_bundle(game)
+                if latest:
+                    result["settingsBundle"] = latest
+                error = self._bundle_check_errors.get(game_id)
+                if (not error and latest.get("state") == "conflict"
+                        and self._app._baseline_sessions.load_measurement(app_id, slot="before") is None):
+                    error = str(SettingsConflict(latest.get("conflict") or []))
+                if error:
+                    result["settingsBundleError"] = error
+                elif active and active.get("kind") in BUNDLE_KINDS and after is not None:
+                    self._pending_bundle_checks.add(game_id)
+                    result["settingsBundleWaiting"] = True
+
             result["automaticOptimization"] = self._automatic_optimization_state(
                 game, app_id, value
             )
@@ -3059,6 +2876,291 @@ class OptimizationController:
         except Exception as error:
             return {"success": False, "error": str(error) or type(error).__name__}
 
+    @property
+    def cause_plans(self) -> CausePlanController:
+        return CausePlanController(self._app)
+
+    def _settings_game_running(self, game: Game) -> bool:
+        detector = self._process_detector()
+        if detector is None:
+            return True
+        detector.invalidate(game.id)
+        if manual_mod.is_manual(game) and self._manual_game_running(game)[0] is True:
+            return True
+        return detector.game_process_running(game.id) is not False
+
+    def _settings_plan(
+        self, game_id: str, goal: str, target_fps: int, preferences: bool,
+    ) -> tuple[dict[str, Any], tuple[OptimizationCandidate, ...]]:
+        game = self._app._resolve_game(game_id, show_error=False)
+        app_id = self._profile_key(game)
+        analysis = self._app._optimization_analyses.get(game_id)
+        if game is None or not app_id or not isinstance(analysis, OptimizationAnalysis):
+            return {}, ()
+        if goal not in {"quality", "performance"} or not 0 <= target_fps <= 1000:
+            raise ValueError("Invalid settings goal or FPS target")
+        baseline = self._app._baseline_sessions.load_measurement(app_id, slot="before")
+        default_target = settings_target_fps(analysis.fingerprint)
+        target = target_fps or default_target
+        findings = diagnosis_ids(analysis.bottleneck)
+        advisor = self._app._game_settings_advisor
+        active = self._active_optimization_change(game) or {}
+        stale = analysis.baseline_stale or (not active and self._cached_settings_changed(analysis.settings))
+        settings, candidates = advisor.analyze(
+            game, analysis.fingerprint, None if stale else baseline, analysis.bottleneck,
+            analysis.frame_rate, goal=goal, target_fps=target, include_preferences=preferences, allow_unmeasured=True,
+        )
+        target_met = bool(not stale and baseline and baseline.available and meets_fps_target(baseline, target))
+        versehud_baseline = bool(not stale and baseline and baseline.available and baseline.recorder == "VerseHUD")
+        try_performance = bool(
+            goal == "quality" and settings.recommendation_state == "goal_no_changes"
+            and advisor.analyze(
+                game, analysis.fingerprint, None if stale else baseline, analysis.bottleneck,
+                analysis.frame_rate, goal="performance", target_fps=target,
+                include_preferences=preferences, allow_unmeasured=True,
+            )[1]
+        )
+        changes = [candidate.to_dict() for candidate in candidates]
+        token = hashlib.sha256(json.dumps([
+            game_id, goal, target, preferences, baseline.to_dict() if baseline else None, changes,
+        ], sort_keys=True).encode()).hexdigest() if changes else ""
+        return {
+            "state": "target_met" if target_met else settings.recommendation_state,
+            "defaultTarget": default_target,
+            "changes": changes,
+            "manualLevers": [] if target_met else [
+                tip.to_dict() for tip in advisor.manual_levers(
+                    game, analysis.fingerprint, goal=goal, dlss_mod=self._dlss_mod(game))
+            ],
+            "throughputOnly": "frame_pacing_problem" in findings and not {
+                "cpu_bottleneck", "gpu_bottleneck", "vram_pressure", "ram_pressure",
+            }.intersection(findings),
+            "suggestedCap": suggested_fps_cap(baseline, analysis.bottleneck) if not stale else 0,
+            "tryPerformance": try_performance,
+            "benchmarkHint": str(game.steam_app_id or "") == "1091500",
+            "canApply": bool(changes and not active),
+            "canCompare": versehud_baseline,
+            "token": token,
+        }, candidates
+
+    def _dlss_mod(self, game: Game) -> str:
+        """A mod that lets this game offer DLSS or FSR 4 on other graphics cards."""
+        helixsr = getattr(self._app, "_helixsr_service", None)
+        enabler = getattr(self._app, "_dlss_enabler_service", None)
+        try:
+            way = helixsr.installed_way(game) if helixsr else ""
+            if way:
+                return f"helixsr-{way}"
+            status = enabler.status(game, include_anti_cheat=False) if enabler else {}
+            if all(status.get(name) for name in ("active", "installed", "selected")) and not status.get("drift"):
+                return "dlss-enabler"
+        except Exception as error:  # noqa: BLE001 - only the hint depends on it
+            logger.debug("DLSS mod detection failed for %s: %s", game.id, error)
+        return ""
+
+    def getSettingsPlan(self, game_id: str, goal: str, target_fps: int, preferences: bool) -> dict[str, Any]:
+        try:
+            plan, _ = self._settings_plan(game_id, goal, target_fps, preferences)
+            return plan
+        except (OSError, ValueError, RuntimeError) as error:
+            return {"error": str(error)}
+
+    def applySettingsPlan(
+        self, game_id: str, goal: str, target_fps: int, preferences: bool, token: str,
+        *, compare: bool = False,
+    ) -> dict[str, Any]:
+        game = self._app._resolve_game(game_id, show_error=False)
+        if game is None:
+            return {"success": False, "error": "Game is unavailable"}
+        app_id = self._profile_key(game)
+        try:
+            plan, candidates = self._settings_plan(game_id, goal, target_fps, preferences)
+            if not plan.get("canApply") or not token or token != plan["token"]:
+                raise RuntimeError("The settings plan changed. Review it before applying.")
+            if compare and not plan["canCompare"]:
+                raise RuntimeError("Record a baseline before the comparison")
+            return self._write_settings(game, app_id, candidates, compare=compare)
+        except (OSError, ValueError, RuntimeError) as error:
+            return {"success": False, "error": str(error)}
+
+    def _write_settings(
+        self, game: Game, app_id: str, candidates: tuple[OptimizationCandidate, ...], *, compare: bool,
+    ) -> dict[str, Any]:
+        sessions = self._app._baseline_sessions
+        current = sessions.load(app_id)
+        if current and measurement_conflict(current.status, current.kind):
+            return {"success": False, "error": "Wait for the current measurement to finish"}
+        if self._active_optimization_change(game):
+            return {"success": False, "error": "Finish the current comparison cycle before applying another change"}
+        try:
+            manifest = self._app._optimization_change_service.apply_bundle(
+                game, candidates, game_running=self._settings_game_running(game), compare=compare,
+            )
+            sessions.clear_measurement(app_id, slot="after")
+        except (OSError, ValueError, RuntimeError) as error:
+            return {"success": False, "error": str(error)}
+        self._app._optimization_applied_changes[game.id] = dict(manifest)
+        self._app._optimization_comparisons.pop(game.id, None)
+        self._bundle_check_errors.pop(game.id, None)
+        self._app.optimizationAnalysisChanged.emit(game.id)
+        return {"success": True, "change": manifest}
+
+    def _finish_settings_bundle(self, game: Game, app_id: str) -> None:
+        """Judge the pending settings and launch changes with one comparison."""
+        active = self._active_optimization_change(game) or {}
+        sessions = self._app._baseline_sessions
+        before = sessions.load_measurement(app_id, slot="before")
+        after = sessions.load_measurement(app_id, slot="after")
+        if active.get("kind") not in BUNDLE_KINDS or before is None or after is None:
+            self._pending_bundle_checks.discard(game.id)
+            return
+        service = self._app._optimization_change_service
+        launch = service.latest_bundle(game, "launch_bundle")
+        launch = launch if launch.get("state") == "applied" else {}
+        cap = next((int(item.get("value") or 0) for item in launch.get("items") or ()
+                    if item.get("id") == "fps_cap"), 0)
+        verdict = settings_bundle_verdict(before, after, fps_cap=cap, ignore=_ignored_capture(launch))
+        launch_verdict = verdict
+        activation = launch.get("activation") or {}
+        # An imported recording has no launch report: it is judged on its metrics.
+        if launch and not (activation.get("verified") or activation.get("imported")):
+            launch_verdict = {**verdict, "keep": False, "reason": "activation_unverified"}
+        settings = active if active.get("kind") == "settings_bundle" else {}
+        settings_verdict = verdict
+        chosen = settings.get("settings") or ()
+        if (verdict["reason"] == "no_clear_gain" and chosen
+                and all(item.get("expectedEffect") == PREFERENCE_EFFECT for item in chosen)):
+            # Visual preferences are chosen for the look; only a regression undoes them.
+            settings_verdict = {**verdict, "keep": True, "reason": "preference"}
+        if ((settings and not settings_verdict["keep"]) or (launch and not launch_verdict["keep"])) \
+                and self._settings_game_running(game):
+            return
+        self._pending_bundle_checks.discard(game.id)
+        # A part finished by an earlier, interrupted attempt of this comparison.
+        kept = any(
+            part.get("state") == "kept" and part.get("before_measurement") == before.to_dict()
+            for part in (service.latest_bundle(game, kind) for kind in BUNDLE_KINDS))
+        try:
+            # Check both parts before finishing either, so that one failing part
+            # does not leave the other one half of the way.
+            if settings:
+                service.check_bundle(game, settings, reverting=not settings_verdict["keep"])
+            if launch and not launch_verdict["keep"]:
+                self.cause_plans.check_revert(game, launch)
+            if settings:
+                if settings_verdict["keep"]:
+                    service.keep(game, settings["id"], comparison=settings_verdict,
+                                 before_measurement=before.to_dict(), after_measurement=after.to_dict())
+                    kept = True
+                else:
+                    service.revert(game, settings["id"], comparison=settings_verdict)
+            if launch:
+                if launch_verdict["keep"]:
+                    service.finish_launch_change(game, launch["id"], "kept", comparison=launch_verdict)
+                    service.update_launch_change(game, launch["id"], before_measurement=before.to_dict())
+                    kept = True
+                else:
+                    self.cause_plans.revert(game, launch["id"], launch_verdict)
+        except SettingsConflict as error:
+            # The user changed a tested setting in the game: this comparison proves nothing.
+            message = str(error)
+            try:
+                service.close_conflicting_change(game, settings["id"], error)
+            except (OSError, ValueError) as failure:
+                self._bundle_check_errors[game.id] = f"{message}\n{failure}"
+                self._app.optimizationAnalysisChanged.emit(game.id)
+                return
+            if launch:
+                try:
+                    self.cause_plans.revert(game, launch["id"], {**verdict, "keep": False, "reason": "insufficient_data"})
+                except (OSError, ValueError, RuntimeError) as failure:
+                    message = f"{message}\n{failure}"
+            self._forget_conflicting_test(game, app_id, message)
+            return
+        except (OSError, ValueError, RuntimeError) as error:
+            self._bundle_check_errors[game.id] = str(error)
+            self._app._optimization_applied_changes.pop(game.id, None)
+            self._app.optimizationAnalysisChanged.emit(game.id)
+            return
+        if kept:
+            sessions.save_measurement(app_id, after, slot="before")
+        sessions.clear_measurement(app_id, slot="after")
+        self._app._optimization_applied_changes.pop(game.id, None)
+        self._app._optimization_comparisons.pop(game.id, None)
+        self.analyzeGameOptimization(game.id)
+        self._app.optimizationAnalysisChanged.emit(game.id)
+
+    def _forget_conflicting_test(self, game: Game, app_id: str, message: str) -> None:
+        """Both recordings describe settings that no longer exist; ask for a new baseline."""
+        for slot in ("before", "after"):
+            self._app._baseline_sessions.clear_measurement(app_id, slot=slot)
+        self._pending_bundle_checks.discard(game.id)
+        self._bundle_check_errors[game.id] = message
+        self._app._optimization_applied_changes.pop(game.id, None)
+        self._app._optimization_comparisons.pop(game.id, None)
+        self._app.optimizationAnalysisChanged.emit(game.id)
+        self.analyzeGameOptimization(game.id)
+
+    def applySettingsSelection(self, game_id: str, selections: Any) -> dict[str, Any]:
+        """Write several chosen settings at once, without a benchmark."""
+
+        game = self._app._resolve_game(game_id, show_error=False)
+        app_id = self._profile_key(game)
+        analysis = self._app._optimization_analyses.get(game_id)
+        if game is None or not app_id or not isinstance(analysis, OptimizationAnalysis):
+            return {"success": False, "error": "Analyze the game before applying a setting test"}
+        try:
+            candidates = tuple(
+                self._app._game_settings_advisor.manual_candidate(
+                    analysis.settings, str(item["instanceId"]), str(item["value"]))
+                for item in selections
+            )
+            return self._write_settings(game, app_id, candidates, compare=False)
+        except Exception as error:  # noqa: BLE001 - shown to the user
+            return {"success": False, "error": str(error) or type(error).__name__}
+
+    def getSettingsSupport(self, game_id: str) -> dict[str, Any]:
+        """Games whose settings file is documented as unreadable, known before analysis."""
+
+        game = self._app._resolve_game(game_id, show_error=False)
+        app_id = str(getattr(game, "steam_app_id", "") or "")
+        documents = self._app._game_settings_advisor.knowledge.documents
+        unsupported = bool(app_id) and any(
+            app_id in item.steam_app_ids and item.kind == "game" and item.config_format == "none"
+            for item in documents)
+        return {"unsupported": unsupported}
+
+    def _reread_settings(self, game: Game, analysis: OptimizationAnalysis) -> OptimizationAnalysis:
+        """Current values and hashes; an older recording no longer describes them."""
+
+        try:
+            settings, _ = self._app._game_settings_advisor.analyze(
+                game, analysis.fingerprint, None, analysis.bottleneck, analysis.frame_rate)
+        except (OSError, ValueError) as error:
+            logger.warning("Could not reread the settings of %s: %s", game.id, error)
+            return analysis
+        measured = bool(analysis.measurement and analysis.measurement.available)
+        return replace(analysis, settings=settings, candidates=(),
+                       baseline_stale=analysis.baseline_stale or measured)
+
+    def _in_current_language(self, game: Game, analysis: OptimizationAnalysis) -> OptimizationAnalysis:
+        """Setting names and reasons are written in one language; rebuild them after a switch."""
+
+        language = current_language()
+        if self._analysis_languages.get(game.id) == language:
+            return analysis
+        try:
+            settings, _ = self._app._game_settings_advisor.analyze(
+                game, analysis.fingerprint, None if analysis.baseline_stale else analysis.measurement,
+                analysis.bottleneck, analysis.frame_rate)
+        except (OSError, ValueError) as error:
+            logger.warning("Could not translate the analysis for %s: %s", game.id, error)
+            return analysis
+        self._analysis_languages[game.id] = language
+        if analysis.settings.recommendation_state == "baseline_stale":
+            settings = replace(settings, message=analysis.settings.message, recommendation_state="baseline_stale")
+        return replace(analysis, settings=settings)
+
     def previewGameSettingChange(
         self, game_id: str, instance_id: str, proposed_value: str
     ) -> dict[str, Any]:
@@ -3100,7 +3202,7 @@ class OptimizationController:
             candidate = self._app._game_settings_advisor.manual_candidate(
                 analysis.settings, instance_id, proposed_value
             )
-            return self._apply_file_candidate(game, app_id, candidate)
+            return self._write_settings(game, app_id, (candidate,), compare=False)
         except Exception as error:
             return {"success": False, "error": str(error) or type(error).__name__}
 
@@ -3154,6 +3256,18 @@ class OptimizationController:
             workflow = measured.store.workflow(self._profile_key(game))
             return (measured.revert(game_id) if workflow.get("state") == "result_ready"
                     else measured.cancel(game_id))
+        service = self._app._optimization_change_service
+        launch = service.latest_bundle(game, "launch_bundle")
+        if launch.get("id") == change_id and launch.get("state") in {"applied", "kept"}:
+            return self._revert_launch_change(game, launch)
+        latest = service.latest_settings_bundle(game) if not active else {}
+        kept_bundle = latest.get("id") == change_id and latest.get("state") == "kept"
+        if kept_bundle or active.get("kind") == "settings_bundle":
+            session = self._app._baseline_sessions.load(self._profile_key(game))
+            if session and measurement_conflict(session.status, session.kind):
+                return {"success": False, "error": "Wait for the current measurement to finish"}
+            if self._settings_game_running(game):
+                return {"success": False, "error": "The game is running"}
         try:
             if active.get("kind") == "runtime_profile":
                 manifest = self._app._optimization_change_service.runtime_change(
@@ -3182,19 +3296,70 @@ class OptimizationController:
                 manifest = self._app._optimization_change_service.revert(
                     game, change_id
                 )
+        except SettingsConflict as error:
+            self._finish_automatic_session_for_change(self._profile_key(game), change_id, "reverted")
+            self._forget_conflicting_test(game, self._profile_key(game), str(error))
+            return {"success": False, "error": str(error)}
         except Exception as error:
             return {"success": False, "error": str(error) or type(error).__name__}
+        self._pending_bundle_checks.discard(game_id)
+        self._bundle_check_errors.pop(game_id, None)
         self._finish_automatic_session_for_change(
             self._profile_key(game), change_id, "reverted"
         )
         self._app._optimization_applied_changes.pop(game_id, None)
         app_id = self._profile_key(game)
         if app_id:
-            self._app._baseline_sessions.clear_measurement(app_id, slot="after")
+            sessions = self._app._baseline_sessions
+            if kept_bundle and manifest.get("before_measurement"):
+                self._restore_bundle_baseline(game, app_id, latest, "launch_bundle")
+            sessions.clear_measurement(app_id, slot="after")
         self._app._optimization_comparisons.pop(game_id, None)
         self._app.optimizationAnalysisChanged.emit(game_id)
         self.analyzeGameOptimization(game_id)
         return {"success": True, "change": manifest}
+
+    def _revert_launch_change(self, game: Game, launch: Mapping[str, Any]) -> dict[str, Any]:
+        app_id = self._profile_key(game)
+        sessions = self._app._baseline_sessions
+        session = sessions.load(app_id)
+        if session and measurement_conflict(session.status, session.kind):
+            return {"success": False, "error": "Wait for the current measurement to finish"}
+        try:
+            manifest = self.cause_plans.revert(game, str(launch["id"]))
+        except Exception as error:  # noqa: BLE001 - reported to the user
+            return {"success": False, "error": str(error) or type(error).__name__}
+        self._bundle_check_errors.pop(game.id, None)
+        self._app._optimization_applied_changes.pop(game.id, None)
+        self._app._optimization_comparisons.pop(game.id, None)
+        if launch.get("state") == "kept" and launch.get("before_measurement"):
+            self._restore_bundle_baseline(game, app_id, launch, "settings_bundle")
+        sessions.clear_measurement(app_id, slot="after")
+        self._app.optimizationAnalysisChanged.emit(game.id)
+        self.analyzeGameOptimization(game.id)
+        return {"success": True, "change": manifest}
+
+    def _restore_bundle_baseline(
+        self, game: Game, app_id: str, reverted: Mapping[str, Any], other_kind: str,
+    ) -> None:
+        """Bring back the baseline of a reverted kept bundle, if it still applies.
+
+        It does not when the other bundle was added or removed since it was
+        recorded: then no measurement describes the current setup.
+        """
+        sessions = self._app._baseline_sessions
+        other = self._app._optimization_change_service.latest_bundle(game, other_kind)
+        kept_at = str(reverted.get("kept_at") or "")
+        other_kept = str(other.get("kept_at") or "")
+        was_active = bool(
+            other_kept and other_kept < kept_at
+            and other.get("before_measurement") != reverted.get("before_measurement")
+            and not (other.get("state") == "reverted" and str(other.get("reverted_at") or "") < kept_at))
+        if was_active != (other.get("state") == "kept"):
+            sessions.clear_measurement(app_id, slot="before")
+            return
+        sessions.save_measurement(
+            app_id, PerformanceMeasurement.from_dict(reverted["before_measurement"]), slot="before")
 
     def keepOptimizationChange(
         self, game_id: str, change_id: str
@@ -3205,6 +3370,8 @@ class OptimizationController:
         active = self._active_optimization_change(game) or {}
         if active.get("id") != change_id or active.get("state") != "applied":
             return {"success": False, "error": "No matching active change exists"}
+        if active.get("kind") in BUNDLE_KINDS:
+            return {"success": False, "error": "Record a comparison to verify this settings bundle"}
         if active.get("kind") == "measured_experiment" and getattr(self._app, "_measured_optimization", None) is not None:
             return self._app._measured_optimization.keep(game_id, "keep_unevaluated")
         app_id = self._profile_key(game)
@@ -3269,34 +3436,6 @@ class OptimizationController:
         self.analyzeGameOptimization(game_id)
         return {"success": True, "change": manifest}
 
-    def _select_mangohud_log(
-        self, game: Game, app_id: str, explicit: str
-    ) -> Path | None:
-        if explicit:
-            path = Path(explicit).expanduser()
-            return path.resolve(strict=True)
-        try:
-            profile = self._app._mangohud_repository.load(app_id)
-        except (OSError, ValueError):
-            return None
-        if not profile.output_folder:
-            return None
-        folder = Path(profile.output_folder)
-        if not folder.is_dir():
-            return None
-        tokens = {
-            re.sub(r"[^a-z0-9]", "", game.name.casefold()),
-            re.sub(r"[^a-z0-9]", "", app_id.casefold()),
-            re.sub(r"[^a-z0-9]", "", Path(game.executable_path).stem.casefold()),
-        }
-        tokens.discard("")
-        candidates: list[Path] = []
-        for path in folder.glob("*.csv"):
-            folded = re.sub(r"[^a-z0-9]", "", path.name.casefold())
-            if any(token in folded for token in tokens):
-                candidates.append(path)
-        return max(candidates, key=lambda item: item.stat().st_mtime, default=None)
-
     def _optimization_options(self, options: Mapping[str, Any]) -> OptimizationOptions:
         def option(*names: str, default: Any = None) -> Any:
             for name in names:
@@ -3314,9 +3453,6 @@ class OptimizationController:
                 option("gamemode", "gameMode", default=True)
             ),
             gamescope=self._app._coerce_bool(option("gamescope", default=False)),
-            mangohud=self._app._coerce_bool(
-                option("mangohud", "mangoHud", default=False)
-            ),
             fps_limit=fps_limit,
             adaptive_sync=self._app._coerce_bool(
                 option("adaptiveSync", "adaptive_sync", default=True)
@@ -3488,6 +3624,20 @@ class OptimizationController:
             vram_used_mb=measurement.vram_used_mb,
         )
 
+    def _legacy_hud_notice(self, app_id: str) -> dict[str, bool]:
+        """Read only the two flags needed for the migration notice."""
+        path = self._app._optimization_profile_repository.root / app_id / "mangohud.json"
+        try:
+            if not path.is_file() or path.is_symlink() or path.stat().st_size > 256 * 1024:
+                return {}
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return {}
+        if not isinstance(data, dict) or data.get("enabled") is not True:
+            return {}
+        limit = data.get("fps_limit")
+        return {"enabled": True, "limited": type(limit) is int and limit > 0}
+
     def _optimization_profile_to_qml(
         self, profile: GameOptimizationProfile, custom_launch: Any = None, *,
         game: Game | None = None, scope_draft: Any = None, draft: bool = False,
@@ -3501,7 +3651,7 @@ class OptimizationController:
             measurements,
             system_info=self._app._system_info,
         )
-        if draft and profile.target_fps_mode == "automatic":
+        if draft and profile.preset == "custom" and profile.target_fps_mode == "automatic":
             profile = replace(profile, target_fps=recommendation.target_fps)
         gamemode, gamescope = self._app._runtime_tool_detector.detect()
         if game is None:
@@ -3522,28 +3672,6 @@ class OptimizationController:
             system_info=self._app._system_info,
             accepted_results=self._accepted_results(profile.app_id, profile.preset),
         )
-        mangohud_activation_owner = "none"
-        mangohud_config_path = ""
-        try:
-            mangohud_profile = self._app._mangohud_repository.load(profile.app_id)
-            mangohud_fps_limit = mangohud_profile.fps_limit
-            if mangohud_profile.enabled:
-                mangohud_config_path = str(
-                    self._app._mangohud_repository.config_path(profile.app_id)
-                )
-            if mangohud_profile.enabled:
-                if game is not None:
-                    mangohud_activation_owner = (
-                        "steam_environment"
-                        if game.launcher in {Launcher.HEROIC, Launcher.LUTRIS}
-                        else self._app._mangohud_launch_integration.status(
-                            game, mangohud_profile
-                        ).strategy
-                    )
-                else:
-                    mangohud_activation_owner = "steam_environment"
-        except (OSError, ValueError):
-            mangohud_fps_limit = None
         try:
             optiscaler_profile = self._app._optiscaler_service.profile_repository.load(
                 profile.app_id
@@ -3567,8 +3695,6 @@ class OptimizationController:
             gamescope=scope["effective"] == "gamescope")
         plan = self._app._optimization_launch_planner.build(
             runtime_profile, ["%command%"], gamemode=gamemode, gamescope=gamescope,
-            mangohud_fps_limit=(None if scope["effective"] == "gamescope" and
-                                profile.target_fps_mode != "unlimited" else mangohud_fps_limit),
             optiscaler_override=optiscaler_override,
             post_processing_environment=self._post_environment(profile.app_id),
             frame_generation_environment=fg_resolved.environment,
@@ -3578,13 +3704,11 @@ class OptimizationController:
             proton_environment=proton_environment,
             custom_launch=custom_launch if custom_launch is not None else self._custom_launch(profile.app_id),
             existing_environment=os.environ,
-            mangohud_activation_owner=mangohud_activation_owner,
             allow_placeholder=True,
-            mangohud_config_path=mangohud_config_path,
             # Same plan as game-optimization-run builds for the Steam launch.
             gamemode_preload_client=game is None or game.launcher is Launcher.STEAM,
         )
-        plan = aqueous.wrap_plan(plan, scope, profile.app_id, root=root, prepare_host=False)
+        plan = aqueous.wrap_plan(plan, scope, profile.app_id, root=root, environment=os.environ, prepare_host=False)
         if scope_warning:
             plan = replace(plan, warnings=(*plan.warnings, scope_warning))
         runner = self._app._runner_integration.status()
@@ -3654,6 +3778,7 @@ class OptimizationController:
                            "effectiveCompositor": scope["effective"]},
             "planSource": self._plan_source(profile.app_id, plan, draft or custom_launch is not None, game),
             "launchPlanText": shlex.join(plan.diagnostic_command),
+            "legacyHud": self._legacy_hud_notice(profile.app_id),
             "fpsLimitOwner": plan.fps_limit_owner,
             "steamLaunchCommand": (
                 self._app._runner_integration.steam_command(profile.app_id)

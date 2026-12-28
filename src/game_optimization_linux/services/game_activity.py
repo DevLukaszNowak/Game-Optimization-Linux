@@ -32,7 +32,14 @@ from game_optimization_linux.models import Game, Launcher
 
 DEFAULT_MIN_INTERVAL_SECONDS = 4.0
 # Executables inside a game folder that only start another launcher.
-_LAUNCHER_STUBS = re.compile(r"launcher|^playgtav$|^playrdr2$|^unins\d*$|crashreport|redist")
+_LAUNCHER_STUBS = re.compile(r"launcher|^playgtav$|^playrdr2$|^unins\d*$|crashreport|crashhandler|crashpad|redist")
+# Programs that only read or copy a game file; their arguments never mean the game runs.
+_FILE_TOOLS = re.compile(
+    r"^(grep|rg|ls|cat|file|stat|du|find|fd|[a-z0-9]*sum|compsize|btrfs|strings|7z[a-z]?|bsdtar|zip|unzip|rar|unrar|"
+    r"tar|xz|gzip|zstd|cp|mv|rsync|rclone|mksquashfs|vim|nvim|nano|less|xxd|hexdump|objdump|readelf|exiftool|"
+    r"wrestool|head|tail|clamscan)$")
+# A space inside the game path is part of the name unless it starts another argument.
+_NEXT_ARGUMENT = re.compile(r"\.(sh|py|bat|cmd|ini|cfg|txt|log|json|xml) | -| /| [a-z]:")
 
 
 def _in_flatpak() -> bool:
@@ -169,6 +176,8 @@ class GameActivityDetector:
     @classmethod
     def _is_game_executable(cls, game: Game, command: str) -> bool:
         folded = str(command).strip().casefold()
+        if folded and _FILE_TOOLS.match(folded.split(" ", 1)[0].rsplit("/", 1)[-1]):
+            return False
         for marker in cls._path_markers(game):
             # 1) The process' own executable (argv[0]) is inside the game dir:
             #    a native binary launched directly (e.g. "<root>/bin/game").
@@ -195,7 +204,7 @@ class GameActivityDetector:
                         segment = folded[end:exe_end]
                         # ".exe" must belong to this path component, not a
                         # later unrelated argument further down the line.
-                        if " " not in segment and '"' not in segment and "'" not in segment:
+                        if not _NEXT_ARGUMENT.search(segment) and '"' not in segment and "'" not in segment:
                             name = segment.replace("\\", "/").rsplit("/", 1)[-1]
                             if name and not _LAUNCHER_STUBS.search(name):
                                 return True

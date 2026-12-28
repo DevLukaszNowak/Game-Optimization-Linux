@@ -16,7 +16,7 @@ import tempfile
 from typing import Any
 
 from game_optimization_linux.models import Game, Launcher
-from game_optimization_linux.models.mangohud import validate_game_key
+from game_optimization_linux.models.game_key import validate_game_key
 
 HELPER_NAME = "gameopti-launch-hooks"
 HELPER_VERSION = 1

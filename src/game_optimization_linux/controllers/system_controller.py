@@ -131,9 +131,9 @@ class SystemController:
             capabilities = {
                 **cast(dict[str, Any], qml_value(raw)),
                 "btrfsAvailable": raw.get("btrfs_available") is True,
-                "btrfsVersion": str(raw.get("btrfs_version", "")),
+                "btrfsVersion": str(raw.get("btrfs_version") or ""),
                 "compsizeAvailable": raw.get("compsize_available") is True,
-                "compsizeVersion": str(raw.get("compsize_version", "")),
+                "compsizeVersion": str(raw.get("compsize_version") or ""),
                 "propertySupported": raw.get("property_supported") is True,
                 "recompressionSupported": raw.get("recompression_supported") is True,
                 "levelSupported": raw.get("level_supported") is True,
@@ -142,33 +142,39 @@ class SystemController:
                 "lastError": str(service.last_error),
                 "message": str(raw.get("message", "")),
             }
-        host_details = self._app._system_info.get("capabilityDetails")
-        if isinstance(host_details, Mapping):
-            host_btrfs = host_details.get("Btrfs tools")
-            host_compsize = host_details.get("compsize")
-            if isinstance(host_btrfs, Mapping):
-                capabilities["hostBtrfsAvailable"] = host_btrfs.get("available") is True
-                capabilities["hostBtrfsVersion"] = str(host_btrfs.get("version") or "")
-            if isinstance(host_compsize, Mapping):
-                capabilities["hostCompsizeAvailable"] = (
-                    host_compsize.get("available") is True
-                )
-                if (
-                    self._app._host_service is not None
-                    and self._app._host_service.measurement_available
-                    and host_compsize.get("available") is True
-                ):
-                    capabilities["compsizeAvailable"] = True
-                    capabilities["compsizeVersion"] = str(
-                        host_compsize.get("version") or ""
-                    )
-            if self._app._host_service is not None:
-                capabilities["measurementSource"] = (
-                    "optional_host_component"
-                    if self._app._host_service.measurement_available
-                    else "unavailable"
-                )
-                capabilities["hostComponentInstalled"] = self._app._host_service.installed
+        info = self._app._system_info
+        details = info.setdefault("capabilityDetails", {})
+        info["capability_details"] = details
+        statuses = info.setdefault("capabilities", {})
+        for key, label in (("btrfs", "Btrfs tools"), ("compsize", "compsize")):
+            row = details.get(label) or {}
+            if "available" in row:
+                available = row["available"] is True
+                version = row.get("version")
+            elif service is not None:
+                available = capabilities[key + "Available"]
+                version = capabilities[key + "Version"]
+            else:
+                available = statuses.get(label) == "Available"
+                version = ""
+            version = str(version or "") if available else ""
+            if "available" in row:
+                capabilities["host" + key.capitalize() + "Available"] = available
+                capabilities["host" + key.capitalize() + "Version"] = version
+            capabilities[key + "Available"] = capabilities[key + "_available"] = available
+            capabilities[key + "Version"] = capabilities[key + "_version"] = version
+            statuses[label] = "Available" if available else "Missing"
+            details[label] = {**row, "available": available, "version": version}
+        if not capabilities["btrfsAvailable"]:
+            for name in ("property", "recompression", "level"):
+                capabilities[name + "Supported"] = capabilities[name + "_supported"] = False
+            capabilities["compressionAvailable"] = capabilities["compression_available"] = False
+        host = self._app._host_service
+        if host is not None:
+            capabilities["measurementSource"] = (
+                "optional_host_component" if host.measurement_available else "unavailable"
+            )
+            capabilities["hostComponentInstalled"] = host.installed
         self._app._system_info["compressionCapabilities"] = capabilities
         self._app._system_info["compression_capabilities"] = capabilities
 

@@ -239,6 +239,10 @@ class OptimizationAdvisor:
         if profile.manual_overrides.get("gamemode"):
             values.pop("gamemode_enabled", None)
             reasons.append("GameMode keeps the explicit per-game choice")
+        # A target FPS typed by the user survives a change of the analysis goal.
+        if profile.manual_overrides.get("fps") and profile.target_fps_mode == "manual":
+            for key in ("target_fps_mode", "target_fps"):
+                values.pop(key, None)
         if profile.manual_overrides.get("gamescope"):
             for key in ("gamescope_enabled", "gamescope_mode", "target_fps_mode", "target_fps"):
                 values.pop(key, None)

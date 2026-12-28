@@ -52,6 +52,8 @@ else:  # reviewed, standalone stdlib-only host bridge
                 temporary.unlink(missing_ok=True)
 
 SYSTEM_EXECUTABLE = Path("/usr/bin/aqueous")
+GAMEOPTI_PATCH_SHA256 = "4c382ad3e29dd1a47a11d84f3ca865904510d0ce8f8fefe02fac7e3cca1b03f0"
+WINDOW_PATCH_MARKER = b"GameOpti nested fullscreen output:"
 # First entry is Aqueous's own default.
 LAUNCH_CHOICES = {"xwaylandScaling": ("legacy", "native"), "gpuPolicy": ("follow", "inherit"),
                   "renderGpu": ("auto", "integrated", "discrete"), "presentation": ("auto", "direct", "copy")}
@@ -64,6 +66,7 @@ _DIAGNOSTIC_ENVIRONMENT = (
     "WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_CONFIG_HOME",
     "AQUEOUS_NESTED", "AQUEOUS_MOD", "AQUEOUS_CONFIG", "AQUEOUS_LAYOUT", "AQUEOUS_INPUT",
     "AQUEOUS_RULES", "AQUEOUS_OUTPUTS",
+    "AQUEOUS_GAMEOPTI_FULLSCREEN", "AQUEOUS_GAMEOPTI_CAPTURE", "AQUEOUS_GAMEOPTI_HOST_OUTPUT",
     "AQUEOUS_DRM_COLOR_PIPELINE", *LAUNCH_ENVIRONMENT.values(),
     "WLR_BACKENDS", "WLR_RENDERER", "WLR_RENDERER_ALLOW_SOFTWARE", "WLR_RENDER_DRM_DEVICE",
     "WLR_DRM_DEVICES", "WLR_DRM_NO_MODIFIERS", "DRI_PRIME", "LIBGL_ALWAYS_SOFTWARE",
@@ -93,36 +96,118 @@ def private_bin() -> Path:
         home = host_home_directory(os.environ)
     else:
         home = Path.home()
-    return home / ".local/share/game-optimization-linux/aqueous/1.2.1/bin"
+    return home / ".local/share/game-optimization-linux/aqueous/1.4.1/bin"
+
+
+def private_root() -> Path:
+    return private_bin().parents[1]
+
+
+def selection_path() -> Path:
+    return private_root() / "selected.json"
+
+
+def _read_selection() -> str:
+    try:
+        value = json.loads(selection_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    return str(value.get("id", "")) if isinstance(value, dict) else ""
 
 
 def _usable(path: Path) -> bool:
     return path.is_file() and os.access(path, os.X_OK)
 
 
-def executable() -> str:
-    for candidate in (shutil.which("aqueous"), SYSTEM_EXECUTABLE, private_bin() / "aqueous"):
-        if candidate and _usable(Path(candidate)):
-            return str(candidate)
+def _version_probe(path: Path) -> str:
+    try:
+        result = subprocess.run([str(path), "-version"], capture_output=True, text=True, timeout=3, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    text = (result.stdout or result.stderr).strip().split()
+    if result.returncode == 0 and len(text) > 1 and text[0] == "aqueous" and _version_tuple(text[1]):
+        return text[1]
     return ""
 
 
-def control_executable() -> str:
-    private = private_bin() / "aqueousctl"
-    return shutil.which("aqueousctl") or (str(private) if _usable(private) else "")
+def has_window_patch(prefix: Path) -> bool:
+    try:
+        return WINDOW_PATCH_MARKER in (prefix / "lib/aqueous/libwlroots-0.20.so").read_bytes()
+    except OSError:
+        return False
+
+
+def _binary_info(identifier: str, path: Path, source: str) -> dict:
+    version = _version_probe(path)
+    prefix = path.resolve().parents[1]
+    try:
+        manifest = json.loads((prefix / "installed.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    patched = (isinstance(manifest, dict) and manifest.get("gameoptiPatchSha256") == GAMEOPTI_PATCH_SHA256
+               and has_window_patch(prefix))
+    return {"id": identifier, "path": str(path), "version": version, "source": source,
+            "variant": "patch GameOpti" if patched else "upstream", "patchApplied": patched,
+            "available": bool(version)}
+
+
+def available_versions() -> list[dict]:
+    selected = _read_selection()
+    root = private_root()
+    values = []
+    if root.is_dir():
+        for directory in sorted(root.iterdir()):
+            binary = directory / "bin/aqueous"
+            if re.fullmatch(r"\d+\.\d+\.\d+", directory.name) and _usable(binary):
+                values.append(_binary_info(f"private:{directory.name}", binary, "GameOpti"))
+    for candidate in (shutil.which("aqueous"), SYSTEM_EXECUTABLE):
+        if candidate and _usable(Path(candidate)):
+            binary = Path(candidate)
+            if all(Path(item["path"]).resolve() != binary.resolve() for item in values):
+                values.append(_binary_info("system", binary, "system"))
+                break
+    values.sort(key=lambda item: (_version_tuple(item["version"]), item["patchApplied"], item["id"]), reverse=True)
+    choice = next((item for item in values if item["id"] == selected and item["available"]), None)
+    if choice is None:
+        choice = next((item for item in values if item["available"]), values[0] if values else None)
+    for item in values:
+        item["selected"] = item is choice
+    return values
+
+
+def selected_info() -> dict:
+    if __package__ and os.environ.get("FLATPAK_ID"):
+        from . import aqueous_install
+        try:
+            return aqueous_install.versions()["selected"]
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+            return {}
+    return next((item for item in available_versions() if item["selected"]), {})
+
+
+def select_version(identifier: str) -> dict:
+    selected = next((item for item in available_versions() if item["id"] == identifier and item["available"]), None)
+    if selected is None:
+        raise ValueError(f"Aqueous version is unavailable: {identifier}")
+    _atomic_write(selection_path(), json.dumps({"id": identifier}) + "\n")
+    return {**selected, "selected": True}
+
+
+def executable() -> str:
+    return selected_info().get("path", "")
+
+
+def control_executable(binary=None) -> str:
+    binary = executable() if binary is None else binary
+    if binary:
+        sibling = Path(binary).with_name("aqueousctl")
+        if _usable(sibling):
+            return str(sibling)
+    return shutil.which("aqueousctl") or ""
 
 
 def is_available() -> bool:
-    if os.environ.get("FLATPAK_ID"):
-        for binary in ("aqueous", str(private_bin() / "aqueous")):
-            try:
-                if subprocess.run(["flatpak-spawn", "--host", binary, "-version"],
-                                  capture_output=True, timeout=3, check=False).returncode == 0:
-                    return True
-            except (OSError, subprocess.SubprocessError):
-                continue
-        return False
-    return bool(executable())
+    return bool(selected_info().get("available"))
 
 
 def runner_supported() -> bool:
@@ -152,11 +237,14 @@ def ensure_host_bridge():
     return target
 
 
-def window_observation(app_id, *, environment=None):
+def window_observation(app_id, *, environment=None, control=None, version=None):
     """Read upstream window-info JSON, without guessing a window-to-PID mapping."""
     unavailable = {"available": False, "focused": None, "pidCorrelation": "unavailable", "observedAt": time.time()}
     try:
-        result = subprocess.run([control_executable() or "aqueousctl", "windows", "--json"], capture_output=True,
+        control = control_executable() if control is None else control
+        if not control:
+            return unavailable
+        result = subprocess.run([control, "windows", "--json"], capture_output=True,
                                 text=True, timeout=2, check=False, env=environment)
         if result.returncode:
             return unavailable
@@ -166,22 +254,137 @@ def window_observation(app_id, *, environment=None):
         matched = [window for window in windows if isinstance(window, dict) and
                    app_id in (window.get("app_id"), window.get("class"))]
         focused = any("focused" in window.get("states", []) for window in matched) if matched else None
+        caps = capabilities(version)
         return {**unavailable, "available": True, "focused": focused, "matcher": app_id,
+                "capabilities": caps,
+                "pointerCapture": {"protocol": bool(caps.get("pointerConstraints")),
+                                    "relativePointer": bool(caps.get("relativePointer")),
+                                    "forced": False, "releaseOnFocusLoss": True,
+                                    "status": "requested-by-game"},
                 "windows": [{key: window.get(key) for key in
-                    ("id", "app_id", "class", "output", "workspace", "layout", "states")} for window in matched]}
+                    ("id", "app_id", "class", "output", "workspace", "layout", "geometry", "states")} for window in matched]}
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         return unavailable
 
 
 def get_version() -> str:
-    binary = executable()
+    return selected_info().get("version", "")
+
+
+def _version_tuple(value: str) -> tuple[int, ...]:
+    match = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?", str(value or ""))
+    return tuple(int(part or 0) for part in match.groups()) if match else ()
+
+
+def capabilities(version: str | None = None) -> dict[str, object]:
+    """Report version-gated upstream features without claiming outer-window control."""
+    version = get_version() if version is None else str(version)
+    parsed = _version_tuple(version)
+    known = bool(parsed)
+    return {"version": version, "versionKnown": known,
+            "windowFullscreenRule": known and parsed >= (1, 2, 1),
+            "pointerConstraints": known and parsed >= (1, 2, 1),
+            "relativePointer": known and parsed >= (1, 2, 1),
+            "forcedCursorCapture": False, "outerFullscreen": False,
+            "outputInspection": known and parsed >= (1, 3, 0),
+            "outputAdaptiveSync": known and parsed >= (1, 3, 0),
+            "windowStateControl": known and parsed >= (1, 3, 0)}
+
+
+def _number(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def _refresh_hz(value: dict) -> float | None:
+    for key in ("refresh", "refresh_rate", "hz"):
+        candidate = _number(value.get(key))
+        if candidate is not None:
+            return float(candidate)
+    candidate = _number(value.get("refresh_mhz"))
+    return candidate / 1000 if candidate is not None else None
+
+
+def _mode_details(value):
+    if isinstance(value, str):
+        match = re.match(r"^(\d+)x(\d+)(?:@([0-9]+(?:\.[0-9]+)?))?", value)
+        if match:
+            return int(match[1]), int(match[2]), float(match[3]) if match[3] else None
+    if isinstance(value, dict):
+        return (int(value["width"]) if isinstance(value.get("width"), (int, float)) else None,
+                int(value["height"]) if isinstance(value.get("height"), (int, float)) else None,
+                _refresh_hz(value))
+    return None, None, None
+
+
+def normalize_output(value: dict) -> dict:
+    current = value.get("current_mode", value.get("current", value.get("mode")))
+    width, height, refresh = _mode_details(current)
+    width = width if width is not None else int(value["width"]) if isinstance(value.get("width"), (int, float)) else None
+    height = height if height is not None else int(value["height"]) if isinstance(value.get("height"), (int, float)) else None
+    refresh = refresh if refresh is not None else _refresh_hz(value)
+    modes = []
+    for mode in value.get("modes", ()) if isinstance(value.get("modes", ()), list) else ():
+        mode_width, mode_height, mode_refresh = _mode_details(mode)
+        if mode_width and mode_height:
+            modes.append({"width": mode_width, "height": mode_height, "refresh": mode_refresh})
+    name = value.get("name", value.get("connector", value.get("output", "")))
+    adaptive = value.get("adaptive_sync", value.get("adaptiveSync", value.get("vrr", None)))
+    adaptive_state = "unknown" if adaptive is None else (str(adaptive).casefold() in {"on", "enabled", "true", "yes", "active"}
+                    if isinstance(adaptive, str) else bool(adaptive))
+    return {"name": str(name), "description": str(value.get("description", value.get("model", "")) or ""),
+            "make": str(value.get("make", value.get("manufacturer", "")) or ""),
+            "model": str(value.get("model", "") or ""), "serial": str(value.get("serial", "") or ""),
+            "edid": str(value.get("edid_sha256", value.get("edid", "")) or ""),
+            "enabled": bool(value.get("enabled", value.get("active", True))),
+            "width": width, "height": height, "refresh": refresh,
+            "adaptiveSync": adaptive_state, "position": value.get("position") if isinstance(value.get("position"), list) else None,
+            "scale": _number(value.get("scale")), "modes": modes}
+
+
+def parse_outputs(payload) -> list[dict]:
+    if isinstance(payload, dict):
+        payload = payload.get("outputs", payload.get("items"))
+    if not isinstance(payload, list):
+        raise ValueError("aqueousctl outputs returned an invalid JSON document")
+    return [normalized for item in payload if isinstance(item, dict)
+            for normalized in [normalize_output(item)] if normalized["name"]]
+
+
+def query_outputs(*, environment=None, timeout=3, control=None) -> dict:
+    binary = control_executable() if control is None else control
     if not binary:
-        return ""
+        return {"available": False, "outputs": [], "error": "aqueousctl is not installed"}
     try:
-        result = subprocess.run([binary, "-version"], capture_output=True, text=True, timeout=3, check=False)
-        return (result.stdout or result.stderr).strip() if result.returncode == 0 else ""
-    except (OSError, subprocess.TimeoutExpired):
-        return ""
+        result = subprocess.run([binary, "outputs", "--json"], capture_output=True, text=True, timeout=timeout,
+                                check=False, env=dict(os.environ if environment is None else environment))
+        if result.returncode:
+            return {"available": False, "outputs": [], "error": (result.stderr or "").strip() or f"aqueousctl exited with status {result.returncode}"}
+        return {"available": True, "outputs": parse_outputs(json.loads(result.stdout)), "error": ""}
+    except (OSError, ValueError, TypeError, json.JSONDecodeError, subprocess.SubprocessError) as error:
+        return {"available": False, "outputs": [], "error": str(error)}
+
+
+def output_scope_settings(settings: dict, output: dict | None) -> dict:
+    value = dict(settings)
+    if output:
+        value.setdefault("output", output["name"])
+        if not value.get("resolution") and output.get("width") and output.get("height"):
+            value["resolution"] = f'{output["width"]}x{output["height"]}'
+        if not value.get("refresh") and output.get("refresh"):
+            value["refresh"] = output["refresh"]
+    return value
+
+
+def select_output(outputs: list[dict], selector: str) -> dict | None:
+    selector = str(selector or "").strip()
+    if not selector:
+        return None
+    matches = [item for item in outputs if item.get("name") == selector or item.get("edid") == selector]
+    if len(matches) > 1:
+        raise ValueError(f"Aqueous output selector is ambiguous: {selector}")
+    if not matches:
+        raise ValueError(f"Aqueous output is unavailable: {selector}")
+    return matches[0]
 
 
 def _identifier(app_id: str) -> str:
@@ -200,10 +403,24 @@ def _settings(settings: dict) -> dict:
     if settings.get("vrr") or settings.get("hdr"):
         raise ValueError("HDR and VRR need Aqueous on the display itself; the nested window is SDR")
     value = {"layout": layout, "fullscreen": settings.get("fullscreen", True)}
-    for key, default in (("keepRender", False), ("xwayland", True)):
+    for key, default in (("keepRender", False), ("xwayland", True), ("disableEffects", False),
+                         ("outerFullscreen", True), ("capturePointer", True)):
         if type(settings.get(key, default)) is not bool:
             raise ValueError(f"{key} must be boolean")
         value[key] = settings.get(key, default)
+    blur = False if value["disableEffects"] else settings.get("blur", True)
+    if type(blur) is not bool:
+        raise ValueError("blur must be boolean")
+    opacity = settings.get("opacity", 1.0)
+    if isinstance(opacity, bool) or not isinstance(opacity, (int, float)) or not 0 <= opacity <= 1:
+        raise ValueError("opacity must be between 0 and 1")
+    value.update(blur=blur, opacity=float(opacity))
+    adaptive = settings.get("adaptiveSync", False)
+    if type(adaptive) is not bool:
+        raise ValueError("adaptiveSync must be boolean")
+    # A nested Aqueous window cannot apply host KWin VRR. Preserve the request
+    # for diagnostics while keeping it out of the upstream rules file.
+    value["adaptiveSync"] = adaptive
     for key, allowed in LAUNCH_CHOICES.items():
         choice = settings.get(key, allowed[0])
         if choice not in allowed:
@@ -233,6 +450,11 @@ def _settings(settings: dict) -> dict:
         if not isinstance(output, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", output):
             raise ValueError("Invalid output connector")
         value["output"] = output
+    for key in ("hostOutput", "displayId"):
+        connector = settings.get(key, "")
+        if not isinstance(connector, str) or len(connector) > 256 or any(ord(char) < 32 for char in connector):
+            raise ValueError(f"Invalid Aqueous {key}")
+        value[key] = connector
     if "workspace" in settings:
         workspace = settings["workspace"]
         if type(workspace) is not int or not 1 <= workspace <= 1024:
@@ -252,9 +474,11 @@ def generate_rules(app_id: str, settings: dict) -> str:
     layout = "game-mode" if value["layout"] == "game" else "float"
     # Wayland app_id and XWayland WM_CLASS are distinct matchers (OR rules).
     extra = "".join(f"{key} = {json.dumps(value[key])}\n" for key in
-                    ("output", "workspace", "anchor", "size", "buffer_scale_policy") if key in value)
+                    ("output", "workspace", "anchor", "size", "buffer_scale_policy", "blur", "opacity") if key in value)
     if "scaleFilter" in value:
         extra += f"scale_filter = {json.dumps(value['scaleFilter'])}\n"
+    if value["disableEffects"]:
+        extra += "gameopti_disable_effects = true\n"
     if value["keepRender"]:
         extra += "keep_render = true\n"
     return "".join(f'[[window]]\n{matcher} = {json.dumps(app_id)}\nlayout = "{layout}"\nfullscreen = {str(value["fullscreen"]).lower()}\n{extra}\n' for matcher in ("app_id", "class"))
@@ -518,7 +742,7 @@ def _process_graphics_state(proc):
 
 
 def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, environment=None,
-                  flags=(), extra_env=None, capture_stderr=False, diagnostics=None) -> subprocess.Popen:
+                  flags=(), extra_env=None, capture_stderr=False, diagnostics=None, runner=None) -> subprocess.Popen:
     """Start -c inside the compositor's child environment, not the parent display.
 
     The command string is parsed as argv, then quoted again; shell operators are
@@ -532,7 +756,7 @@ def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, 
     with _lock:
         if _process is not None:
             raise RuntimeError("A GameOpti nested instance is already owned")
-        binary = executable()
+        binary = executable() if runner is None else runner.get("path")
         if not binary:
             raise FileNotFoundError("Aqueous not installed")
         env = dict(os.environ if environment is None else environment)
@@ -571,6 +795,7 @@ def launch_nested(app_id: str, command: str, *, rules_path: Path | None = None, 
         if diagnostics is not None:
             diagnostics.update({
                 "executable": {"path": os.path.realpath(binary), "sha256": _file_sha256(binary)},
+                "runner": runner if runner is not None else {"path": os.path.realpath(binary)},
                 "arguments": [*flags, "-c", "<game command>"],
                 "environment": {key: env[key][:4096] for key in _DIAGNOSTIC_ENVIRONMENT if key in env},
                 "steamOverlayPreloadStripped": compositor_preloads != preloads,
@@ -656,7 +881,7 @@ def stop_nested() -> bool:
         return terminated
 
 
-def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, prepare_host=True):
+def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, environment=None, prepare_host=True):
     """Native-only wrapper retaining the original command suffix and hooks."""
     if not scope.get("active"):
         return plan
@@ -666,8 +891,18 @@ def wrap_plan(plan, scope, app_id, *, root=GAMES_CONFIG_DIR, prepare_host=True):
     else:
         prefix = [sys.executable, "-m", "game_optimization_linux.services.aqueous"]
     prefix += [str(app_id), str(root), "--"]
+    from .optimization_runtime import compositor_environment_boundary
+
+    game_environment = {**(environment or {}), **plan.environment}
+    restore, removed, overrides = compositor_environment_boundary(game_environment)
+    if restore:
+        prefix.extend(["env", *(f"{key}={value}" for key, value in sorted(restore.items()))])
     command = [*prefix, *plan.command]
-    return replace(plan, executable=command[0], arguments=tuple(command[1:]), wrappers=("Aqueous", *plan.wrappers))
+    return replace(
+        plan, executable=command[0], arguments=tuple(command[1:]), wrappers=("Aqueous", *plan.wrappers),
+        wrapper_environment_removed=removed, wrapper_environment_overrides=overrides,
+        environment_restore_keys=tuple(sorted(restore)),
+    )
 
 
 def sample_vram() -> dict:
@@ -762,6 +997,7 @@ def main(argv=None):
     stderr_tail = bytearray()
     stderr_truncated = False
     last_published = None
+    runner = {}
     launch_path = root / app_id / "scope-last-launch.json"
     diagnostics_path = root / app_id / "scope-launch-diagnostics.json"
     diagnostics = None
@@ -776,6 +1012,8 @@ def main(argv=None):
     render_nodes = set()
     open_render_nodes = set()
     presentation_failures = set()
+    nested_wayland = {}
+    nested_marker = re.compile(rb"GameOpti nested (fullscreen placement|fullscreen output|fullscreen|pointer): ([a-z]+)")
     progress = {"compositorStarted": False, "compositorReady": False, "childLaunchAttempted": False,
                 "compositorExitCode": None, "compositorStoppedByRunner": False, "childExitCode": None}
 
@@ -796,9 +1034,12 @@ def main(argv=None):
                 if len(stderr_tail) > _STDERR_TAIL_BYTES:
                     stderr_truncated = True
                     del stderr_tail[:-_STDERR_TAIL_BYTES]
+                observed, _, pending = (pending + chunk).rpartition(b"\n")
+                pending = pending[-256:]
+                with diagnostics_lock:
+                    for key, state in nested_marker.findall(observed):
+                        nested_wayland[key.decode()] = state.decode()
                 if diagnostics is not None:
-                    observed, _, pending = (pending + chunk).rpartition(b"\n")
-                    pending = pending[-256:]
                     with diagnostics_lock:
                         render_nodes.update(node.decode("ascii") for node in _RENDER_NODE.findall(observed))
                         presentation_failures.update(_PRESENTATION_FAILURE.findall(observed))
@@ -829,7 +1070,7 @@ def main(argv=None):
     def publish(payload):
         nonlocal last_published, last_diagnostics
         diagnostic = {
-            "scope": "aqueous", **payload, **progress,
+            "scope": "aqueous", **payload, **progress, "runner": runner,
             "stderrTail": bytes(stderr_tail[-_STDERR_TAIL_BYTES:]).decode("utf-8", errors="ignore"),
             "stderrTruncated": stderr_truncated,
         }
@@ -859,7 +1100,8 @@ def main(argv=None):
     publish({"launchState": "starting"})
     try:
         scope = load_profile(app_id, root=root)
-        if not is_available():
+        runner = selected_info()
+        if not runner.get("path"):
             launch_state = "fallback"
             launch_error = "Aqueous installation was unavailable at launch"
             print(f"Aqueous: {launch_error}; starting directly", file=sys.stderr)
@@ -882,12 +1124,23 @@ def main(argv=None):
         for number in (signal.SIGTERM, signal.SIGINT):
             previous[number] = signal.signal(number, interrupted)
         flags, launch_env = launch_arguments(scope)
+        runner = {**runner, "path": os.path.realpath(runner["path"])}
+        print(f"Aqueous runner selected: {runner['path']} ({runner['version'] or 'unknown'} + {runner['variant']})",
+              file=sys.stderr, flush=True)
+        if os.environ.get("WAYLAND_DISPLAY") and runner["patchApplied"]:
+            flags += ["-log-level", "info"]
+            launch_env.update(
+                AQUEOUS_GAMEOPTI_FULLSCREEN="1" if scope["outerFullscreen"] else "0",
+                AQUEOUS_GAMEOPTI_CAPTURE="1" if scope["capturePointer"] else "0",
+                AQUEOUS_GAMEOPTI_HOST_OUTPUT=scope["hostOutput"],
+            )
         process = launch_nested(scope["appId"], shlex.join(command), flags=flags,
-                                extra_env={**launch_env, **session_env}, capture_stderr=True, diagnostics=diagnostics)
+                                extra_env={**launch_env, **session_env}, capture_stderr=True, diagnostics=diagnostics, runner=runner)
         progress["compositorStarted"] = True
         stderr_reader = threading.Thread(target=collect_stderr, args=(process.stderr,), daemon=True)
         stderr_reader.start()
         next_observation = 0
+        control = control_executable(runner["path"])
 
         def observe_window():
             nonlocal next_observation
@@ -900,7 +1153,23 @@ def main(argv=None):
                 return
             env = dict(os.environ)
             env.update(WAYLAND_DISPLAY=values[0], AQUEOUS_SOCKET=values[1], AQUEOUS_INSTANCE=values[2])
-            observation = window_observation(scope["appId"], environment=env)
+            observation = window_observation(scope["appId"], environment=env, control=control, version=runner["version"])
+            observation["outputs"] = query_outputs(environment=env, control=control)
+            with diagnostics_lock:
+                host = dict(nested_wayland)
+            observation["outerFullscreen"] = {
+                "requested": scope["outerFullscreen"],
+                "applied": {"on": True, "off": False}.get(host.get("fullscreen"), "unknown"),
+                "hostOutput": scope["hostOutput"], "targetRequest": host.get("fullscreen output", "unknown"),
+                "placement": host.get("fullscreen placement", "unknown"),
+            }
+            observation["outerPointer"] = {
+                "requested": scope["capturePointer"], "state": host.get("pointer", "unknown"),
+            }
+            observation["adaptiveSync"] = {
+                "requested": bool(scope.get("adaptiveSync", False)), "applied": "unknown",
+                "reason": "nested output state is not the physical KWin output",
+            }
             _atomic_write(root / app_id / "scope-window.json", json.dumps(observation) + "\n")
 
         result = wait_nested(heartbeat=observe_window)
@@ -932,14 +1201,15 @@ def main(argv=None):
         history = {"scope": "aqueous", "launchState": launch_state, "error": launch_error,
                    "before": before, "exitCode": result, "fps": None, **progress,
                    "sampleTiming": "before-start/after-exit",
-                   "fpsSource": "Current Performance Analysis MangoHud recording, when present"}
+                   "fpsSource": "Current Optimize recording, when present"}
         try:
             _atomic_write(root / app_id / "scope-window.json", json.dumps({
-                "available": False, "focused": None, "state": "finished", "observedAt": time.time()}) + "\n")
+                "available": False, "focused": None, "state": "finished", "pointerCapture": {
+                    "released": True, "releaseOnFocusLoss": True}, "observedAt": time.time()}) + "\n")
         except OSError as error:
             print(f"Aqueous window status unavailable: {error}", file=sys.stderr)
         try:
-            # Reuse real current MangoHud recordings only, never an old baseline.
+            # Reuse real current recordings only, never an old baseline.
             if __package__:
                 from .performance_session import BaselineSessionRepository
                 log = BaselineSessionRepository().newest_log(app_id)

@@ -141,7 +141,7 @@ class CompressionHistoryStore:
                     "build_id": plan_map.get("build_id"),
                     "command_exit_codes": [],
                     "warnings": [
-                        "Game Optimization stopped before compression could be verified"
+                        "GameOpti stopped before compression could be verified"
                     ],
                     "error": "Compression state requires verification",
                 }

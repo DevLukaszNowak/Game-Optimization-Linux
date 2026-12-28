@@ -1,5 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
-  <title>Data to write</title>
-  <path d="M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5" fill="none" stroke="#24313F" stroke-width="2" stroke-linecap="round"/>
-  <path d="m9 15 1-4L18 3l3 3-8 8-4 1Z" fill="#24313F" stroke="#24313F" stroke-width="1.5" stroke-linejoin="round"/>
+<!-- @license lucide-static v1.96.0 - ISC -->
+<svg
+  class="lucide lucide-repeat"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="#3f3f46"
+  stroke-width="1.75"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m17 2 4 4-4 4" />
+  <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+  <path d="m7 22-4-4 4-4" />
+  <path d="M21 13v1a4 4 0 0 1-4 4H3" />
 </svg>

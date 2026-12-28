@@ -12,9 +12,9 @@ Switch {
         x: control.leftPadding
         y: parent.height / 2 - height / 2
         radius: height / 2
-        color: control.checked ? App.Theme.accent : App.Theme.backgroundElevated
+        color: !control.checked ? App.Theme.backgroundElevated : control.enabled ? App.Theme.accent : App.Theme.borderStrong
         border.width: 1
-        border.color: control.checked ? App.Theme.accent : App.Theme.borderStrong
+        border.color: control.checked && control.enabled ? App.Theme.accent : App.Theme.borderStrong
 
         Rectangle {
             x: control.checked ? parent.width - width - 3 : 3
@@ -22,7 +22,7 @@ Switch {
             width: 18
             height: 18
             radius: 9
-            color: control.checked ? App.Theme.textOnAccent : App.Theme.textSecondary
+            color: control.checked && control.enabled ? App.Theme.textOnAccent : App.Theme.textSecondary
             Behavior on x { NumberAnimation { duration: App.Theme.animationFast; easing.type: Easing.OutCubic } }
         }
 

@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-from typing import Any, Mapping, Protocol
+from typing import Any, Mapping
 
 from game_optimization_linux.models import Game, Launcher
 
@@ -16,11 +16,6 @@ from game_optimization_linux.models import Game, Launcher
 class SteamLaunchError(RuntimeError):
     """A user-readable launch precondition or process error."""
 
-
-NATIVE_STEAM_ENVIRONMENT_ERROR = (
-    "Steam is already running without this Game Optimization MangoHud profile. "
-    "Close Steam completely, then launch the game from Game Optimization."
-)
 
 _SANDBOX_RUNTIME_ENVIRONMENT_KEYS = frozenset(
     {
@@ -68,56 +63,6 @@ def _sandbox_runtime_environment_keys(
     )
 
 
-def running_native_steam_environment() -> Mapping[str, str] | None:
-    """Return the active user's Steam environment, or ``None`` if not running.
-
-    Only the two MangoHud variables are retained. An unreadable Steam process
-    returns an empty mapping so callers fail closed instead of claiming that
-    per-game environment injection is reliable through Steam IPC.
-    """
-
-    proc = Path("/proc")
-    try:
-        entries = tuple(proc.iterdir())
-    except OSError:
-        return {}
-    user_id = os.getuid()
-    for entry in entries:
-        if not entry.name.isdecimal():
-            continue
-        try:
-            if entry.stat().st_uid != user_id:
-                continue
-            command = (entry / "comm").read_text(encoding="utf-8").strip()
-        except OSError:
-            continue
-        if command != "steam":
-            continue
-        try:
-            raw = (entry / "environ").read_bytes()
-        except OSError:
-            return {}
-        selected: dict[str, str] = {}
-        for item in raw.split(b"\0"):
-            key, separator, value = item.partition(b"=")
-            if separator and key in {b"MANGOHUD", b"MANGOHUD_CONFIGFILE"}:
-                selected[key.decode("ascii")] = value.decode("utf-8", errors="replace")
-        return selected
-    return None
-
-
-class LaunchActivationLike(Protocol):
-    enabled: bool
-    available: bool
-    environment: Mapping[str, str]
-    config_path: Path | None
-    steam_type: str
-    message: str
-    strategy: str
-    strategy_status: str
-    requires_steam_restart: bool
-
-
 @dataclass(frozen=True, slots=True)
 class SteamLaunchPlan:
     """Shell-free launch description that can accept future tool stages."""
@@ -125,13 +70,8 @@ class SteamLaunchPlan:
     executable: str
     arguments: tuple[str, ...]
     environment: Mapping[str, str]
-    mangohud_config_path: Path | None
     steam_type: str
     app_id: str
-    mangohud_enabled: bool = False
-    mangohud_strategy: str = "steam_environment"
-    mangohud_strategy_status: str = ""
-    requires_steam_restart: bool = False
 
     @property
     def command(self) -> list[str]:
@@ -142,17 +82,8 @@ class SteamLaunchPlan:
             "executable": self.executable,
             "arguments": list(self.arguments),
             "environment": dict(self.environment),
-            "mangoHudConfigPath": (
-                str(self.mangohud_config_path)
-                if self.mangohud_config_path is not None
-                else ""
-            ),
             "steamType": self.steam_type,
             "appId": self.app_id,
-            "mangoHudEnabled": self.mangohud_enabled,
-            "mangoHudStrategy": self.mangohud_strategy,
-            "mangoHudStrategyStatus": self.mangohud_strategy_status,
-            "requiresSteamRestart": self.requires_steam_restart,
         }
 
 
@@ -203,7 +134,6 @@ def build_steam_launch_command(
 def build_steam_launch_plan(
     game: Game,
     *,
-    activation: LaunchActivationLike | None = None,
     which: Callable[[str], str | None] = shutil.which,
 ) -> SteamLaunchPlan:
     """Build the complete argv/environment plan without executing it."""
@@ -212,45 +142,12 @@ def build_steam_launch_plan(
     app_id = str(game.steam_app_id or "").strip()
     steam_type = "flatpak" if uses_flatpak_steam(game) else "native"
     environment: dict[str, str] = {}
-    config_path: Path | None = None
-    enabled = False
-    if activation is not None and activation.enabled:
-        if not activation.available:
-            raise SteamLaunchError(
-                activation.message or "MangoHud is unavailable for this Steam installation"
-            )
-        if activation.steam_type != steam_type:
-            raise SteamLaunchError("MangoHud activation does not match the Steam installation")
-        environment.update({str(key): str(value) for key, value in activation.environment.items()})
-        config_path = activation.config_path
-        enabled = True
-
-    if steam_type == "flatpak" and environment:
-        # Flatpak does not inherit host variables into the sandbox. Each
-        # allowlisted variable is passed as its own argv item before APP_ID.
-        insert_at = command.index("com.valvesoftware.Steam")
-        flatpak_environment = [
-            f"--env={key}={value}" for key, value in sorted(environment.items())
-        ]
-        command[insert_at:insert_at] = flatpak_environment
-
     return SteamLaunchPlan(
         executable=command[0],
         arguments=tuple(command[1:]),
         environment=environment,
-        mangohud_config_path=config_path,
         steam_type=steam_type,
         app_id=app_id,
-        mangohud_enabled=enabled,
-        mangohud_strategy=(
-            activation.strategy if activation is not None else "steam_environment"
-        ),
-        mangohud_strategy_status=(
-            activation.strategy_status if activation is not None else ""
-        ),
-        requires_steam_restart=(
-            activation.requires_steam_restart if activation is not None else False
-        ),
     )
 
 
@@ -262,15 +159,11 @@ class SteamLauncher:
         *,
         which: Callable[[str], str | None] = shutil.which,
         popen: Callable[..., Any] = subprocess.Popen,
-        native_steam_environment: Callable[[], Mapping[str, str] | None] = (
-            running_native_steam_environment
-        ),
         host_service: object | None = None,
         environment: Mapping[str, str] | None = None,
     ) -> None:
         self._which = which
         self._popen = popen
-        self._native_steam_environment = native_steam_environment
         self._host_service = host_service
         self._environment = os.environ if environment is None else environment
 
@@ -296,19 +189,12 @@ class SteamLauncher:
         return build_steam_launch_command(game, which=self._host_which)
 
     def build_plan(
-        self, game: Game, activation: LaunchActivationLike | None = None
+        self, game: Game
     ) -> SteamLaunchPlan:
-        return build_steam_launch_plan(game, activation=activation, which=self._host_which)
+        return build_steam_launch_plan(game, which=self._host_which)
 
     def launch_plan(self, plan: SteamLaunchPlan) -> list[str]:
         command = plan.command
-        if plan.steam_type == "native" and plan.mangohud_enabled:
-            running_environment = self._native_steam_environment()
-            if running_environment is not None and any(
-                running_environment.get(key) != value
-                for key, value in plan.environment.items()
-            ):
-                raise SteamLaunchError(NATIVE_STEAM_ENVIRONMENT_ERROR)
         environment = os.environ.copy()
         environment.update(plan.environment)
         launch_command = list(command)
@@ -345,18 +231,16 @@ class SteamLauncher:
         return launch_command
 
     def launch(
-        self, game: Game, activation: LaunchActivationLike | None = None
+        self, game: Game
     ) -> list[str]:
-        return self.launch_plan(self.build_plan(game, activation))
+        return self.launch_plan(self.build_plan(game))
 
 
 __all__ = [
     "SteamLaunchError",
     "SteamLauncher",
     "SteamLaunchPlan",
-    "NATIVE_STEAM_ENVIRONMENT_ERROR",
     "build_steam_launch_command",
     "build_steam_launch_plan",
-    "running_native_steam_environment",
     "uses_flatpak_steam",
 ]

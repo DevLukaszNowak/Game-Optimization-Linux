@@ -23,6 +23,7 @@ from ..services import (
     OptiScalerConflictError,
     OptiScalerError,
 )
+from ..services.upscaling_support import supports_upscaling
 from ..services.optiscaler_online import (
     CachedOptiScalerArchive,
     OptiScalerDownloadError,
@@ -92,6 +93,7 @@ class OptiScalerController:
         self._app = app
         self._status_cache: dict[str, dict[str, Any]] = {}
         self._status_jobs: dict[str, tuple[Future[dict[str, Any]], str, int]] = {}
+        self._release_jobs: dict[str, tuple[Future[dict[str, Any]], int]] = {}
         self._status_generation: dict[str, int] = {}
         self._status_app_ids: dict[str, str] = {}
         self._operation_errors: dict[str, str] = {}
@@ -244,6 +246,7 @@ class OptiScalerController:
             "appId": profile.app_id,
             "refreshing": True,
             "channel": profile.channel,
+            "backend": profile.backend,
             "executable": profile.executable,
             "fsr4Mode": profile.fsr4_mode,
             "effectiveFsr4Mode": profile.effective_fsr4_mode,
@@ -316,12 +319,16 @@ class OptiScalerController:
             if executor is None:
                 return self.getOptiScalerStatus(key)
             generation = self._status_generation.get(key, 0)
+            previous = self._release_jobs.pop(key, None)
+            if previous:
+                previous[0].cancel()
             future = executor.submit(self._timed_build_optiscaler_status, key, True)
             self._status_jobs[key] = (future, key, generation)
         if cached is not None:
             result = dict(cached)
             result["loading"] = False
             result["refreshing"] = key in self._status_jobs
+            result["releaseLoading"] = key in self._release_jobs
             return result
         return {
             "success": True,
@@ -355,6 +362,20 @@ class OptiScalerController:
                 )
 
     def _poll_status_jobs(self) -> None:
+        for key, (future, generation) in tuple(self._release_jobs.items()):
+            if not future.done():
+                continue
+            self._release_jobs.pop(key, None)
+            if generation != self._status_generation.get(key, 0):
+                continue
+            try:
+                result = future.result()
+            except Exception as error:
+                logger.warning("OptiScaler metadata refresh failed: %s", error)
+                result = {**self._status_cache[key], "onlineError": str(error)}
+            self._status_cache[key] = dict(result)
+            self._app.optiScalerStatusChanged.emit(key, {**result, "releaseOnly": True})
+
         for key, (future, game_id, generation) in tuple(self._status_jobs.items()):
             if not future.done():
                 continue
@@ -383,6 +404,12 @@ class OptiScalerController:
                     game_id, {}
                 )
                 self._status_cache[key] = dict(result)
+                game = self._app._resolve_game(game_id, show_error=False)
+                if game is not None:
+                    future = self._app._optiscaler_release_executor.submit(
+                        self._release_status, game, dict(result), local_only=False
+                    )
+                    self._release_jobs[key] = (future, generation)
             else:
                 error_text = str(result.get("error", "")).strip()
                 if not error_text:
@@ -394,7 +421,7 @@ class OptiScalerController:
             signal = getattr(self._app, "optiScalerStatusChanged", None)
             emit = getattr(signal, "emit", None)
             if callable(emit):
-                emit(game_id, result)
+                emit(game_id, {**result, "releaseLoading": key in self._release_jobs})
 
     def _build_optiscaler_status(self, game_id: str, *, local_only: bool = False) -> dict[str, Any]:
         game = self._app._resolve_game(game_id, show_error=False)
@@ -409,157 +436,14 @@ class OptiScalerController:
                     "error": detail
                     or "Failed to refresh OptiScaler status: service returned no diagnostic",
                 }
-            channel = str(result.get("channel") or "stable")
-            app_id = self._app._optiscaler_service.game_key(game)
-            try:
-                release = self._cached_optiscaler_release(channel) if local_only else self._app._optiscaler_release_client.latest_release(
-                    channel=channel, force_refresh=False, allow_stale_cache=True
-                )
-                if not local_only:
-                    self._app._optiscaler_online_errors.pop(app_id, None)
-            except OptiScalerOnlineError as error:
-                release = self._cached_optiscaler_release(channel)
-                self._app._optiscaler_online_errors[app_id] = friendly_online_error(
-                    error, datetime.now(UTC).timestamp()
-                )
             result["installationBlockers"] = self._app._optiscaler_service.installation_blockers(game)
-            cached_archive = (
-                self._app._cached_optiscaler_archive(release)
-                if release is not None else None
-            )
-            installed_version = str(result.get("installedVersion", "")).strip()
-            available_version = release.version if release is not None else ""
-            installation_state = str(
-                result.get("installationState", "not_installed")
-            )
-            installed = bool(result.get("installed"))
-            release_relation = compare_installed_release(
-                installed_version,
-                str(result.get("installedChannel") or result.get("channel") or "stable"),
-                available_version,
-                release.channel if release is not None else channel,
-            )
-            if installation_state in {"corrupt", "inconsistent"}:
-                online_state = "error"
-            elif installed and release_relation == "older":
-                online_state = "update_available"
-            elif installed and release_relation == "other_channel":
-                online_state = "other_channel"
-            elif installed:
-                online_state = "installed"
-            elif app_id in self._app._optiscaler_online_errors:
-                online_state = "error"
-            else:
-                online_state = "not_installed"
-            installed_capabilities = self._capabilities_from_dict(
-                result.get("iniCapabilities")
-            )
-            available_capabilities = installed_capabilities
-            if cached_archive is not None and (
-                not installed or online_state == "update_available"
-            ):
-                try:
-                    # Extracting the archive is expensive; the result depends
-                    # only on its verified content, so it is computed once.
-                    key = str(cached_archive.sha256 or cached_archive.path)
-                    known = self._archive_capabilities.get(key)
-                    if known is None:
-                        known = self._app._optiscaler_service.archive_ini_capabilities(
-                            cached_archive.path
-                        )
-                        self._archive_capabilities[key] = known
-                    available_capabilities = known
-                except Exception as error:
-                    logger.debug(
-                        "Could not inspect cached OptiScaler capabilities: %s", error
-                    )
-            detected = self._detected_game_context(app_id)
-            optimization_profile = self._app._optimization_profile_repository.load(app_id)
-            recommendation = self._fsr4_recommendation(detected, available_capabilities)
-            watermark_state = str(result.get("fsr4WatermarkState", "unknown")).casefold()
-            effective_watermark_labels = {
-                "true": "Enabled",
-                "false": "Disabled",
-                "auto": "Disabled (upstream default)",
-                "unknown": "Unknown",
-            }
-            configuration_capabilities = (
-                installed_capabilities if installed else available_capabilities
-            )
-            supported_modes = (
-                ["automatic", "normal"]
-                if configuration_capabilities.supports_fsr4
-                else []
-            )
-            if configuration_capabilities.supports_force_int8:
-                supported_modes.append("force_int8")
-            variants = self._fsr_variant_service()
-            fsr_variants: dict[str, Any] = (
-                variants.status(game, gpu=str(detected["gpu"]))
-                if variants is not None and installed
-                else {"available": False, "variant": "official"}
-            )
-            if configuration_capabilities.supports_lite:
-                supported_modes.append("lite")
-            if configuration_capabilities.fsr4_update:
-                supported_modes.append("disabled")
-            if recommendation.capability == "unsupported" and supported_modes:
-                supported_modes = [
-                    mode for mode in ("automatic", "lite", "disabled")
-                    if mode in supported_modes
-                ]
-            result.update(
-                {
-                    "onlineState": online_state,
-                    "releaseRelation": release_relation,
-                    "availableVersion": available_version,
-                    "releaseUrl": release.html_url if release is not None else "",
-                    "releaseSource": release.source if release is not None else "",
-                    "releaseStale": bool(release.stale) if release is not None else False,
-                    "archiveReady": cached_archive is not None,
-                    "cachedArchivePath": (
-                        str(cached_archive.path) if cached_archive is not None else ""
-                    ),
-                    "cachedArchiveSha256": (
-                        cached_archive.sha256 if cached_archive is not None else ""
-                    ),
-                    "onlineError": self._app._optiscaler_online_errors.get(app_id, ""),
-                    "rateLimitRetryMinutes": self._rate_limit_minutes(),
-                    "availableChannel": release.channel if release is not None else channel,
-                    "availableFidelityFxUpscalerVersion": (
-                        release.fidelityfx_upscaler_version
-                        if release is not None else ""
-                    ),
-                    "availableIniCapabilities": available_capabilities.to_dict(),
-                    "supportedFsr4Modes": supported_modes,
-                    "fsrVariants": fsr_variants,
-                    "dlssEnabler": self._dlss_enabler_status(game),
-                    "recommendation": recommendation.to_dict(),
-                    "watermarkRequestedLabel": (
-                        "Enabled"
-                        if bool(result.get("requestedFsr4Watermark", False))
-                        else "Disabled"
-                    ),
-                    "watermarkEffectiveIniLabel": effective_watermark_labels.get(
-                        watermark_state, "Unknown"
-                    ),
-                    "runtimeOverlayStatus": "unknown",
-                    "runtimeOverlayLabel": "Unknown until the game is observed",
-                    "protonVersion": "Unknown",
-                    "gamescopeEnabled": bool(optimization_profile.gamescope_enabled),
-                    "gameModeEnabled": bool(optimization_profile.gamemode_enabled),
-                    **detected,
-                }
-            )
-            try:
-                patcher_release = self._app._optipatcher_release_client.latest_release()
-                result["optipatcher"] = self._app._optipatcher_service.status(
-                    game, available=patcher_release
-                )
-                result["optipatcher"]["releaseUrl"] = patcher_release.html_url
-            except OptiPatcherOnlineError as error:
-                result.setdefault("optipatcher", {})["onlineError"] = str(error)
-            return result
+            result["optipatcher"] = self._app._optipatcher_service.status(game)
+            # One source for Overview and Upscaling: HelixSR files are not "unknown OptiScaler".
+            helixsr = getattr(self._app, "_helixsr_service", None)
+            result["helixSrWay"] = helixsr.installed_way(game) if helixsr else ""
+            advisor = getattr(self._app, "_game_settings_advisor", None)
+            result["nativeUpscaling"] = supports_upscaling(game, getattr(advisor, "knowledge", None))
+            return self._release_status(game, result, local_only=local_only)
         except Exception as error:
             logger.exception("Could not inspect OptiScaler for %s", game.id)
             return {
@@ -568,6 +452,163 @@ class OptiScalerController:
                     error, "Failed to refresh OptiScaler status"
                 ),
             }
+
+    def _release_status(
+        self, game: Game, result: dict[str, Any], *, local_only: bool
+    ) -> dict[str, Any]:
+        channel = str(result.get("channel") or "stable")
+        app_id = self._app._optiscaler_service.game_key(game)
+        try:
+            release = self._cached_optiscaler_release(channel) if local_only else self._app._optiscaler_release_client.latest_release(
+                channel=channel, force_refresh=False, allow_stale_cache=True
+            )
+            if not local_only:
+                self._app._optiscaler_online_errors.pop(app_id, None)
+        except OptiScalerOnlineError as error:
+            release = self._cached_optiscaler_release(channel)
+            self._app._optiscaler_online_errors[app_id] = friendly_online_error(
+                error, datetime.now(UTC).timestamp()
+            )
+        cached_archive = (
+            self._app._cached_optiscaler_archive(release)
+            if release is not None else None
+        )
+        installed_version = str(result.get("installedVersion", "")).strip()
+        available_version = release.version if release is not None else ""
+        installation_state = str(
+            result.get("installationState", "not_installed")
+        )
+        installed = bool(result.get("installed"))
+        release_relation = compare_installed_release(
+            installed_version,
+            str(result.get("installedChannel") or result.get("channel") or "stable"),
+            available_version,
+            release.channel if release is not None else channel,
+        )
+        if installation_state in {"corrupt", "inconsistent"}:
+            online_state = "error"
+        elif installed and release_relation == "older":
+            online_state = "update_available"
+        elif installed and release_relation == "other_channel":
+            online_state = "other_channel"
+        elif installed:
+            online_state = "installed"
+        elif app_id in self._app._optiscaler_online_errors:
+            online_state = "error"
+        else:
+            online_state = "not_installed"
+        installed_capabilities = self._capabilities_from_dict(
+            result.get("iniCapabilities")
+        )
+        available_capabilities = installed_capabilities
+        if cached_archive is not None and (
+            not installed or online_state == "update_available"
+        ):
+            try:
+                # Extracting the archive is expensive; the result depends
+                # only on its verified content, so it is computed once.
+                key = str(cached_archive.sha256 or cached_archive.path)
+                known = self._archive_capabilities.get(key)
+                if known is None:
+                    known = self._app._optiscaler_service.archive_ini_capabilities(
+                        cached_archive.path
+                    )
+                    self._archive_capabilities[key] = known
+                available_capabilities = known
+            except Exception as error:
+                logger.debug(
+                    "Could not inspect cached OptiScaler capabilities: %s", error
+                )
+        detected = self._detected_game_context(app_id)
+        optimization_profile = self._app._optimization_profile_repository.load(app_id)
+        recommendation = self._fsr4_recommendation(detected, available_capabilities)
+        watermark_state = str(result.get("fsr4WatermarkState", "unknown")).casefold()
+        effective_watermark_labels = {
+            "true": "Enabled",
+            "false": "Disabled",
+            "auto": "Disabled (upstream default)",
+            "unknown": "Unknown",
+        }
+        configuration_capabilities = (
+            installed_capabilities if installed else available_capabilities
+        )
+        supported_modes = (
+            ["automatic", "normal"]
+            if configuration_capabilities.supports_fsr4
+            else []
+        )
+        if configuration_capabilities.supports_force_int8:
+            supported_modes.append("force_int8")
+        variants = self._fsr_variant_service()
+        fsr_variants: dict[str, Any] = (
+            variants.status(game, gpu=str(detected["gpu"]))
+            if variants is not None and installed
+            else {"available": False, "variant": "official"}
+        )
+        if configuration_capabilities.supports_lite:
+            supported_modes.append("lite")
+        if configuration_capabilities.fsr4_update:
+            supported_modes.append("disabled")
+        if recommendation.capability == "unsupported" and supported_modes:
+            supported_modes = [
+                mode for mode in ("automatic", "lite", "disabled")
+                if mode in supported_modes
+            ]
+        result.update(
+            {
+                "onlineState": online_state,
+                "releaseRelation": release_relation,
+                "availableVersion": available_version,
+                "releaseUrl": release.html_url if release is not None else "",
+                "releaseSource": release.source if release is not None else "",
+                "releaseStale": bool(release.stale) if release is not None else False,
+                "archiveReady": cached_archive is not None,
+                "cachedArchivePath": (
+                    str(cached_archive.path) if cached_archive is not None else ""
+                ),
+                "cachedArchiveSha256": (
+                    cached_archive.sha256 if cached_archive is not None else ""
+                ),
+                "onlineError": self._app._optiscaler_online_errors.get(app_id, ""),
+                "rateLimitRetryMinutes": self._rate_limit_minutes(),
+                "availableChannel": release.channel if release is not None else channel,
+                "availableFidelityFxUpscalerVersion": (
+                    release.fidelityfx_upscaler_version
+                    if release is not None else ""
+                ),
+                "availableIniCapabilities": available_capabilities.to_dict(),
+                "supportedFsr4Modes": supported_modes,
+                "fsrVariants": fsr_variants,
+                "dlssEnabler": self._dlss_enabler_status(game),
+                "recommendation": recommendation.to_dict(),
+                "watermarkRequestedLabel": (
+                    "Enabled"
+                    if bool(result.get("requestedFsr4Watermark", False))
+                    else "Disabled"
+                ),
+                "watermarkEffectiveIniLabel": effective_watermark_labels.get(
+                    watermark_state, "Unknown"
+                ),
+                "runtimeOverlayStatus": "unknown",
+                "runtimeOverlayLabel": "Unknown until the game is observed",
+                "protonVersion": "Unknown",
+                "gamescopeEnabled": bool(optimization_profile.gamescope_enabled),
+                "gameModeEnabled": bool(optimization_profile.gamemode_enabled),
+                **detected,
+            }
+        )
+        if local_only:
+            return result
+        try:
+            patcher_release = self._app._optipatcher_release_client.latest_release()
+            result["optipatcher"] = {
+                **result["optipatcher"],
+                "availableVersion": patcher_release.version,
+                "releaseUrl": patcher_release.html_url,
+            }
+        except OptiPatcherOnlineError as error:
+            result["optipatcher"] = {**result.get("optipatcher", {}), "onlineError": str(error)}
+        return result
 
     def installOptiPatcher(
         self, game_id: str, force_refresh: bool = False

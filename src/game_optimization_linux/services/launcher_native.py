@@ -51,7 +51,7 @@ class ManualLaunchPlan:
     warnings: tuple[str, ...] = ()
     tree_unit: str = ""
     # Only for the game command (never for pre/post commands): GameOpti runtime
-    # variables such as private MangoHud measurement settings, and variables
+    # variables such as private measurement settings, and variables
     # removed from the outer wrapper process (Gamescope restores them itself).
     game_environment: tuple[tuple[str, str], ...] = ()
     game_unset: tuple[str, ...] = ()

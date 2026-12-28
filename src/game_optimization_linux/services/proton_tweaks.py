@@ -13,7 +13,7 @@ from game_optimization_linux.models.proton_tweaks import (
     ProtonTweaksProfile,
 )
 
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 
 
 PROTON_TWEAKS_FILE_NAME = "proton-tweaks.json"

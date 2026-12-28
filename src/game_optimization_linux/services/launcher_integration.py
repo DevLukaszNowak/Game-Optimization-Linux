@@ -29,7 +29,7 @@ from urllib.parse import unquote
 import yaml
 
 from game_optimization_linux.models import Game, Launcher
-from game_optimization_linux.models.mangohud import validate_game_key
+from game_optimization_linux.models.game_key import validate_game_key
 
 from .optiscaler import merge_wine_dll_overrides
 
@@ -60,7 +60,7 @@ class LauncherPlan:
     # Reasons the plan cannot work for this launcher (e.g. the sandbox cannot
     # be checked at all).  Apply is refused while any blocker is present.
     blockers: tuple[str, ...] = ()
-    # Per feature (gamemode, gamescope, mangohud, optiscaler, proton):
+    # Per feature (gamemode, gamescope, optiscaler, proton):
     # {"enabled": saved profile asks for it, "available": bool, "reason": str}.
     # A feature that is enabled but unavailable is left out of this plan on
     # its own; it does not block the other features.
@@ -91,7 +91,11 @@ class LauncherPlan:
 
 # Heroic per-game options GameOpti may write, with their accepted types.
 # ``disableUMU`` is Heroic's own "Disable UMU" switch (Game settings > Other).
-_HEROIC_MANAGED_SETTINGS: Mapping[str, type] = {"disableUMU": bool, "launcherArgs": str}
+_HEROIC_MANAGED_SETTINGS: Mapping[str, type] = {
+    "disableUMU": bool,
+    "launcherArgs": str,
+    "showMangohud": bool,  # Restore older records.
+}
 # Lutris 0.5.22 game options GameOpti may write (game section).
 _LUTRIS_MANAGED_SETTINGS: Mapping[str, type] = {"args": str}
 # Options that hold the user's own game arguments: never overwritten when set.
@@ -369,7 +373,6 @@ class _HeroicConfig(_ConfigFile):
         gamescope = section.get("gamescope")
         return {
             "gamemode": section.get("useGameMode") is True,
-            "mangohud": section.get("showMangohud") is True,
             # Heroic starts Gamescope when upscaling or its FPS limiter is on.
             "gamescope": isinstance(gamescope, dict)
             and (gamescope.get("enableUpscaling") is True or gamescope.get("enableLimiter") is True),
@@ -497,7 +500,7 @@ class _LutrisConfig(_ConfigFile):
 
     def builtin_features(self, document: Any) -> dict[str, bool]:
         system = self._system(document)
-        return {name: system.get(name) is True for name in ("gamemode", "mangohud", "gamescope")}
+        return {name: system.get(name) is True for name in ("gamemode", "gamescope")}
 
     def proton_runner(self, document: Any) -> bool | None:
         if str(document.get("runner") or "") != "wine":
@@ -715,28 +718,6 @@ class LauncherIntegrationService:
     @staticmethod
     def supports(game: Game | None) -> bool:
         return bool(game is not None and game.launcher in {Launcher.HEROIC, Launcher.LUTRIS})
-
-    def managed_env_value(self, game: Game, key: str) -> str | None:
-        """Value GameOpti applied for ``key`` - only while all of GameOpti's
-        entries are still present in the launcher file; None otherwise
-        (not applied, restored, or changed in the launcher)."""
-        if not self.supports(game):
-            return None
-        record = self._load_record(game)
-        if record is None:
-            return None
-        try:
-            config = locate_config(game, self._home)
-            document = config.load()
-        except LauncherSyncError:
-            return None
-        if not self._entries_present(record, config, document):
-            return None
-        item = record.get("env", {}).get(key)
-        if not isinstance(item, Mapping):
-            return None
-        value = item.get("value")
-        return str(value) if value is not None and config.env(document).get(key) == value else None
 
     def config_access(self, game: Game) -> tuple[bool, str]:
         """Whether GameOpti could write this game's launcher config (cheap)."""
@@ -1223,6 +1204,7 @@ class LauncherIntegrationService:
         return self.status(game)
 
     # -- one measurement session ----------------------------------------------
+    # Earlier sessions may have saved additional variables for restoration.
     _MEASUREMENT_KEYS = frozenset({"MANGOHUD", "MANGOHUD_CONFIG", "MANGOHUD_CONFIGFILE"})
 
     def _measurement_path(self, game: Game) -> Path:
@@ -1243,16 +1225,12 @@ class LauncherIntegrationService:
             return ()
 
     def begin_measurement(self, game: Game, environment: Mapping[str, str]) -> None:
-        """Write the private MangoHud logging variables for one launch.
-
-        Only MANGOHUD, MANGOHUD_CONFIG and MANGOHUD_CONFIGFILE may be set; the
-        previous values are kept in a separate record and put back by
-        :meth:`end_measurement`. The applied integration record is untouched.
-        """
-
+        """Keep a reversible record of the temporary Heroic wrapper and environment."""
+        environment = dict(environment)
+        capture = environment.pop("GAMEOPT_CAPTURE", "")
         if not self.supports(game):
             raise LauncherSyncError("The game does not use Heroic or Lutris")
-        if set(environment) - self._MEASUREMENT_KEYS or not environment:
+        if environment != {"MANGOHUD": "0"} or not Path(capture).is_absolute():
             raise LauncherSyncError("Invalid measurement environment")
         if self.measurement_pending(game):
             raise LauncherSyncError("The previous measurement settings are still being removed")
@@ -1272,13 +1250,29 @@ class LauncherIntegrationService:
                 raise LauncherSyncError(f"Invalid environment variable: {key!r}")
             entries[key] = {"value": value, "previous": current.get(key)}
             config.set_env(document, key, value)
+        changes = {}
+        if capture and isinstance(config, _HeroicConfig):
+            section = config._section(document)
+            wrappers = config._wrappers(document)
+            clean = []
+            for item in wrappers:
+                if isinstance(item, dict):
+                    if Path(str(item.get("exe"))).name == "mangohud":
+                        continue
+                    item = dict(item)
+                    item["args"] = re.sub(r"(?<!\S)--mangoapp(?!\S)", "", str(item.get("args", "")))
+                clean.append(item)
+            clean.append(config.wrapper_for([capture]))
+            for name, value in (("wrapperOptions", clean), ("showMangohud", False)):
+                changes[name] = {"previous": section.get(name), "value": value}
+                section[name] = value
         # The record is saved before the write: a crash in between leaves a
         # record whose values are simply not found, which end_measurement
         # handles as "nothing to undo".
         self._root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._new_private_file(
             self._measurement_path(game),
-            {"gameId": game.id, "env": entries, "startedAt": self._clock().isoformat()},
+            {"gameId": game.id, "env": entries, "changes": changes, "startedAt": self._clock().isoformat()},
         )
         try:
             method = self._write(config, config.dump(document))
@@ -1324,6 +1318,21 @@ class LauncherIntegrationService:
             if key in self._MEASUREMENT_KEYS and isinstance(item, Mapping) and current.get(key) == item.get("value"):
                 config.set_env(document, key, item.get("previous"))
                 changed = True
+        if isinstance(config, _HeroicConfig) and isinstance(record, dict):
+            section = config._section(document)
+            for name in ("wrapperOptions", "showMangohud"):
+                change = record.get("changes", {}).get(name)
+                if change and section.get(name) == change["value"]:
+                    if change["previous"] is None:
+                        section.pop(name, None)
+                    else:
+                        section[name] = change["previous"]
+                    changed = True
+                elif change and name == "wrapperOptions":
+                    wrapper = change["value"][-1]
+                    if config.has_wrapper(document, wrapper):
+                        config.remove_wrapper(document, wrapper)
+                        changed = True
         if changed:
             self._ensure_writable(game, config)
             self._backup(game, config)

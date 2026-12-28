@@ -29,7 +29,7 @@ ColumnLayout {
     // Only selected feature activations; suppression is never listed as a feature.
     function launcherFeaturesText() {
         var part=(card.draftActive && launcherPreview.draft) ? launcherPreview.draft : (launcherPreview.apply || ({}))
-        var labels={"gamemode": "GameMode", "gamescope": "Gamescope", "mangohud": "MangoHud", "optiscaler": "OptiScaler",
+        var labels={"gamemode": "GameMode", "gamescope": "Gamescope", "optiscaler": "OptiScaler",
                     "proton": qsTr("Proton Tweaks"), "gpu_memory": qsTr("GPU memory priority")}
         var values=(part.included || []).map(function(name) { return labels[name] || name })
         var env=part.environment || ({})
@@ -46,7 +46,6 @@ ColumnLayout {
         var wrappers=plan.wrappers || []
         if (wrappers.indexOf("gamescope")>=0) values.push("Gamescope")
         if (wrappers.indexOf("gamemode")>=0) values.push("GameMode")
-        if (plan.mangoHudActivationOwner && plan.mangoHudActivationOwner!=="none") values.push(plan.mangoHudActivationOwner==="mangoapp" ? "Mangoapp" : "MangoHud")
         var fg=String((plan.frameGeneration || {}).backend || "")
         if (fg && fg!=="off") values.push(qsTr("Frame generation: %1").arg(backendName(fg)))
         var activations=rows.filter(function(row) { return row.category==="activation" })

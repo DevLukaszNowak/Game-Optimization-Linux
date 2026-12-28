@@ -21,20 +21,19 @@ Button {
     topPadding: 0
     bottomPadding: 0
     focusPolicy: Qt.StrongFocus
-    opacity: enabled ? 1.0 : 0.55
+
+    readonly property bool secondaryStyle: kind === "secondary" || kind === "ghost"
 
     readonly property color baseColor: {
         if (kind === "primary")
-            return App.Theme.accent
+            return App.Theme.primaryButton
         if (kind === "danger")
             return App.Theme.danger
-        if (kind === "ghost")
-            return "transparent"
         return App.Theme.surfaceRaised
     }
     readonly property color foregroundColor: {
         if (kind === "primary")
-            return App.Theme.textOnAccent
+            return "#ffffff"
         if (kind === "danger")
             return App.Theme.textOnDanger
         return App.Theme.text
@@ -72,12 +71,13 @@ Button {
 
             UiIcon {
                 visible: !control.busy && control.iconSource.toString().length > 0
-                source: control.iconSource
+                source: (control.kind === "primary" || control.kind === "danger") && control.enabled
+                        ? String(control.iconSource).replace("-on-light.svg", ".svg") : control.iconSource
                 sourceSize.width: control.compact ? 16 : 18
                 sourceSize.height: control.compact ? 16 : 18
                 Layout.preferredWidth: sourceSize.width
                 Layout.preferredHeight: sourceSize.height
-                tintEnabled: control.kind === "primary" || control.kind === "danger"
+                tintEnabled: (control.kind === "primary" || control.kind === "danger") && control.enabled
                 tintColor: control.enabled ? control.foregroundColor : App.Theme.textMuted
             }
 
@@ -103,21 +103,31 @@ Button {
             if (!control.enabled)
                 return App.Theme.surfaceRaised
             if (control.down)
-                return control.kind === "primary" ? App.Theme.accentHover : App.Theme.surfacePressed
+                return control.kind === "primary" ? App.Theme.primaryButtonHover : App.Theme.surfacePressed
             if (control.hovered) {
                 if (control.kind === "primary")
-                    return App.Theme.accentHover
+                    return App.Theme.primaryButtonHover
                 if (control.kind === "danger")
                     return Qt.lighter(App.Theme.danger, 1.08)
                 return App.Theme.surfaceHover
             }
             return control.baseColor
         }
-        border.width: control.visualFocus ? 2 : (control.kind === "secondary" ? 1 : 0)
-        border.color: control.visualFocus ? App.Theme.accent : App.Theme.border
+        border.width: control.visualFocus ? 2
+                      : control.secondaryStyle || !control.enabled ? 1 : 0
+        border.color: control.visualFocus ? App.Theme.accent : App.Theme.borderStrong
 
         Behavior on color {
             ColorAnimation { duration: App.Theme.animationFast }
+        }
+        // Marks the chosen segment of a secondary button pair.
+        Rectangle {
+            visible: control.checked && control.secondaryStyle
+            anchors.bottom: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 16
+            height: 2
+            color: App.Theme.accent
         }
     }
 

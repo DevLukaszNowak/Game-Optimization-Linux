@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from .frame_generation import profile_path
 from .host_bootstrap import host_home_directory
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 
 
 def _quoted(value):

@@ -67,15 +67,7 @@ from .manual_game import (
     parse_command_line,
 )
 from .settings import AppSettings
-from .mangohud import (
-    MANGOHUD_DEFAULT_COLORS,
-    MANGOHUD_METRICS,
-    MANGOHUD_POSITIONS,
-    MANGOHUD_PRESETS,
-    MANGOHUD_SCHEMA_VERSION,
-    MangoHudProfile,
-    PRESET_METRICS,
-    preset_for_metrics,
+from .game_key import (
     validate_app_id,
     validate_game_key,
 )
@@ -175,12 +167,6 @@ __all__ = [
     "USER_GOALS",
     "GameStatus",
     "Launcher",
-    "MANGOHUD_DEFAULT_COLORS",
-    "MANGOHUD_METRICS",
-    "MANGOHUD_POSITIONS",
-    "MANGOHUD_PRESETS",
-    "MANGOHUD_SCHEMA_VERSION",
-    "MangoHudProfile",
     "LogLevel",
     "OptimizationCompatibility",
     "OptimizationOptions",
@@ -195,8 +181,6 @@ __all__ = [
     "OPTISCALER_UPSCALER_VALUES",
     "OptiScalerProfile",
     "PostLaunchBehavior",
-    "PRESET_METRICS",
-    "preset_for_metrics",
     "SessionType",
     "SizeScanStatus",
     "SystemInfo",

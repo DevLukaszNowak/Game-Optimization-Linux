@@ -256,7 +256,7 @@ def aggregate_library_compression(
                     if fully_measured and len(timestamps) == measured_count
                     else ""
                 ),
-                "source": "compsize",
+                "source": "compsize" if measured_count else "unavailable",
             }
         )
     return summaries

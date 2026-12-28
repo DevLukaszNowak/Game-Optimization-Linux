@@ -16,7 +16,7 @@ import struct
 from uuid import uuid4
 
 from ..config import CACHE_DIR, GAMES_CONFIG_DIR, STATE_DIR
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 from .optiscaler import OptiScalerError, anti_cheat_matches
 from .post_processing_artifacts import PostProcessingArtifacts, RESHADE_VERSION, VKBASALT_VERSION
 from .post_processing_catalog import EFFECTS, PRESETS, TOGGLE_KEYS, VK_PARAMETER_NAMES
@@ -86,7 +86,7 @@ def _inspect_binary(path: Path, _mtime: int, _size: int) -> dict:
 
 
 def profile_path(key: str, root: Path = GAMES_CONFIG_DIR) -> Path:
-    from ..models.mangohud import validate_game_key
+    from ..models.game_key import validate_game_key
     return Path(root) / validate_game_key(key) / "post-processing.json"
 
 

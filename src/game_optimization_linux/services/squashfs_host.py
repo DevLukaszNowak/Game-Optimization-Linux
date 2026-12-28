@@ -14,7 +14,7 @@ import sys
 
 
 TOOLS = ("mksquashfs", "squashfuse", "fuse-overlayfs", "fusermount3")
-VERIFIED_FILESYSTEMS = {"ext4", "btrfs"}
+VERIFIED_FILESYSTEMS = {"ext4", "xfs", "btrfs"}
 
 
 def executable_status(names):
@@ -146,8 +146,6 @@ class Library:
             else:
                 state = 'recovery' if not self.restored.is_symlink() else 'restored'
         supported = self.fs in VERIFIED_FILESYSTEMS
-        if state != "plain" and self.fs == "xfs":
-            supported = True  # Preserve recovery for libraries made with earlier builds.
         reason = ""
         if state == "plain" and self.public.is_symlink():
             reason = "steamapps-symlink"

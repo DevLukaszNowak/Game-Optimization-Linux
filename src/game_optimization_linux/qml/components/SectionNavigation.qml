@@ -14,16 +14,17 @@ Pane {
     property int currentIndex: 0
 
     readonly property int count: currentTitles.length
-    readonly property int railWidth: 170
+    readonly property int railWidth: 232
     readonly property int railInset: 4
     readonly property var currentTitles: useRail ? railTitles : titles
     readonly property var requestedWidths: currentTitles.map(title => labelMetrics.advanceWidth(title) + 16)
     readonly property real requestedWidth: requestedWidths.reduce((sum, width) => sum + width, 0)
-    readonly property int itemHeight: useRail ? 38 : 34
+    readonly property int itemHeight: useRail ? 46 : 34
 
     padding: useRail ? railInset : 3
     spacing: 3
-    implicitHeight: active ? 2 * padding + (useRail ? count * itemHeight + Math.max(0, count - 1) * spacing : itemHeight) : 0
+    visible: active && count > 1
+    implicitHeight: visible ? 2 * padding + (useRail ? count * itemHeight + Math.max(0, count - 1) * spacing : itemHeight) : 0
 
     function sectionWidth(index) {
         if (useRail) return availableWidth
@@ -79,6 +80,8 @@ Pane {
                     font.weight: destination.checked && navigation.useRail ? Font.DemiBold : Font.Normal
                     verticalAlignment: Text.AlignVCenter
                     horizontalAlignment: navigation.useRail ? Text.AlignLeft : Text.AlignHCenter
+                    wrapMode: navigation.useRail ? Text.WordWrap : Text.NoWrap
+                    maximumLineCount: navigation.useRail ? 2 : 1
                     fontSizeMode: navigation.useRail ? Text.FixedSize : Text.HorizontalFit
                     minimumPixelSize: Math.max(10, App.Theme.fontBody - 3)
                     elide: Text.ElideRight
@@ -87,8 +90,16 @@ Pane {
                 }
 
                 background: Rectangle {
-                    color: destination.checked ? App.Theme.accentSoft : destination.hovered ? App.Theme.surfaceHover : "transparent"
+                    color: destination.checked || destination.hovered ? App.Theme.surfaceHover : "transparent"
                     radius: App.Theme.radiusSmall
+                    Rectangle {
+                        visible: destination.checked
+                        width: navigation.useRail ? 2 : parent.width - 16
+                        height: navigation.useRail ? parent.height - 16 : 2
+                        x: navigation.useRail ? 0 : 8
+                        y: navigation.useRail ? 8 : parent.height - height
+                        color: App.Theme.accent
+                    }
                     border.width: destination.visualFocus ? 2 : 0
                     border.color: App.Theme.accent
                 }

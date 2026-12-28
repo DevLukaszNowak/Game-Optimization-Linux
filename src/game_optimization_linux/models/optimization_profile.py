@@ -7,7 +7,7 @@ import math
 from datetime import UTC, datetime
 from typing import Any, Mapping
 
-from .mangohud import validate_game_key
+from .game_key import validate_game_key
 
 
 OPTIMIZATION_SCHEMA_VERSION = 1

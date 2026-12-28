@@ -8,12 +8,13 @@ from pathlib import Path
 import subprocess
 import threading
 
-from . import aqueous_install_host, host_distro
+from . import aqueous, aqueous_install_host, host_distro
 from .host_bootstrap import host_home_directory
 from .optimization_profiles import _atomic_write
 
-PRIVILEGED = {"arch-install", "fedora-deps", "debian-deps"}
+PRIVILEGED = {"arch-install", "arch-deps", "fedora-deps", "debian-deps"}
 STEPS = {"pacman-repo": [("system", "arch-install")],
+         "update": [("dependencies", None), ("build", "build")],
          "source": [("dependencies", None), ("build", "build")]}
 
 
@@ -23,7 +24,7 @@ def bridge_directory(environ=os.environ):
 
 def ensure_bridge(environ=os.environ):
     directory = bridge_directory(environ)
-    for module in (host_distro, aqueous_install_host):
+    for module in (host_distro, aqueous, aqueous_install_host):
         target = directory / Path(module.__file__).name
         if target.is_symlink():
             raise ValueError(f"{target} must not be a symlink")
@@ -33,8 +34,8 @@ def ensure_bridge(environ=os.environ):
     return directory / Path(aqueous_install_host.__file__).name
 
 
-def host_command(verb, environ=os.environ):
-    argv = ["/usr/bin/python3", str(ensure_bridge(environ)), verb]
+def host_command(verb, environ=os.environ, *args):
+    argv = ["/usr/bin/python3", str(ensure_bridge(environ)), verb, *map(str, args)]
     if verb in PRIVILEGED:
         argv = ["pkexec", *argv]
     return (["flatpak-spawn", "--host", *argv] if environ.get("FLATPAK_ID") else argv)
@@ -63,6 +64,23 @@ def remove(environ=os.environ):
     return value
 
 
+def versions(environ=os.environ):
+    completed = subprocess.run(host_command("versions", environ), capture_output=True, text=True, timeout=30, check=False)
+    value = result_of(completed.stdout)
+    if completed.returncode or value.get("error"):
+        raise ValueError(value.get("error") or completed.stderr.strip() or "Cannot list Aqueous versions")
+    return value
+
+
+def select_version(identifier, environ=os.environ):
+    completed = subprocess.run(host_command("select", environ, identifier), capture_output=True, text=True,
+                               timeout=30, check=False)
+    value = result_of(completed.stdout)
+    if completed.returncode or value.get("error"):
+        raise ValueError(value.get("error") or completed.stderr.strip() or "Cannot select Aqueous version")
+    return value
+
+
 def log_path(environ=os.environ):
     return host_home_directory(environ) / ".cache/game-optimization-linux/aqueous-install.log"
 
@@ -84,17 +102,22 @@ class InstallJob:
             return {**self.value, "logTail": "\n".join(self.tail), "plan": dict(self.plan),
                     "planning": self.planning, "planError": self.plan_error}
 
-    def refresh_plan(self):
+    def select(self, identifier):
+        return self.refresh_plan(identifier=identifier)
+
+    def refresh_plan(self, *, identifier=None):
         with self.lock:
-            if self.planning:
+            if self.planning or self.value.get("state") == "running":
                 return False
             self.planning = True
 
         def run():
             try:
+                if identifier is not None:
+                    select_version(identifier, self.environ)
                 value, error = self.planner(), ""
             except Exception as failure:  # shown in the UI
-                value, error = {}, str(failure)
+                value, error = self.plan, str(failure)
             with self.lock:
                 self.plan, self.plan_error, self.planning = value, error, False
         threading.Thread(target=run, name="aqueous-plan", daemon=True).start()
@@ -109,7 +132,7 @@ class InstallJob:
         if values.get("consent") is not True:
             raise ValueError("Confirm the listed changes before installing Aqueous")
         with self.lock:
-            if self.value.get("state") == "running":
+            if self.planning or self.value.get("state") == "running":
                 return False
             self.cancelled = False
             self.tail.clear()
@@ -128,15 +151,21 @@ class InstallJob:
         return True
 
     def _run(self, method):
+        result = {}
         try:
             current = self.planner()
-            if current.get("method") != method or method not in STEPS:
+            with self.lock:
+                self.plan, self.plan_error = current, ""
+            allowed = current.get("canUpdate") if method == "update" else current.get("method") == method
+            if not allowed or method not in STEPS:
                 raise ValueError("The installation plan changed; review it again before installing")
             path = log_path(self.environ)
             path.parent.mkdir(parents=True, exist_ok=True)
             with open(path, "w", encoding="utf-8") as log:
                 for phase, verb in STEPS[method]:
-                    verb = verb or {"dnf": "fedora-deps", "apt": "debian-deps"}[current.get("manager", "")]
+                    if phase == "dependencies" and current.get("packages") == []:
+                        continue
+                    verb = verb or {"dnf": "fedora-deps", "apt": "debian-deps", "pacman": "arch-deps"}[current.get("manager", "")]
                     self._update(phase=phase)
                     result = self._step(verb, log)
                     if result.get("error"):
@@ -144,17 +173,30 @@ class InstallJob:
             # Installed means it starts: never trust a step's exit status alone.
             self._update(phase="verify")
             after = self.planner()
+            with self.lock:
+                self.plan = after
             if after.get("method") != "installed":
                 raise ValueError("The installation finished but Aqueous does not start (" +
                                  str(after.get("reason") or "aqueous -version failed") + "). See " + str(path))
-            with self.lock:
-                self.plan = after
-            self._update(state="complete", phase="done", result={**result, "version": after.get("version", "")})
+            if method in {"source", "update"} and not after.get("removable"):
+                raise ValueError(f"Cannot verify the GameOpti build at {after.get('targetPath', '')}")
+            outcome = {"state": "complete", "phase": "done",
+                       "result": {**result, "version": result.get("version") or after.get("version", "")}}
         except Exception as error:  # reported to the UI, never raised into Qt
-            self._update(state="cancelled" if self.cancelled else "failed", error=str(error))
-        finally:
-            with self.lock:
-                self.process = None
+            missing = result.get("pacmanHttp404Files", [])
+            if method == "update" and not missing:
+                try:
+                    refreshed = self.planner()
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    pass
+                else:
+                    with self.lock:
+                        self.plan = refreshed
+            outcome = {"state": "cancelled" if self.cancelled else "failed", "error": str(error),
+                       "pacmanHttp404Files": missing}
+        with self.lock:
+            self.process = None
+            self.value.update(outcome)
 
     def _step(self, verb, log):
         with self.lock:

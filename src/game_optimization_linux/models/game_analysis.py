@@ -211,6 +211,13 @@ class PerformanceMeasurement:
     p95_fps: float | None = None
     p99_fps: float | None = None
     median_frametime_ms: float | None = None
+    readings: Mapping[str, float] = field(default_factory=dict)
+    # What the recording says about itself (VerseHUD): game, GPU, resolution...
+    capture: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def recorder(self) -> str:
+        return "VerseHUD" if self.source_path.lower().endswith(".gobench") else "MangoHud"
 
     @property
     def available(self) -> bool:
@@ -221,6 +228,8 @@ class PerformanceMeasurement:
     def to_dict(self) -> dict[str, Any]:
         return {
             "sourcePath": self.source_path,
+            "recorder": self.recorder,
+            **self.readings,
             "samples": self.samples,
             "durationSeconds": self.duration_seconds,
             "averageFps": self.average_fps,
@@ -252,6 +261,7 @@ class PerformanceMeasurement:
             "p95Fps": self.p95_fps,
             "p99Fps": self.p99_fps,
             "medianFrametimeMs": self.median_frametime_ms,
+            "capture": dict(self.capture),
         }
 
     @classmethod
@@ -312,6 +322,16 @@ class PerformanceMeasurement:
                 float(value["medianFrametimeMs"])
                 if value.get("medianFrametimeMs") is not None else None
             ),
+            {key: float(value[key]) for key in (
+                "gpuHotspotC", "vramTemperatureC", "gpuFanRpm", "gpuFanPercent", "memoryClockMhz",
+                "gameCpuPercent", "gameRamMb", "gameVramMb", "busiestCorePercent", "cpuTempC", "gpuClockMhz", "cpuClockMhz",
+                "cpuPowerW", "gpuPowerW", "stuttersPerMinute",
+                "gpuThermalLimitShare", "gpuPowerLimitShare", "gpuThermalClockDropPercent",
+                "gpuPowerClockDropPercent", "gpuLimitSamples", "ramUsedPercent", "vramUsedPercent",
+                "swapGrowthMb", "vramHitchRatio",
+            ) if value.get(key) is not None},
+            capture={str(k): str(v) for k, v in value["capture"].items()}
+            if isinstance(value.get("capture"), Mapping) else {},
         )
 
 
@@ -351,11 +371,46 @@ class FrameRateAnalysis:
 
 
 @dataclass(frozen=True, slots=True)
+class DiagnosisFinding:
+    id: str
+    severity: str
+    confidence: float
+    evidence: tuple[str, ...]
+    explanation_key: str
+    suggested_action_keys: tuple[str, ...] = ()
+    missing_data: tuple[str, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "severity": self.severity,
+            "confidence": min(1.0, max(0.0, self.confidence)),
+            "evidence": list(self.evidence),
+            "explanationKey": self.explanation_key,
+            "suggestedActionKeys": list(self.suggested_action_keys),
+            "missingData": list(self.missing_data),
+        }
+
+    @classmethod
+    def from_dict(cls, value: Mapping[str, Any]) -> DiagnosisFinding:
+        return cls(
+            str(value.get("id") or ""),
+            str(value.get("severity") or "limitation"),
+            float(value.get("confidence") or 0.0),
+            tuple(map(str, value.get("evidence") or ())),
+            str(value.get("explanationKey") or ""),
+            tuple(map(str, value.get("suggestedActionKeys") or ())),
+            tuple(map(str, value.get("missingData") or ())),
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class BottleneckAnalysis:
     conclusion: str
     confidence: float
     evidence: tuple[str, ...]
     limitations: tuple[str, ...]
+    findings: tuple[DiagnosisFinding, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -363,6 +418,7 @@ class BottleneckAnalysis:
             "confidence": min(1.0, max(0.0, self.confidence)),
             "evidence": list(self.evidence),
             "limitations": list(self.limitations),
+            "findings": [finding.to_dict() for finding in self.findings],
         }
 
     @classmethod
@@ -372,6 +428,11 @@ class BottleneckAnalysis:
             float(value.get("confidence") or 0.0),
             tuple(str(item) for item in value.get("evidence", ())),
             tuple(str(item) for item in value.get("limitations", ())),
+            tuple(
+                DiagnosisFinding.from_dict(item)
+                for item in (value.get("findings") or ())
+                if isinstance(item, Mapping)
+            ),
         )
 
 
@@ -399,6 +460,8 @@ class OptimizationCandidate:
     setting_category: str = ""
     performance_impact: str = "unknown"
     confidence_label: str = "unknown"
+    estimated_fps_gain: str = ""
+    visual_cost: str = ""
     config_sha256: str = ""
     config_section: str = ""
     config_key: str = ""
@@ -428,6 +491,8 @@ class OptimizationCandidate:
             "settingCategory": self.setting_category,
             "performanceImpact": self.performance_impact,
             "confidenceLabel": self.confidence_label,
+            "estimatedFpsGain": self.estimated_fps_gain,
+            "visualCost": self.visual_cost,
             "configSha256": self.config_sha256,
             "configSection": self.config_section,
             "configKey": self.config_key,
@@ -464,6 +529,8 @@ class OptimizationCandidate:
             str(value.get("settingCategory") or ""),
             str(value.get("performanceImpact") or "unknown"),
             str(value.get("confidenceLabel") or "unknown"),
+            str(value.get("estimatedFpsGain") or ""),
+            str(value.get("visualCost") or ""),
             str(value.get("configSha256") or ""),
             str(value.get("configSection") or ""),
             str(value.get("configKey") or ""),
@@ -489,6 +556,8 @@ class DetectedGameSetting:
     performance_impact: str = "unknown"
     quality_impact: str = "unknown"
     confidence_label: str = "unknown"
+    estimated_fps_gain: str = ""
+    visual_cost: str = ""
     automatically_recommended: bool = False
     automatic_reason: str = ""
     config_sha256: str = ""
@@ -511,6 +580,8 @@ class DetectedGameSetting:
             "performanceImpact": self.performance_impact,
             "qualityImpact": self.quality_impact,
             "confidenceLabel": self.confidence_label,
+            "estimatedFpsGain": self.estimated_fps_gain,
+            "visualCost": self.visual_cost,
             "automaticallyRecommended": self.automatically_recommended,
             "automaticReason": self.automatic_reason,
             "configSha256": self.config_sha256,
@@ -535,6 +606,8 @@ class DetectedGameSetting:
             str(value.get("performanceImpact") or "unknown"),
             str(value.get("qualityImpact") or "unknown"),
             str(value.get("confidenceLabel") or "unknown"),
+            str(value.get("estimatedFpsGain") or ""),
+            str(value.get("visualCost") or ""),
             bool(value.get("automaticallyRecommended", False)),
             str(value.get("automaticReason") or ""),
             str(value.get("configSha256") or ""),

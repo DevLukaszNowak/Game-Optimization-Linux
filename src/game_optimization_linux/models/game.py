@@ -21,7 +21,7 @@ from .enums import (
     TextureMode,
     TextureScope,
 )
-from .mangohud import validate_game_key
+from .game_key import validate_game_key
 
 
 def _require_non_negative(value: float, field_name: str) -> None:
@@ -354,7 +354,6 @@ class OptimizationOptions:
     profile: OptimizationProfile = OptimizationProfile.BALANCED
     gamemode: bool = True
     gamescope: bool = False
-    mangohud: bool = False
     fps_limit: int | None = None
     adaptive_sync: bool = True
     cursor_grab: bool = False

@@ -1,0 +1,479 @@
+diff --git a/backend/libinput/switch.c b/backend/libinput/switch.c
+index 2055d88..7333ba1 100644
+--- a/backend/libinput/switch.c
++++ b/backend/libinput/switch.c
+@@ -37,8 +37,9 @@ static bool switch_type_from_libinput(enum libinput_switch type, enum wlr_switch
+ 		*out = WLR_SWITCH_TYPE_KEYPAD_SLIDE;
+ 		return true;
+ #endif
++	default:
++		return false;
+ 	}
+-	return false;
+ }
+ 
+ static bool switch_state_from_libinput(enum libinput_switch_state state, enum wlr_switch_state *out) {
+diff --git a/backend/wayland/backend.c b/backend/wayland/backend.c
+index 14a783b..58fd3bc 100644
+--- a/backend/wayland/backend.c
++++ b/backend/wayland/backend.c
+@@ -28,6 +28,7 @@
+ #include "xdg-decoration-unstable-v1-client-protocol.h"
+ #include "xdg-shell-client-protocol.h"
+ #include "tablet-v2-client-protocol.h"
++#include "pointer-constraints-unstable-v1-client-protocol.h"
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ #include "viewporter-client-protocol.h"
+ 
+@@ -348,6 +349,48 @@ static const struct wl_shm_listener shm_listener = {
+ 	.format = shm_handle_format,
+ };
+ 
++static void host_output_geometry(void *data, struct wl_output *output,
++		int32_t x, int32_t y, int32_t width, int32_t height,
++		int32_t subpixel, const char *make, const char *model, int32_t transform) {}
++static void host_output_mode(void *data, struct wl_output *output,
++		uint32_t flags, int32_t width, int32_t height, int32_t refresh) {}
++static void host_output_done(void *data, struct wl_output *output) {}
++static void host_output_scale(void *data, struct wl_output *output, int32_t factor) {}
++static void host_output_description(void *data, struct wl_output *output,
++		const char *description) {}
++
++static void host_output_name(void *data, struct wl_output *output, const char *name) {
++	struct wlr_wl_host_output *host_output = data;
++	free(host_output->name);
++	host_output->name = strdup(name);
++}
++
++static const struct wl_output_listener host_output_listener = {
++	.geometry = host_output_geometry,
++	.mode = host_output_mode,
++	.done = host_output_done,
++	.scale = host_output_scale,
++	.name = host_output_name,
++	.description = host_output_description,
++};
++
++static void destroy_host_output(struct wlr_wl_host_output *output) {
++	wl_output_release(output->output);
++	wl_list_remove(&output->link);
++	free(output->name);
++	free(output);
++}
++
++static void finish_gameopti(struct wlr_wl_backend *wl) {
++	struct wlr_wl_host_output *output, *tmp;
++	wl_list_for_each_safe(output, tmp, &wl->host_outputs, link) {
++		destroy_host_output(output);
++	}
++	if (wl->pointer_constraints) {
++		zwp_pointer_constraints_v1_destroy(wl->pointer_constraints);
++	}
++}
++
+ static void registry_global(void *data, struct wl_registry *registry,
+ 		uint32_t name, const char *iface, uint32_t version) {
+ 	struct wlr_wl_backend *wl = data;
+@@ -357,6 +400,24 @@ static void registry_global(void *data, struct wl_registry *registry,
+ 	if (strcmp(iface, wl_compositor_interface.name) == 0) {
+ 		wl->compositor = wl_registry_bind(registry, name,
+ 			&wl_compositor_interface, 4);
++	} else if (strcmp(iface, wl_output_interface.name) == 0 &&
++			wl->gameopti_fullscreen && version >= WL_OUTPUT_NAME_SINCE_VERSION) {
++		struct wlr_wl_host_output *output = calloc(1, sizeof(*output));
++		if (output == NULL) {
++			return;
++		}
++		output->output = wl_registry_bind(registry, name, &wl_output_interface, 4);
++		if (output->output == NULL) {
++			free(output);
++			return;
++		}
++		output->global_name = name;
++		wl_list_insert(&wl->host_outputs, &output->link);
++		wl_output_add_listener(output->output, &host_output_listener, output);
++	} else if (strcmp(iface, zwp_pointer_constraints_v1_interface.name) == 0 &&
++			wl->gameopti_capture) {
++		wl->pointer_constraints = wl_registry_bind(registry, name,
++			&zwp_pointer_constraints_v1_interface, 1);
+ 	} else if (strcmp(iface, wl_seat_interface.name) == 0) {
+ 		uint32_t target_version = version;
+ 		if (version < 5) {
+@@ -426,6 +487,14 @@ static void registry_global_remove(void *data, struct wl_registry *registry,
+ 		uint32_t name) {
+ 	struct wlr_wl_backend *wl = data;
+ 
++	struct wlr_wl_host_output *output, *tmp;
++	wl_list_for_each_safe(output, tmp, &wl->host_outputs, link) {
++		if (output->global_name == name) {
++			destroy_host_output(output);
++			return;
++		}
++	}
++
+ 	struct wlr_wl_seat *seat;
+ 	wl_list_for_each(seat, &wl->seats, link) {
+ 		if (seat->global_name == name) {
+@@ -553,6 +622,7 @@ static void backend_destroy(struct wlr_backend *backend) {
+ 	if (wl->viewporter) {
+ 		wp_viewporter_destroy(wl->viewporter);
+ 	}
++	finish_gameopti(wl);
+ 	free(wl->drm_render_name);
+ 	free(wl->activation_token);
+ 	xdg_wm_base_destroy(wl->xdg_wm_base);
+@@ -600,6 +670,14 @@ struct wlr_backend *wlr_wl_backend_create(struct wl_event_loop *loop,
+ 
+ 	wl->event_loop = loop;
+ 	wl_list_init(&wl->outputs);
++	wl_list_init(&wl->host_outputs);
++	const char *nested = getenv("AQUEOUS_NESTED");
++	if (nested && strcmp(nested, "1") == 0) {
++		const char *fullscreen = getenv("AQUEOUS_GAMEOPTI_FULLSCREEN");
++		const char *capture = getenv("AQUEOUS_GAMEOPTI_CAPTURE");
++		wl->gameopti_fullscreen = fullscreen && strcmp(fullscreen, "1") == 0;
++		wl->gameopti_capture = capture && strcmp(capture, "1") == 0;
++	}
+ 	wl_list_init(&wl->seats);
+ 	wl_list_init(&wl->buffers);
+ 	wl_list_init(&wl->drm_syncobj_timelines);
+@@ -644,6 +722,10 @@ struct wlr_backend *wlr_wl_backend_create(struct wl_event_loop *loop,
+ 	wl->backend.features.timeline = wl->drm_syncobj_manager_v1 != NULL;
+ 
+ 	wl_display_roundtrip(wl->remote_display); // process initial event bursts
++	if (wl->gameopti_capture &&
++			(!wl->pointer_constraints || !wl->zwp_relative_pointer_manager_v1)) {
++		wlr_log(WLR_INFO, "GameOpti nested pointer: unsupported");
++	}
+ 
+ 	struct zwp_linux_dmabuf_feedback_v1 *linux_dmabuf_feedback_v1 = NULL;
+ 	struct wlr_wl_linux_dmabuf_feedback_v1 feedback_data = { .backend = wl };
+@@ -718,6 +800,7 @@ struct wlr_backend *wlr_wl_backend_create(struct wl_event_loop *loop,
+ error_remote_display_src:
+ 	wl_event_source_remove(wl->remote_display_src);
+ error_registry:
++	finish_gameopti(wl);
+ 	free(wl->drm_render_name);
+ 	if (wl->compositor) {
+ 		wl_compositor_destroy(wl->compositor);
+diff --git a/backend/wayland/meson.build b/backend/wayland/meson.build
+index b606a9b..4eb8eef 100644
+--- a/backend/wayland/meson.build
++++ b/backend/wayland/meson.build
+@@ -15,6 +15,7 @@ client_protos = [
+ 	'drm',
+ 	'linux-dmabuf-v1',
+ 	'linux-drm-syncobj-v1',
++	'pointer-constraints-unstable-v1',
+ 	'pointer-gestures-unstable-v1',
+ 	'presentation-time',
+ 	'relative-pointer-unstable-v1',
+diff --git a/backend/wayland/output.c b/backend/wayland/output.c
+index fb4d1f9..0a4567c 100644
+--- a/backend/wayland/output.c
++++ b/backend/wayland/output.c
+@@ -723,6 +723,56 @@ static const struct wl_callback_listener unmap_callback_listener = {
+ 	.done = unmap_callback_handle_done,
+ };
+ 
++static void gameopti_surface_enter(void *data, struct wl_surface *surface,
++		struct wl_output *remote) {
++	struct wlr_wl_output *output = data;
++	const char *target = getenv("AQUEOUS_GAMEOPTI_HOST_OUTPUT");
++	struct wlr_wl_host_output *host_output;
++	wl_list_for_each(host_output, &output->backend->host_outputs, link) {
++		if (host_output->output != remote || !host_output->name) {
++			continue;
++		}
++		const char *placement = (!target || !*target) ? "automatic" :
++			strcmp(target, host_output->name) == 0 ? "matched" : "different";
++		wlr_log(WLR_INFO, "GameOpti nested fullscreen placement: %s", placement);
++		return;
++	}
++}
++
++static void gameopti_surface_leave(void *data, struct wl_surface *surface,
++		struct wl_output *remote) {}
++
++static void gameopti_surface_scale(void *data, struct wl_surface *surface, int32_t scale) {}
++
++static void gameopti_surface_transform(void *data, struct wl_surface *surface, uint32_t transform) {}
++
++static const struct wl_surface_listener gameopti_surface_listener = {
++	.enter = gameopti_surface_enter,
++	.leave = gameopti_surface_leave,
++	.preferred_buffer_scale = gameopti_surface_scale,
++	.preferred_buffer_transform = gameopti_surface_transform,
++};
++
++static void gameopti_request_fullscreen(struct wlr_wl_output *output) {
++	struct wlr_wl_backend *backend = output->backend;
++	if (!backend->gameopti_fullscreen) {
++		return;
++	}
++
++	const char *name = getenv("AQUEOUS_GAMEOPTI_HOST_OUTPUT");
++	struct wlr_wl_host_output *host_output;
++	wl_list_for_each(host_output, &backend->host_outputs, link) {
++		if (name && host_output->name && strcmp(name, host_output->name) == 0) {
++			xdg_toplevel_set_fullscreen(output->xdg_toplevel, host_output->output);
++			wlr_log(WLR_INFO, "GameOpti nested fullscreen output: matched");
++			return;
++		}
++	}
++	xdg_toplevel_set_fullscreen(output->xdg_toplevel, NULL);
++	wlr_log(WLR_INFO, "GameOpti nested fullscreen output: %s",
++		name && *name ? "missing" : "automatic");
++}
++
+ static bool output_commit(struct wlr_output *wlr_output, const struct wlr_output_state *state) {
+ 	struct wlr_wl_output *output = get_wl_output_from_output(wlr_output);
+ 
+@@ -746,6 +796,11 @@ static bool output_commit(struct wlr_output *wlr_output, const struct wlr_output
+ 		wl_surface_attach(output->surface, NULL, 0, 0);
+ 		wl_surface_commit(output->surface);
+ 
++		output->activated = false;
++		struct wlr_wl_seat *seat;
++		wl_list_for_each(seat, &wl->seats, link) {
++			update_gameopti_capture(seat);
++		}
+ 		output->initialized = false;
+ 		output->configured = false;
+ 		output->has_configure_serial = false;
+@@ -753,6 +808,7 @@ static bool output_commit(struct wlr_output *wlr_output, const struct wlr_output
+ 	} else if (output->own_surface && pending_enabled && !output->initialized) {
+ 		xdg_toplevel_set_title(output->xdg_toplevel, output->title);
+ 		xdg_toplevel_set_app_id(output->xdg_toplevel, output->app_id);
++		gameopti_request_fullscreen(output);
+ 		wl_surface_commit(output->surface);
+ 		output->initialized = true;
+ 
+@@ -1078,6 +1134,23 @@ static void xdg_toplevel_handle_configure(void *data,
+ 	struct wlr_wl_output *output = data;
+ 	assert(output && output->xdg_toplevel == xdg_toplevel);
+ 
++	bool activated = false, fullscreen = false;
++	uint32_t *state;
++	wl_array_for_each(state, states) {
++		activated |= *state == XDG_TOPLEVEL_STATE_ACTIVATED;
++		fullscreen |= *state == XDG_TOPLEVEL_STATE_FULLSCREEN;
++	}
++	if (output->backend->gameopti_fullscreen &&
++			(!output->configured || output->fullscreen != fullscreen)) {
++		wlr_log(WLR_INFO, "GameOpti nested fullscreen: %s", fullscreen ? "on" : "off");
++	}
++	output->fullscreen = fullscreen;
++	output->activated = activated;
++	struct wlr_wl_seat *seat;
++	wl_list_for_each(seat, &output->backend->seats, link) {
++		update_gameopti_capture(seat);
++	}
++
+ 	if (width > 0) {
+ 		output->requested_width = width;
+ 	}
+@@ -1175,6 +1248,10 @@ struct wlr_output *wlr_wl_output_create(struct wlr_backend *wlr_backend) {
+ 
+ 	output->own_surface = true;
+ 
++	if (backend->gameopti_fullscreen) {
++		wl_surface_add_listener(surface, &gameopti_surface_listener, output);
++	}
++
+ 	output->xdg_surface =
+ 		xdg_wm_base_get_xdg_surface(backend->xdg_wm_base, output->surface);
+ 	if (!output->xdg_surface) {
+diff --git a/backend/wayland/pointer.c b/backend/wayland/pointer.c
+index b61e32c..20574cd 100644
+--- a/backend/wayland/pointer.c
++++ b/backend/wayland/pointer.c
+@@ -6,6 +6,7 @@
+ 
+ #include "backend/wayland.h"
+ 
++#include "pointer-constraints-unstable-v1-client-protocol.h"
+ #include "pointer-gestures-unstable-v1-client-protocol.h"
+ #include "relative-pointer-unstable-v1-client-protocol.h"
+ 
+@@ -28,6 +29,42 @@ static struct wlr_wl_pointer *output_get_pointer(struct wlr_wl_output *output,
+ 	return NULL;
+ }
+ 
++static void gameopti_confined(void *data, struct zwp_confined_pointer_v1 *pointer) {
++	wlr_log(WLR_INFO, "GameOpti nested pointer: confined");
++}
++
++static void gameopti_unconfined(void *data, struct zwp_confined_pointer_v1 *pointer) {
++	wlr_log(WLR_INFO, "GameOpti nested pointer: released");
++}
++
++static const struct zwp_confined_pointer_v1_listener gameopti_capture_listener = {
++	.confined = gameopti_confined,
++	.unconfined = gameopti_unconfined,
++};
++
++void update_gameopti_capture(struct wlr_wl_seat *seat) {
++	if (!seat->backend->gameopti_capture) {
++		return;
++	}
++	struct wlr_wl_output *output = seat->active_pointer ? seat->active_pointer->output : NULL;
++	bool capture = seat->wl_pointer && seat->relative_pointer &&
++		seat->backend->pointer_constraints && output && output->activated &&
++		seat->keyboard_surface == output->surface;
++	if (!capture && seat->confined_pointer) {
++		zwp_confined_pointer_v1_destroy(seat->confined_pointer);
++		seat->confined_pointer = NULL;
++		wlr_log(WLR_INFO, "GameOpti nested pointer: released");
++	} else if (capture && !seat->confined_pointer) {
++		seat->confined_pointer = zwp_pointer_constraints_v1_confine_pointer(
++			seat->backend->pointer_constraints, output->surface, seat->wl_pointer,
++			NULL, ZWP_POINTER_CONSTRAINTS_V1_LIFETIME_PERSISTENT);
++		if (seat->confined_pointer) {
++			zwp_confined_pointer_v1_add_listener(seat->confined_pointer,
++				&gameopti_capture_listener, NULL);
++		}
++	}
++}
++
+ static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, struct wl_surface *surface, wl_fixed_t sx,
+ 		wl_fixed_t sy) {
+@@ -43,6 +80,7 @@ static void pointer_handle_enter(void *data, struct wl_pointer *wl_pointer,
+ 
+ 	struct wlr_wl_pointer *pointer = output_get_pointer(output, wl_pointer);
+ 	seat->active_pointer = pointer;
++	update_gameopti_capture(seat);
+ 
+ 	// Manage cursor icon/rendering on output
+ 	struct wlr_wl_pointer *current = output->cursor.pointer;
+@@ -69,12 +107,13 @@ static void pointer_handle_leave(void *data, struct wl_pointer *wl_pointer,
+ 		return;
+ 	}
+ 
+-	if (seat->active_pointer != NULL &&
+-			seat->active_pointer->output == output) {
++	struct wlr_wl_pointer *pointer = output_get_pointer(output, wl_pointer);
++	if (seat->active_pointer == pointer) {
+ 		seat->active_pointer = NULL;
++		update_gameopti_capture(seat);
+ 	}
+ 
+-	if (output->cursor.pointer == seat->active_pointer) {
++	if (output->cursor.pointer == pointer) {
+ 		output->enter_serial = 0;
+ 		output->cursor.pointer = NULL;
+ 	}
+@@ -432,6 +471,7 @@ static void destroy_pointer(struct wlr_wl_pointer *pointer) {
+ 	}
+ 	if (pointer->seat->active_pointer == pointer) {
+ 		pointer->seat->active_pointer = NULL;
++		update_gameopti_capture(pointer->seat);
+ 	}
+ 
+ 	wlr_pointer_finish(&pointer->wlr_pointer);
+@@ -531,6 +571,8 @@ void init_seat_pointer(struct wlr_wl_seat *seat) {
+ void finish_seat_pointer(struct wlr_wl_seat *seat) {
+ 	assert(seat->wl_pointer);
+ 
++	seat->active_pointer = NULL;
++	update_gameopti_capture(seat);
+ 	wl_pointer_release(seat->wl_pointer);
+ 
+ 	struct wlr_wl_pointer *pointer, *tmp;
+@@ -549,6 +591,7 @@ void finish_seat_pointer(struct wlr_wl_seat *seat) {
+ 	}
+ 	if (seat->relative_pointer != NULL) {
+ 		zwp_relative_pointer_v1_destroy(seat->relative_pointer);
++		seat->relative_pointer = NULL;
+ 	}
+ 
+ 	seat->wl_pointer = NULL;
+diff --git a/backend/wayland/seat.c b/backend/wayland/seat.c
+index f178d9b..76dd9af 100644
+--- a/backend/wayland/seat.c
++++ b/backend/wayland/seat.c
+@@ -26,6 +26,9 @@ static void keyboard_handle_keymap(void *data, struct wl_keyboard *wl_keyboard,
+ static void keyboard_handle_enter(void *data, struct wl_keyboard *wl_keyboard,
+ 		uint32_t serial, struct wl_surface *surface, struct wl_array *keys) {
+ 	struct wlr_keyboard *keyboard = data;
++	struct wlr_wl_seat *seat = wl_container_of(keyboard, seat, wlr_keyboard);
++	seat->keyboard_surface = surface;
++	update_gameopti_capture(seat);
+ 
+ 	int64_t time_msec = get_current_time_msec();
+ 
+@@ -44,6 +47,9 @@ static void keyboard_handle_enter(void *data, struct wl_keyboard *wl_keyboard,
+ static void keyboard_handle_leave(void *data, struct wl_keyboard *wl_keyboard,
+ 		uint32_t serial, struct wl_surface *surface) {
+ 	struct wlr_keyboard *keyboard = data;
++	struct wlr_wl_seat *seat = wl_container_of(keyboard, seat, wlr_keyboard);
++	seat->keyboard_surface = NULL;
++	update_gameopti_capture(seat);
+ 
+ 	int64_t time_msec = get_current_time_msec();
+ 	while (keyboard->num_keycodes > 0) {
+@@ -344,6 +350,8 @@ static void seat_handle_capabilities(void *data, struct wl_seat *wl_seat,
+ 		}
+ 	}
+ 	if (!(caps & WL_SEAT_CAPABILITY_KEYBOARD) && seat->wl_keyboard != NULL) {
++		seat->keyboard_surface = NULL;
++		update_gameopti_capture(seat);
+ 		wlr_log(WLR_DEBUG, "seat '%s' dropping keyboard", seat->name);
+ 
+ 		wl_keyboard_release(seat->wl_keyboard);
+diff --git a/include/backend/wayland.h b/include/backend/wayland.h
+index e24eb9f..4f4c3ec 100644
+--- a/include/backend/wayland.h
++++ b/include/backend/wayland.h
+@@ -35,6 +35,9 @@ struct wlr_wl_backend {
+ 	bool own_remote_display;
+ 	struct wl_event_source *remote_display_src;
+ 	struct wl_registry *registry;
++	struct wl_list host_outputs; // wlr_wl_host_output.link
++	struct zwp_pointer_constraints_v1 *pointer_constraints;
++	bool gameopti_fullscreen, gameopti_capture;
+ 	struct wl_compositor *compositor;
+ 	struct xdg_wm_base *xdg_wm_base;
+ 	struct zxdg_decoration_manager_v1 *zxdg_decoration_manager_v1;
+@@ -56,6 +59,13 @@ struct wlr_wl_backend {
+ 	char *drm_render_name;
+ };
+ 
++struct wlr_wl_host_output {
++	struct wl_list link;
++	struct wl_output *output;
++	uint32_t global_name;
++	char *name;
++};
++
+ struct wlr_wl_buffer {
+ 	struct wlr_buffer *buffer;
+ 	struct wl_buffer *wl_buffer;
+@@ -108,6 +118,8 @@ struct wlr_wl_output {
+ 	struct wp_linux_drm_syncobj_surface_v1 *drm_syncobj_surface_v1;
+ 	struct wl_list presentation_feedbacks;
+ 
++	bool activated, fullscreen;
++
+ 	char *title;
+ 	char *app_id;
+ 
+@@ -166,6 +178,8 @@ struct wlr_wl_seat {
+ 
+ 	struct wl_pointer *wl_pointer;
+ 	struct wlr_wl_pointer *active_pointer;
++	struct wl_surface *keyboard_surface;
++	struct zwp_confined_pointer_v1 *confined_pointer;
+ 	struct wl_list pointers; // wlr_wl_pointer.link
+ 
+ 	struct zwp_pointer_gesture_swipe_v1 *gesture_swipe;
+@@ -195,6 +209,8 @@ void update_wl_output_cursor(struct wlr_wl_output *output);
+ 
+ void init_seat_keyboard(struct wlr_wl_seat *seat);
+ 
++void update_gameopti_capture(struct wlr_wl_seat *seat);
++
+ void init_seat_pointer(struct wlr_wl_seat *seat);
+ void finish_seat_pointer(struct wlr_wl_seat *seat);
+ void create_pointer(struct wlr_wl_seat *seat, struct wlr_wl_output *output);

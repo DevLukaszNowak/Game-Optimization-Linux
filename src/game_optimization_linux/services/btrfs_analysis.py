@@ -29,6 +29,12 @@ from game_optimization_linux.models.enums import CompressionProfile, FilesystemT
 from game_optimization_linux.models.game import Game
 from game_optimization_linux.models.system import FilesystemInfo
 
+from .privileged_measurement import (
+    COMPSIZE_NEEDS_ADMIN,
+    compsize_failed_message,
+    compsize_missing_message,
+)
+
 
 logger = logging.getLogger(__name__)
 
@@ -793,14 +799,10 @@ class BtrfsCompressionAnalyzer:
             host_measurement_used = False
             if measure_compsize and self._host_service is not None:
                 try:
-                    compsize, btrfs_du = self._measure_host(game, cancel_event)
+                    compsize, btrfs_du = self._measure_host(game, cancel_event, deadline=deadline)
                     host_measurement_used = True
                 except Exception as error:
-                    message = (
-                        "Host compression measurement failed: "
-                        + (str(error).strip() or type(error).__name__)
-                    )
-                    compsize = CompsizeResult(False, message)
+                    compsize = CompsizeResult(False, self._host_failure(error))
                     # Exact compsize is optional.  Shared-extent safety still
                     # uses the bundled, read-only btrfs filesystem du command.
                     btrfs_du = self._measure_btrfs_du(
@@ -1025,12 +1027,9 @@ class BtrfsCompressionAnalyzer:
         )
         if is_btrfs and self._host_service is not None:
             try:
-                compsize, btrfs_du = self._measure_host(game, cancel_event)
+                compsize, btrfs_du = self._measure_host(game, cancel_event, deadline=deadline)
             except Exception as error:
-                message = "Host compression measurement failed: " + (
-                    str(error).strip() or type(error).__name__
-                )
-                compsize = CompsizeResult(False, message)
+                compsize = CompsizeResult(False, self._host_failure(error))
                 btrfs_du = self._measure_btrfs_du(
                     root, cancel_event, deadline=deadline
                 )
@@ -1571,14 +1570,23 @@ class BtrfsCompressionAnalyzer:
         self,
         game: Game,
         cancel_event: Event | None,
+        *,
+        deadline: float = float("inf"),
     ) -> tuple[CompsizeResult, BtrfsDuResult]:
         self._check_cancel(cancel_event)
+        build_command = getattr(self._host_service, "analysis_compsize_command", None)
+        command = build_command(game) if callable(build_command) else None
+        if command is not None:
+            root = game.install_path.resolve(strict=True)
+            compsize = self._measure_compsize(root, cancel_event, deadline=deadline, command=command)
+            du = self._measure_btrfs_du(root, cancel_event, deadline=deadline)
+            return compsize, du
         analyze = getattr(self._host_service, "analysis", None)
         if not callable(analyze):
-            raise RuntimeError("Game Optimization host component does not support analysis")
+            raise RuntimeError("GameOpti host component does not support analysis")
         payload = analyze(game)
         if not isinstance(payload, Mapping):
-            raise RuntimeError("Game Optimization host component returned invalid analysis data")
+            raise RuntimeError("GameOpti host component returned invalid analysis data")
         raw_compsize = payload.get("compsize")
         raw_du = payload.get("btrfs_filesystem_du")
         compsize_map = dict(raw_compsize) if isinstance(raw_compsize, Mapping) else {}
@@ -1626,6 +1634,13 @@ class BtrfsCompressionAnalyzer:
             raise RuntimeError(btrfs_du.message)
         self._check_cancel(cancel_event)
         return compsize, btrfs_du
+
+    @staticmethod
+    def _host_failure(error: Exception) -> str:
+        message = str(error).strip() or type(error).__name__
+        if message.startswith("compsize "):
+            return message
+        return "Host compression measurement failed: " + message
 
     def _measure_btrfs_du(
         self,
@@ -1697,36 +1712,38 @@ class BtrfsCompressionAnalyzer:
         cancel_event: Event | None,
         *,
         deadline: float,
+        command: Sequence[str] | None = None,
     ) -> CompsizeResult:
         self._check_cancel(cancel_event)
-        executable = self._executable_finder("compsize")
-        if not executable:
-            return CompsizeResult(False, "compsize not installed")
-        # Raw bytes avoid rounding a real saving to zero and ``-x`` prevents
-        # an analysis rooted at a game directory from crossing a nested mount.
-        command = [
-            executable,
-            "--bytes",
-            "--one-file-system",
-            os.fspath(root),
-        ]
+        if command is None:
+            executable = self._executable_finder("compsize")
+            if not executable:
+                return CompsizeResult(False, compsize_missing_message("compsize"))
+            command = [executable, "--bytes", "--one-file-system", os.fspath(root)]
         try:
             completed = self._run_read_only_command(
                 command,
                 text=True,
                 cancel_event=cancel_event,
                 deadline=deadline,
+                # The permission check below matches English error text.
+                env={**os.environ, "LC_ALL": "C", "LANG": "C"},
             )
         except FileNotFoundError:
-            return CompsizeResult(False, "compsize not installed")
+            return CompsizeResult(False, compsize_missing_message("compsize"))
         except (OSError, subprocess.SubprocessError, UnicodeError) as error:
-            return CompsizeResult(False, f"compsize could not be run: {error}")
+            return CompsizeResult(False, compsize_failed_message(error))
         self._check_cancel(cancel_event)
         if completed.returncode != 0:
             stderr = str(completed.stderr or "").strip()
-            detail = f": {stderr}" if stderr else ""
+            # Unprivileged runs cannot use the Btrfs tree search ioctl.
+            if re.search(r"not permitted|permission denied", stderr, re.IGNORECASE):
+                return CompsizeResult(False, COMPSIZE_NEEDS_ADMIN)
             return CompsizeResult(
-                False, f"compsize exited with status {completed.returncode}{detail}"
+                False,
+                compsize_failed_message(
+                    stderr or f"exit status {completed.returncode}"
+                ),
             )
         return self.parse_compsize(str(completed.stdout or ""))
 
@@ -1738,6 +1755,7 @@ class BtrfsCompressionAnalyzer:
         text: bool,
         cancel_event: Event | None,
         deadline: float,
+        env: Mapping[str, str] | None = None,
     ) -> subprocess.CompletedProcess[Any]:
         """Run one argv-only helper within both command and analysis limits.
 
@@ -1769,6 +1787,8 @@ class BtrfsCompressionAnalyzer:
             }
             if input_data is not None:
                 kwargs["input"] = input_data
+            if env is not None:
+                kwargs["env"] = env
             completed = self._command_runner(command_argv, **kwargs)
             self._check_cancel(cancel_event)
             logger.log(
@@ -1788,6 +1808,7 @@ class BtrfsCompressionAnalyzer:
             stderr=subprocess.PIPE,
             text=text,
             shell=False,
+            env=env,
         )
         pending_input = input_data
         try:

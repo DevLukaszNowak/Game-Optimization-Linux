@@ -25,7 +25,7 @@ class LinuxSystemProvider:
     def __init__(
         self,
         *,
-        os_release_path: Path = Path("/etc/os-release"),
+        os_release_path: Path | None = None,
         cpuinfo_path: Path = Path("/proc/cpuinfo"),
         meminfo_path: Path = Path("/proc/meminfo"),
         environment: Mapping[str, str] | None = None,
@@ -36,16 +36,20 @@ class LinuxSystemProvider:
         host_service: object | None = None,
         drm_path: Path = Path("/sys/class/drm"),
     ) -> None:
-        self._os_release_path = Path(os_release_path)
         self._cpuinfo_path = Path(cpuinfo_path)
         self._meminfo_path = Path(meminfo_path)
         self._environment = os.environ if environment is None else environment
+        flatpak = bool(self._environment.get("FLATPAK_ID")) or Path("/.flatpak-info").is_file()
+        from ..services.host_distro import FLATPAK_OS_RELEASE, NATIVE_OS_RELEASE
+
+        paths = FLATPAK_OS_RELEASE if flatpak else NATIVE_OS_RELEASE
+        self._os_release_paths = (Path(os_release_path),) if os_release_path else tuple(map(Path, paths))
         self._which = which
         self._command_runner = command_runner
         self._timeout_seconds = timeout_seconds
         self._home = Path.home() if home is None else Path(home)
         self._drm_path = Path(drm_path)
-        if host_service is None and str(self._environment.get("FLATPAK_ID", "")).strip():
+        if host_service is None and flatpak:
             try:
                 from game_optimization_linux.services.host_service import HostServiceClient
 
@@ -127,7 +131,6 @@ class LinuxSystemProvider:
             "flatpak": "Flatpak",
             "gamescope": "Gamescope",
             "gamemode": "GameMode",
-            "mangohud": "MangoHud",
             "vulkan": "Vulkan",
             "btrfs-progs": "Btrfs tools",
             "compsize": "compsize",
@@ -152,21 +155,17 @@ class LinuxSystemProvider:
         return statuses, details
 
     def _distribution(self) -> str:
-        values: dict[str, str] = {}
-        try:
-            lines = self._os_release_path.read_text(
-                encoding="utf-8", errors="replace"
-            ).splitlines()
-        except OSError:
-            return UNKNOWN
-        for line in lines:
-            if not line or line.lstrip().startswith("#") or "=" not in line:
+        from ..services.host_distro import parse_os_release
+
+        for path in self._os_release_paths:
+            try:
+                values = parse_os_release(path.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
                 continue
-            key, raw_value = line.split("=", 1)
-            value = raw_value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
-                value = value[1:-1]
-            values[key.strip()] = value.replace(r"\n", " ").replace(r'\"', '"')
+            if values.get("PRETTY_NAME") or values.get("NAME"):
+                break
+        else:
+            return UNKNOWN
         pretty = values.get("PRETTY_NAME", "").strip()
         if pretty:
             return pretty
@@ -330,7 +329,6 @@ class LinuxSystemProvider:
         capability_commands = {
             "GameMode": "gamemoderun",
             "Gamescope": "gamescope",
-            "MangoHud": "mangohud",
             "Btrfs tools": "btrfs",
             "compsize": "compsize",
             "Flatpak": "flatpak",

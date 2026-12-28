@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+import fcntl
+from functools import wraps
 import json
 import os
 import re
@@ -17,6 +20,8 @@ from game_optimization_linux.models import (
     validate_game_key,
 )
 
+from .optimization_profiles import _atomic_write
+
 
 RUNNER_HANDSHAKE_TIMEOUT_SECONDS = 120
 RUNNER_HEARTBEAT_STALE_SECONDS = 30
@@ -30,14 +35,51 @@ ACTIVE_SESSION_STATUSES = frozenset({
 })
 
 
-PCI_ADDRESS = re.compile(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", re.IGNORECASE)
+def measurement_conflict(status: str, kind: str) -> tuple[str, str] | None:
+    if status == "processing":
+        return "measurement_processing", "The current measurement is being saved."
+    if status in {"recording", "waiting_for_game_exit"}:
+        return "measurement_running", "Finish the game session first. The measurement saves automatically."
+    if status in ACTIVE_SESSION_STATUSES:
+        return (
+            "active_measurement_session",
+            "A comparison recording is already active for this game"
+            if kind == "comparison"
+            else "A baseline recording is already active for this game",
+        )
+    return None
+
+
 _SESSION_DIRECTORY = re.compile(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{10}")
+
+
+def _session_update(method):
+    @wraps(method)
+    def locked(self, app_id, *args, **kwargs):
+        with self._session_lock(app_id):
+            return method(self, app_id, *args, **kwargs)
+
+    return locked
 
 
 class BaselineSessionRepository:
     def __init__(self, root: Path = STATE_DIR / "performance-sessions") -> None:
         self.root = Path(root)
 
+    @contextmanager
+    def _session_lock(self, app_id: object):
+        # The GUI and runner can have identical PIDs in separate Flatpak
+        # namespaces. Lock the shared directory across each read-modify-write.
+        directory = self.root / validate_game_key(app_id)
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
+
+    @_session_update
     def create(
         self,
         app_id: object,
@@ -48,25 +90,23 @@ class BaselineSessionRepository:
         expected_runner_hash: str = "",
         launcher: str = "",
         output_root: Path | None = None,
-        monitor_pci: str = "",
     ) -> BaselineSession:
         """New measurement session.
 
         ``launcher`` marks a session whose game is started by that launcher
-        (no runner handshake). ``output_root`` places the MangoHud config and
+        (no runner handshake). ``output_root`` places the recording wrapper and
         log folder where that launcher's sandbox can read and write them; the
         session record itself always stays in this repository.
         """
         key = validate_game_key(app_id)
         current = self.load(key)
-        if current is not None and current.status in ACTIVE_SESSION_STATUSES:
-            raise ValueError("A baseline recording is already active for this game")
+        conflict = measurement_conflict(current.status, current.kind) if current else None
+        if conflict:
+            raise ValueError(conflict[1])
         if kind not in {"baseline", "comparison"}:
             raise ValueError("Unsupported measurement session kind")
         if output_root is not None and not launcher:
             raise ValueError("A separate measurement folder is only used for launcher sessions")
-        if monitor_pci and not PCI_ADDRESS.fullmatch(monitor_pci):
-            raise ValueError("Invalid GPU PCI address for MangoHud monitoring")
         session_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ-") + uuid4().hex[:10]
         directory = self.root / key / session_id
         directory.mkdir(parents=True, mode=0o700)
@@ -75,9 +115,8 @@ class BaselineSessionRepository:
             raise ValueError("The launcher measurement folder must be absolute")
         logs = output / "logs"
         logs.mkdir(parents=True, mode=0o700, exist_ok=output_root is None)
-        config = output / "MangoHud-baseline.conf"
-        config.write_text(self._config(logs, monitor_pci), encoding="utf-8")
-        os.chmod(config, 0o600)
+        config = output / "record.sh"
+        output.chmod(0o700)
         session = BaselineSession(
             session_id,
             key,
@@ -107,6 +146,15 @@ class BaselineSessionRepository:
     def claim_with_reason(
         self, app_id: object, *, runner_pid: int | None = None
     ) -> tuple[BaselineSession | None, str]:
+        # Ordinary launches without a measurement need no writable session directory.
+        if not (self.root / validate_game_key(app_id)).is_dir():
+            return None, "no baseline session exists for this AppID"
+        with self._session_lock(app_id):
+            return self._claim_existing(app_id, runner_pid)
+
+    def _claim_existing(
+        self, app_id: object, runner_pid: int | None
+    ) -> tuple[BaselineSession | None, str]:
         session = self.load(app_id)
         if session is None:
             return None, "no baseline session exists for this AppID"
@@ -114,10 +162,7 @@ class BaselineSessionRepository:
             # Started and observed through the launcher; the Steam runner
             # never owns it.
             return None, f"the session is recorded through {session.launcher}"
-        if session.status not in {
-            "waiting_for_steam", "waiting_for_runner", "recording",
-            "waiting_for_game_exit",
-        }:
+        if session.status not in {"waiting_for_steam", "waiting_for_runner"}:
             reason = f"session status is {session.status}"
             self._save(replace(
                 session,
@@ -167,6 +212,7 @@ class BaselineSessionRepository:
         return claimed, "claimed"
 
     # -- launcher sessions (Heroic starts the game; GameOpti observes it) ------
+    @_session_update
     def mark_launcher_started(
         self, app_id: object, session_id: str, launch_result: str
     ) -> BaselineSession | None:
@@ -181,6 +227,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_launcher_game_running(
         self, app_id: object, session_id: str, process: str
     ) -> BaselineSession | None:
@@ -196,7 +243,7 @@ class BaselineSessionRepository:
                 started_at=now,
                 handshake_at=now,
                 observed_processes=(str(process)[:300],),
-                lifecycle_reason="Game process detected; MangoHud records until the game exits",
+                lifecycle_reason="Game process detected; VerseHUD records until the game exits",
                 last_heartbeat_at=now,
             )
         elif session.status in {"recording", "waiting_for_game_exit"}:
@@ -206,6 +253,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def finish_launcher_session(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -220,10 +268,8 @@ class BaselineSessionRepository:
             return session
         now = datetime.now(UTC)
         if self.newest_log(app_id) is None:
-            reason = (
-                "The game ran, but MangoHud did not write a log; check that MangoHud is "
-                f"available in {session.launcher} and that the game uses Vulkan, DXVK or VKD3D"
-            )
+            from .versehud import UNAVAILABLE
+            reason = UNAVAILABLE
             updated = replace(
                 session, status="failed", finished_at=now, error=reason, lifecycle_reason=reason,
                 observed_processes=("state=exited",),
@@ -234,11 +280,12 @@ class BaselineSessionRepository:
                 status="processing",
                 finished_at=now,
                 observed_processes=("state=exited",),
-                lifecycle_reason="Game exited; the MangoHud log is ready for processing",
+                lifecycle_reason="Game exited; the recording is ready for processing",
             )
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_steam_launched(
         self, app_id: object, session_id: str, launch_result: str
     ) -> BaselineSession | None:
@@ -249,6 +296,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_process_started(
         self,
         app_id: object,
@@ -278,6 +326,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def heartbeat(
         self, app_id: object, session_id: str, runner_token: str
     ) -> BaselineSession | None:
@@ -293,6 +342,7 @@ class BaselineSessionRepository:
         self._save(updated)
         return updated
 
+    @_session_update
     def mark_waiting_for_runner(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -303,11 +353,12 @@ class BaselineSessionRepository:
             session = replace(
                 session,
                 status="waiting_for_runner",
-                lifecycle_reason="Waiting for Game Optimization Runner handshake",
+                lifecycle_reason="Waiting for GameOpti Runner handshake",
             )
             self._save(session)
         return session
 
+    @_session_update
     def mark_waiting_for_game_exit(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -318,11 +369,12 @@ class BaselineSessionRepository:
             session = replace(
                 session,
                 status="waiting_for_game_exit",
-                lifecycle_reason="MangoHud log detected; waiting for runner completion",
+                lifecycle_reason="Recording detected; waiting for runner completion",
             )
             self._save(session)
         return session
 
+    @_session_update
     def finish(
         self,
         app_id: object,
@@ -351,7 +403,7 @@ class BaselineSessionRepository:
                 f"pid={session.spawned_pid} state=exited code={int(exit_code)}",
             ) if session.spawned_pid is not None else (),
             lifecycle_reason=(
-                "Runner completion received; MangoHud log is ready for processing"
+                "Runner completion received; recording is ready for processing"
                 if status == "processing"
                 else error
             ),
@@ -406,10 +458,14 @@ class BaselineSessionRepository:
                 lifecycle_reason=reason,
                 runner_rejection="",
             )
-            self._save(failed)
-            recovered.append(failed)
+            with self._session_lock(directory.name):
+                if self.load(directory.name) != session:
+                    continue
+                self._save(failed)
+                recovered.append(failed)
         return tuple(recovered)
 
+    @_session_update
     def finish_from_stable_log(
         self, app_id: object, session_id: str
     ) -> BaselineSession | None:
@@ -425,13 +481,14 @@ class BaselineSessionRepository:
             status="processing",
             finished_at=datetime.now(UTC),
             lifecycle_reason=(
-                "Runner completion was not received; a stabilized MangoHud log "
+                "Runner completion was not received; a stabilized recording "
                 "was detected and will be processed"
             ),
         )
         self._save(finished)
         return finished
 
+    @_session_update
     def fail(
         self,
         app_id: object,
@@ -446,6 +503,8 @@ class BaselineSessionRepository:
             or (runner_token and session.runner_token != runner_token)
         ):
             return None
+        from .versehud import stop
+        stop(session.log_directory)
         failed = replace(
             session,
             status="failed",
@@ -457,6 +516,7 @@ class BaselineSessionRepository:
         self._save(failed)
         return failed
 
+    @_session_update
     def complete(
         self, app_id: object, session_id: str = ""
     ) -> BaselineSession | None:
@@ -471,6 +531,7 @@ class BaselineSessionRepository:
         self._save(completed)
         return completed
 
+    @_session_update
     def mark_unrepresentative(
         self, app_id: object, session_id: str, reason: str
     ) -> BaselineSession | None:
@@ -487,12 +548,15 @@ class BaselineSessionRepository:
         self._save(recorded)
         return recorded
 
-    def import_log(self, app_id: object, game_id: str, source: Path) -> BaselineSession:
+    def import_log(
+        self, app_id: object, game_id: str, source: Path, *, kind: str = "baseline",
+    ) -> BaselineSession:
         resolved = Path(source).resolve(strict=True)
         if not resolved.is_file() or resolved.stat().st_size > 128 * 1024 * 1024:
-            raise ValueError("The selected MangoHud log is not supported")
-        session = self.create(app_id, game_id)
-        target = session.log_directory / "imported.csv"
+            raise ValueError("The selected recording is not supported")
+        session = self.create(app_id, game_id, kind=kind)
+        # a recording from the VerseHUD application, or an old MangoHud log
+        target = session.log_directory / ("session.gobench" if resolved.suffix.lower() == ".gobench" else "imported.csv")
         shutil.copyfile(resolved, target)
         (session.directory / "import-source.json").write_text(
             json.dumps({"filename": resolved.name}, ensure_ascii=False), encoding="utf-8"
@@ -504,7 +568,10 @@ class BaselineSessionRepository:
             finished_at=datetime.now(UTC),
             exit_code=0,
         )
-        self._save(completed)
+        with self._session_lock(app_id):
+            if self.load(app_id) != session:
+                raise ValueError("The session changed while importing the log")
+            self._save(completed)
         return completed
 
     def load(self, app_id: object) -> BaselineSession | None:
@@ -572,14 +639,10 @@ class BaselineSessionRepository:
             raise ValueError("Unsupported measurement slot")
         key = validate_game_key(app_id)
         path = self.root / key / f"{slot}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-        temporary.write_text(
+        _atomic_write(
+            path,
             json.dumps(measurement.to_dict(), ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
         )
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
         return path
 
     def load_measurement(
@@ -616,7 +679,7 @@ class BaselineSessionRepository:
         candidates = []
         if directory.is_symlink():
             return None
-        for path in directory.glob("*.csv"):
+        for path in (*directory.glob("*.gobench"), *directory.glob("*.csv")):
             if path.name.casefold().endswith("_summary.csv") or path.is_symlink():
                 continue
             try:
@@ -660,21 +723,6 @@ class BaselineSessionRepository:
         except (OSError, ValueError, AttributeError):
             return ""
 
-    def monitor_pci(self, app_id: object) -> str:
-        path = self.root / validate_game_key(app_id) / "monitor-pci"
-        try:
-            choice = path.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeError):
-            return ""
-        return choice if PCI_ADDRESS.fullmatch(choice) else ""
-
-    def set_monitor_pci(self, app_id: object, choice: str) -> None:
-        if choice and not PCI_ADDRESS.fullmatch(choice):
-            raise ValueError("Invalid GPU PCI address for MangoHud monitoring")
-        from .measured_optimization.store import atomic_write
-        path = self.root / validate_game_key(app_id) / "monitor-pci"
-        atomic_write(path, (choice.casefold() + "\n").encode())
-
     def artifact_diagnostics(self, app_id: object) -> dict[str, object]:
         session = self.load(app_id)
         if session is None:
@@ -706,24 +754,18 @@ class BaselineSessionRepository:
         }
 
     def environment(self, session: BaselineSession) -> dict[str, str]:
-        return {
-            "MANGOHUD": "1",
-            "MANGOHUD_CONFIGFILE": str(session.config_path),
-            "MANGOHUD_CONFIG": "read_cfg",
-        }
+        from .versehud import prepare
+        external = session.log_directory.parents[2] if session.log_directory.parent != session.directory else None
+        return prepare(session, external)
 
     def _save(self, session: BaselineSession) -> None:
         path = self.root / session.app_id / "active.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(f".{path.name}.{os.getpid()}.tmp")
         payload = session.to_dict()
         payload["runnerToken"] = session.runner_token
-        temporary.write_text(
+        _atomic_write(
+            path,
             json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-            encoding="utf-8",
         )
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
 
     @staticmethod
     def _datetime(value: object) -> datetime | None:
@@ -731,31 +773,6 @@ class BaselineSessionRepository:
             return None
         result = datetime.fromisoformat(str(value))
         return result if result.tzinfo is not None else result.replace(tzinfo=UTC)
-
-    @staticmethod
-    def _config(log_directory: Path, monitor_pci: str = "") -> str:
-        return "\n".join((
-            "# Managed by Game Optimization Linux for one baseline session",
-            "fps",
-            "frametime",
-            "gpu_stats",
-            "gpu_temp",
-            "cpu_stats",
-            "ram",
-            "vram",
-            "procmem",
-            "proc_vram",
-            "alpha=0",
-            "background_alpha=0",
-            f"output_folder={log_directory}",
-            "autostart_log=1",
-            "log_duration=14400",
-            "log_interval=100",
-            *([f"pci_dev={monitor_pci}"] if monitor_pci else []),
-            "permit_upload=0",
-            "",
-        ))
-
 
 __all__ = [
     "ACTIVE_SESSION_STATUSES",

@@ -28,6 +28,56 @@ class _EngineMatch:
     version: str = ""
 
 
+_GRAPHICS_LIBRARIES = {
+    "d3d8.dll": "Direct3D 8", "d3d9.dll": "Direct3D 9", "d3d10.dll": "Direct3D 10", "d3d10_1.dll": "Direct3D 10",
+    "d3d11.dll": "Direct3D 11", "d3d12.dll": "Direct3D 12", "vulkan-1.dll": "Vulkan", "opengl32.dll": "OpenGL",
+}
+
+
+def imported_libraries(path: Path) -> frozenset[str]:
+    """Names of the DLLs a Windows program is linked with, also those loaded late."""
+    names = set()
+    try:
+        with path.open("rb") as stream:
+            def at(offset: int, size: int) -> bytes:
+                stream.seek(offset)
+                data = stream.read(size)
+                if len(data) != size:
+                    raise ValueError
+                return data
+
+            if at(0, 2) != b"MZ":
+                return frozenset()
+            head = struct.unpack("<I", at(0x3C, 4))[0]
+            if at(head, 4) != b"PE\0\0":
+                return frozenset()
+            count, optional = struct.unpack("<H12xH", at(head + 6, 16))
+            magic = struct.unpack("<H", at(head + 24, 2))[0]
+            directories = head + 24 + (112 if magic == 0x20B else 96)
+            sections = [struct.unpack("<8x4I", at(head + 24 + optional + i * 40, 24)) for i in range(min(count, 96))]
+
+            def place(address: int) -> int:
+                for size, start, raw_size, raw in sections:
+                    if start <= address < start + max(size, raw_size):
+                        return address - start + raw
+                raise ValueError
+
+            for index, size, name_at in ((1, 20, 12), (13, 32, 4)):
+                table = struct.unpack("<I", at(directories + index * 8, 4))[0]
+                if not table:
+                    continue
+                for i in range(1024):
+                    entry = at(place(table) + i * size, size)
+                    name = struct.unpack_from("<I", entry, name_at)[0]
+                    if not name:
+                        break
+                    stream.seek(place(name))
+                    names.add(stream.read(64).split(b"\0", 1)[0].decode("ascii", "replace").casefold())
+    except (OSError, ValueError, struct.error):
+        pass
+    return frozenset(names)
+
+
 class GameAnalyzer:
     def __init__(
         self,
@@ -162,6 +212,7 @@ class GameAnalyzer:
             self._unreal(root, files, folded),
             self._unity(files, folded),
             self._redengine(files, folded),
+            self._cengine(files, folded),
             self._rage(files, folded),
             self._unreal3(files, folded),
         ]
@@ -359,6 +410,54 @@ class GameAnalyzer:
         return _EngineMatch("REDengine", confidence, tuple(evidence), version)
 
     @staticmethod
+    def _cengine(
+        files: Sequence[tuple[str, Path]], folded: Mapping[str, Path]
+    ) -> _EngineMatch:
+        """Techland C-Engine, used by Dying Light 2.
+
+        The executable alone is a strong signature because its name is
+        specific to this engine family; the data archive and script tree make
+        the match independent of a launcher-provided path.
+        """
+
+        del folded
+        lower = [relative.casefold() for relative, _path in files]
+        executable = next(
+            (
+                value
+                for value in lower
+                if Path(value).name == "dyinglightgame_x64_rwdi.exe"
+            ),
+            "",
+        )
+        data_pack = next(
+            (value for value in lower if value.endswith("ph/source/data0.pak")),
+            "",
+        )
+        scripts = next(
+            (
+                value
+                for value in lower
+                if "ph/source/scripts/" in f"/{value}" and value.endswith(".scr")
+            ),
+            "",
+        )
+        work_tree = next(
+            (value for value in lower if value.startswith("ph/work/")), ""
+        )
+        evidence: list[DetectionEvidence] = []
+        for value, detail, weight in (
+            (executable, "C-Engine Dying Light executable", 0.55),
+            (data_pack, "C-Engine data0.pak archive", 0.30),
+            (scripts, "C-Engine script package", 0.12),
+            (work_tree, "C-Engine ph/work tree", 0.05),
+        ):
+            if value:
+                evidence.append(DetectionEvidence(value, detail, weight))
+        confidence = min(0.97, sum(item.weight for item in evidence))
+        return _EngineMatch("C-Engine", confidence, tuple(evidence))
+
+    @staticmethod
     def _unreal3(
         files: Sequence[tuple[str, Path]], folded: Mapping[str, Path]
     ) -> _EngineMatch:
@@ -429,6 +528,17 @@ class GameAnalyzer:
         dlc = next((value for value in lower if "/dlcpacks/" in f"/{value}" and value.endswith(".rpf")), "")
         if dlc:
             evidence.append(DetectionEvidence(dlc, "RAGE dlcpacks archive", 0.13))
+        if not evidence:
+            # GTA IV keeps its data in pc/ and common/, sometimes one folder deeper
+            for pattern, text, weight in (
+                (r"(^|/)pc/data/(maps|cdimages)/.*\.img$", "RAGE IMG archives", 0.3),
+                (r"(^|/)pc/textures/[^/]+\.wtd$", "RAGE texture dictionaries", 0.25),
+                (r"(^|/)pc/audio/.*\.rpf$", "RAGE audio archives", 0.2),
+                (r"(^|/)common/data/[^/]+\.dat$", "RAGE common data", 0.15),
+            ):
+                match = next((value for value in lower if re.search(pattern, value)), "")
+                if match:
+                    evidence.append(DetectionEvidence(match, text, weight))
         total = sum(item.weight for item in evidence)
         # Fewer than three independent signatures stays below the detector
         # threshold, so an arbitrary archive never makes a game "RAGE".
@@ -525,6 +635,14 @@ class GameAnalyzer:
                 )
                 detected[value] = active
 
+        program = next((path for relative, path in files if relative == selected_executable), None)
+        if program is not None and not detected:
+            for library in sorted(imported_libraries(program) & _GRAPHICS_LIBRARIES.keys()):
+                value = _GRAPHICS_LIBRARIES[library]
+                evidence = DetectionEvidence(selected_executable, f"linked with {library}", 0.8)
+                detected[value] = DetectedValue(value, 0.8, "libraries of the executable", (evidence,))
+            if len(detected) == 1:
+                active = next(iter(detected.values()))
         return (
             active or DetectedValue("Unknown", 0.0, "no reliable active API setting"),
             tuple(sorted(detected.values(), key=lambda item: item.value)),

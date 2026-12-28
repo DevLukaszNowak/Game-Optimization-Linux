@@ -17,6 +17,10 @@ from typing import Any
 
 from game_optimization_linux.models.compression import CompressionMeasurement
 from game_optimization_linux.models.game import Game
+from game_optimization_linux.services.host_packages import (
+    host_distribution,
+    install_command,
+)
 
 
 DEFAULT_HELPER_PATH = Path("/usr/libexec/game-optimization-linux-measure-helper")
@@ -39,6 +43,31 @@ class PrivilegedMeasurementError(RuntimeError):
         self.stderr = str(stderr)
 
 
+COMPSIZE_NEEDS_ADMIN = (
+    "compsize needs administrator access. Press Exact measurement and enter "
+    "your password."
+)
+
+
+def compsize_missing_message(tool: str, distro: Mapping[str, Any] | None = None) -> str:
+    """Reason and install command for a missing ``compsize`` or ``pkexec``."""
+
+    command = install_command([tool], host_distribution() if distro is None else distro)
+    reason = (
+        "compsize is not installed"
+        if tool == "compsize"
+        else "compsize needs administrator access, but pkexec is not installed"
+    )
+    return f"{reason}: {command}" if command else f"{reason}. Install the {tool} package."
+
+
+def compsize_failed_message(detail: object, *, limit: int = 200) -> str:
+    text = " ".join(str(detail or "").split()) or "no error output"
+    if len(text) > limit:
+        text = text[:limit] + "…"
+    return f"compsize failed: {text}"
+
+
 def measurement_delta(before_bytes: int, after_bytes: int) -> int:
     """Return the signed before-minus-after difference for two byte counters."""
 
@@ -58,6 +87,7 @@ class PrivilegedMeasurementClient:
         pkexec_path: Path = DEFAULT_PKEXEC_PATH,
         command_runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
         timeout_seconds: float = 90.0,
+        which: Callable[[str], str | None] = shutil.which,
     ) -> None:
         self._helper_path = Path(helper_path)
         self._pkexec_path = Path(pkexec_path)
@@ -65,9 +95,37 @@ class PrivilegedMeasurementClient:
         self._timeout_seconds = max(1.0, float(timeout_seconds))
         self._processes: set[subprocess.Popen[str]] = set()
         self._processes_lock = RLock()
+        self._which = which
+        self._direct: Any = None
 
     @property
     def installed(self) -> bool:
+        """Whether an exact measurement can be requested at all."""
+
+        return self._helper_installed() or bool(
+            self._which("compsize") and self._which("pkexec")
+        )
+
+    @property
+    def measures_during_compression(self) -> bool:
+        """False when each measurement would be its own password prompt.
+
+        ``pkexec compsize`` (no root helper) uses polkit's ``auth_admin``, so a
+        before/after pair would ask twice. Compression then stays prompt-free
+        and exact measurement is only the explicit user action. The helper's
+        policy keeps the authorization (``auth_admin_keep``).
+        """
+
+        return self._helper_installed() or not self.installed
+
+    def unavailable_reason(self) -> str:
+        if self.installed:
+            return ""
+        return compsize_missing_message(
+            "compsize" if not self._which("compsize") else "pkexec"
+        )
+
+    def _helper_installed(self) -> bool:
         return bool(
             self._helper_path.is_file()
             and os.access(self._helper_path, os.X_OK)
@@ -77,9 +135,9 @@ class PrivilegedMeasurementClient:
 
     def measure(self, game: Game) -> CompressionMeasurement:
         if not self.installed:
-            raise PrivilegedMeasurementError(
-                "The privileged compression measurement helper is not installed"
-            )
+            raise PrivilegedMeasurementError(self.unavailable_reason())
+        if not self._helper_installed():
+            return self._direct_client().measure_direct_compsize(game)
         command = self._measurement_command(game)
         logger.info("Privileged measurement helper argv=%r", command)
         try:
@@ -218,6 +276,8 @@ class PrivilegedMeasurementClient:
     def cancel_all(self) -> None:
         """Terminate complete pkexec/helper process groups started by this client."""
 
+        if self._direct is not None:
+            self._direct.cancel_all()
         with self._processes_lock:
             processes = tuple(self._processes)
         for process in processes:
@@ -227,6 +287,27 @@ class PrivilegedMeasurementClient:
                 process.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
                 self._terminate_group(process, signal.SIGKILL)
+
+    def _direct_client(self) -> Any:
+        """``pkexec compsize`` for native installs without the root helper."""
+
+        if self._direct is None:
+            from game_optimization_linux.services.host_service import HostServiceClient
+
+            def which(name: str) -> str | None:
+                if name == "pkexec" and self._pkexec_path.is_file():
+                    return os.fspath(self._pkexec_path)
+                return self._which(name)
+
+            debug = "GAME_OPTIMIZATION_DEBUG_COMPRESSION"
+            self._direct = HostServiceClient(
+                # No FLATPAK_ID: this path is native. Keep only the debug switch.
+                environment={debug: os.environ.get(debug, "")},
+                command_runner=self._command_runner,
+                which=which,
+                timeout_seconds=self._timeout_seconds,
+            )
+        return self._direct
 
     def _run_tracked(
         self,
@@ -372,5 +453,7 @@ __all__ = [
     "DEFAULT_PKEXEC_PATH",
     "PrivilegedMeasurementClient",
     "PrivilegedMeasurementError",
+    "compsize_failed_message",
+    "compsize_missing_message",
     "measurement_delta",
 ]

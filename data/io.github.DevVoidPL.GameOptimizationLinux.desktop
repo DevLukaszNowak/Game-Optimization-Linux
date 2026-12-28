@@ -2,11 +2,13 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=Game-Optimization-Linux
+Name=GameOpti
+GenericName=Game Optimization for Linux
 Comment=Manage and inspect local Linux game libraries
 Exec=game-optimization-linux
 Icon=io.github.DevVoidPL.GameOptimizationLinux
 Terminal=false
 Categories=Game;
+Keywords=Game Optimization;Game-Optimization-Linux;Linux;Steam;Proton;Gamescope;
 StartupNotify=true
 StartupWMClass=io.github.DevVoidPL.GameOptimizationLinux

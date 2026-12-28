@@ -13,9 +13,8 @@ from game_optimization_linux.models import Launcher
 
 REASONS = {
     "steam_flatpak": "Recording through the GameOpti runner in Flatpak Steam has not been verified",
-    "lutris": "Automatic recording is not available for Lutris games yet; GameOpti can only import a MangoHud log",
+    "lutris": "Automatic recording is not available for Lutris games yet; GameOpti can only import a recording",
     "local_wine": "A compatible Proton runner has not been configured for this local Windows game",
-    "local_in_flatpak": "The host runner used by the GameOpti Flatpak accepts only Steam AppIDs, so local games cannot be recorded from it",
     "manual": "This Custom entry has no stable profile identity",
     "manual_windows_no_runner": "This Windows executable has no configured Wine or Proton runner; GameOpti does not guess one",
     "manual_external_launcher": "This Custom entry starts another launcher, so the real game process cannot be identified",
@@ -46,8 +45,6 @@ def launcher_kind(game: Any, *, flatpak_steam: bool = False, in_flatpak: bool = 
     if launcher is Launcher.MANUAL and str(game.data_source).casefold() == "local":
         if local_wine:
             return "local_wine", "local_wine"
-        if in_flatpak:
-            return "local_in_flatpak", "local_in_flatpak"
         return "local_native", ""
     if launcher is Launcher.MANUAL:
         # (kind, code) from the classified Custom configuration (manual.runner_info).
@@ -70,7 +67,7 @@ def support(kind: str, code: str) -> dict[str, Any]:
 MATRIX = (
     ("steam_native", ""), ("steam_flatpak", "steam_flatpak"), ("heroic_native", ""), ("heroic_flatpak", ""),
     ("lutris", "lutris"), ("local_native", ""), ("local_wine", "local_wine"),
-    ("local_in_flatpak", "local_in_flatpak"), ("manual_native", ""), ("manual_wine", ""), ("manual_proton", ""),
+    ("manual_native", ""), ("manual_wine", ""), ("manual_proton", ""),
     ("manual", "manual_windows_no_runner"), ("manual", "manual_external_launcher"), ("manual", "manual_unknown_runner"),
     ("manual", "manual_tree_unverified"),
 )

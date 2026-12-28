@@ -30,7 +30,7 @@ from urllib.request import Request, urlopen
 
 from ..models import Game
 from .archive_reader import ArchiveReadError, open_archive
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 from .optiscaler_runtime import inspect_runtime_log
 from .optiscaler import OptiScalerError, OptiScalerService
 

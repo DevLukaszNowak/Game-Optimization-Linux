@@ -54,6 +54,16 @@ if [ "$#" -lt 4 ] || [ "$1" != "--appid" ]; then
 fi
 steam_app_id="$2"
 case "$steam_app_id" in
+    local-*)
+        local_id=${steam_app_id#local-}
+        case "$local_id" in
+            *[!0123456789abcdef]*) exit 2 ;;
+        esac
+        if [ "${#local_id}" -ne 24 ]; then
+            echo "game-optimization-run: invalid local game ID" >&2
+            exit 2
+        fi
+        ;;
     ""|*[!0-9]*)
         echo "game-optimization-run: Steam AppID must be numeric" >&2
         exit 2

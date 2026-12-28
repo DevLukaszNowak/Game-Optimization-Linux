@@ -52,7 +52,7 @@ class TaskHistoryStore:
                 task.status = TaskStatus.INTERRUPTED
                 task.speed_mbps = 0.0
                 task.remaining_data_gb = 0.0
-                task.error = "Game Optimization was closed before this task finished"
+                task.error = "GameOpti was closed before this task finished"
                 task.metadata["stage"] = "Interrupted"
                 task.metadata["cancellable"] = False
                 task.updated_at = now

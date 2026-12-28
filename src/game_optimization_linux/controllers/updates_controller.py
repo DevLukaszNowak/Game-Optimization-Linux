@@ -549,11 +549,6 @@ class UpdatesController:
             str(row.get("updateStatus", "")) in attention_statuses
             for row in record_rows
         )
-        pending_count = sum(
-            row.get("compressionState")
-            in {"Queued", "Analyzing", "Compressing", "Analysis required"}
-            for row in record_rows
-        )
         recovered_bytes = sum(
             max(0, int(entry.get("actual_saved_bytes") or 0))
             for entry in history_rows
@@ -561,8 +556,6 @@ class UpdatesController:
         self._app._updates_summary = {
             "needsCheckCount": int(needs_attention),
             "updateCount": int(needs_attention),
-            "pendingCount": int(pending_count),
-            "queuedCount": int(pending_count),
             "recentlyOptimizedCount": len(history_rows),
             "recentRecoveredBytes": int(recovered_bytes),
             # Exactly what the bulk clear actions would hide right now, so the

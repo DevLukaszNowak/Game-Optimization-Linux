@@ -20,6 +20,7 @@ from .config import (
     APP_ICON,
     APP_ICON_SVG,
     APP_ICON_VARIANTS,
+    APP_DISPLAY_NAME,
     APP_NAME,
     APP_VERSION,
     MAIN_QML,
@@ -76,7 +77,7 @@ def _log_qml_warnings(warnings: list[QQmlError]) -> None:
 
 def _set_application_metadata() -> None:
     QGuiApplication.setApplicationName(APP_NAME)
-    QGuiApplication.setApplicationDisplayName(APP_NAME)
+    QGuiApplication.setApplicationDisplayName(APP_DISPLAY_NAME)
     QGuiApplication.setApplicationVersion(APP_VERSION)
     QGuiApplication.setOrganizationName(ORGANIZATION_NAME)
     QGuiApplication.setOrganizationDomain(ORGANIZATION_DOMAIN)

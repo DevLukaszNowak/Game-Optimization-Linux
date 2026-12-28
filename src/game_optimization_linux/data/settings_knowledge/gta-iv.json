@@ -1,0 +1,472 @@
+{
+  "schema_version": 1,
+  "id": "gta-iv",
+  "name": "Grand Theft Auto IV: The Complete Edition",
+  "engine": "RAGE",
+  "kind": "game",
+  "match": {
+    "steam_app_ids": [
+      "12210"
+    ],
+    "exe_names": [
+      "GTAIV.exe",
+      "PlayGTAIV.exe"
+    ],
+    "engine": "RAGE",
+    "known_game_only": true
+  },
+  "config": {
+    "format": "none",
+    "path_windows": "%LOCALAPPDATA%/Rockstar Games/GTA IV/Settings/SETTINGS.CFG",
+    "file_names": [
+      "SETTINGS.CFG"
+    ],
+    "notes": "PCGamingWiki identifies this as encrypted. Never parse or edit it as text. Use the game menu. Test launch arguments individually and leave any existing commandline.txt untouched."
+  },
+  "settings": [
+    {
+      "id": "gta_iv_view_distance",
+      "label": "View Distance",
+      "label_pl": "Zasięg widzenia",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Distant buildings and vehicles appear later.",
+        "description_pl": "Odległe budynki i pojazdy pojawiają się później."
+      },
+      "recommended": {
+        "cpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition",
+        "https://gillian-guide.github.io/additional-setup/"
+      ],
+      "manual": true,
+      "notes": "Relative slider target. PCGamingWiki lists -viewdistance (0–99) as a launch argument."
+    },
+    {
+      "id": "gta_iv_detail_distance",
+      "label": "Detail Distance",
+      "label_pl": "Zasięg szczegółów",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Distant objects switch to simpler models sooner.",
+        "description_pl": "Prostsze modele obiektów pojawiają się bliżej kamery."
+      },
+      "recommended": {
+        "cpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Relative slider target. PCGamingWiki lists -detailquality (0–99) as a launch argument."
+    },
+    {
+      "id": "gta_iv_shadow_quality",
+      "label": "Shadow Quality",
+      "label_pl": "Jakość cieni",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Shadow outlines become less detailed.",
+        "description_pl": "Kontury cieni tracą szczegóły."
+      },
+      "recommended": {
+        "gpu_bound": "Low"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Menu guidance only. No verified file key."
+    },
+    {
+      "id": "gta_iv_vehicle_density",
+      "label": "Vehicle Density",
+      "label_pl": "Natężenie ruchu",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Lower traffic density leaves fewer vehicles on the road.",
+        "description_pl": "Po ulicach jeździ mniej pojazdów."
+      },
+      "recommended": {
+        "cpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Relative target for the traffic slider."
+    },
+    {
+      "id": "gta_iv_texture_quality",
+      "label": "Texture Quality",
+      "label_pl": "Jakość tekstur",
+      "category": "VRAM",
+      "category_pl": "VRAM",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Lower texture quality softens surface detail.",
+        "description_pl": "Szczegóły powierzchni są mniej ostre."
+      },
+      "recommended": {
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Menu guidance only. No verified file key."
+    },
+    {
+      "id": "gta_iv_reflection_resolution",
+      "label": "Reflection Resolution",
+      "label_pl": "Rozdzielczość odbić",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Reflected objects on car paint lose detail.",
+        "description_pl": "Odbicia w lakierze samochodów tracą szczegóły."
+      },
+      "recommended": {
+        "gpu_bound": "Low"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Menu guidance only. No verified file key."
+    },
+    {
+      "id": "gta_iv_water_quality",
+      "label": "Water Quality",
+      "label_pl": "Jakość wody",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Water and its reflections lose detail.",
+        "description_pl": "Woda i jej odbicia tracą szczegóły."
+      },
+      "recommended": {
+        "gpu_bound": "Low"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Menu guidance only. No verified file key."
+    },
+    {
+      "id": "gta_iv_night_shadows",
+      "label": "Night Shadows",
+      "label_pl": "Cienie nocne",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Fewer light sources cast shadows at night.",
+        "description_pl": "W nocy mniej źródeł światła rzuca cienie."
+      },
+      "recommended": {
+        "gpu_bound": "Off"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Menu guidance only. No verified file key."
+    },
+    {
+      "id": "gta_iv_definition",
+      "label": "Definition",
+      "label_pl": "Ostrość obrazu",
+      "category": "Post-Processing",
+      "category_pl": "Postprocessing",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "On"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Definition changes how much blur is visible in the image.",
+        "description_pl": "Ta opcja zmienia stopień rozmycia obrazu."
+      },
+      "recommended": {
+        "gpu_bound": "On"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Menu guidance only. No verified file key."
+    },
+    {
+      "id": "gta_iv_texture_filtering",
+      "label": "Texture Filtering",
+      "label_pl": "Filtrowanie tekstur",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Road markings look less sharp at oblique angles.",
+        "description_pl": "Oznaczenia na jezdni są mniej ostre, gdy patrzysz na nie pod kątem."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV",
+        "https://checkfps.io/optimizar-fps/grand-theft-auto-iv-complete-edition"
+      ],
+      "manual": true,
+      "notes": "Relative target only. Pick a lower filtering level in the menu."
+    },
+    {
+      "id": "gta_iv_shadow_density",
+      "label": "Shadow density",
+      "label_pl": "Gęstość cieni",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {},
+      "keys_verified": false,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Shadows become softer and less dense.",
+        "description_pl": "Cienie są mniej wyraźne i mają bardziej rozmyte krawędzie."
+      },
+      "recommended": {
+        "gpu_bound": "Low",
+        "cpu_bound": "Low",
+        "vram_limited": "Low"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV"
+      ],
+      "manual": true
+    },
+    {
+      "id": "gta_iv_render_quality",
+      "label": "Render quality",
+      "label_pl": "Jakość renderowania",
+      "category": "Effects / volumetrics",
+      "category_pl": "Efekty wolumetryczne",
+      "keys": {},
+      "keys_verified": false,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Scene rendering becomes less detailed and softer.",
+        "description_pl": "Scena jest mniej szczegółowa i mniej ostra."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://www.pcgamingwiki.com/wiki/Grand_Theft_Auto_IV"
+      ],
+      "manual": true
+    }
+  ]
+}

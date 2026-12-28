@@ -51,13 +51,6 @@ SurfaceCard {
         spacing: 8
         Label {
             Layout.fillWidth: true
-            text: qsTr("SquashFS with a writable layer")
-            wrapMode: Text.WordWrap
-            color: App.Theme.text
-            font.bold: true
-        }
-        Label {
-            Layout.fillWidth: true
             wrapMode: Text.WordWrap
             color: App.Theme.textSecondary
             text: qsTr("Compresses the selected game with Zstandard. The entire steamapps directory uses a writable mount so Steam can update games. Close Steam and all games before changing or remounting the library.")

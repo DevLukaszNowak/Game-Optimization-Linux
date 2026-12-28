@@ -16,21 +16,39 @@ ColumnLayout {
     property int selectedIndex: -1
     readonly property var point: selectedTrace >= 0 && selectedIndex >= 0 && ready
                                  ? traces[selectedTrace].points[selectedIndex] : null
-    readonly property real extentX: extent(false)
-    readonly property real extentY: extent(true)
+    readonly property real extentX: horizontalExtent()
+    readonly property var frametimes: sortedFrametimes()
+    readonly property real peak: frametimes.length ? frametimes[frametimes.length - 1] : 0
+    readonly property real extentY: verticalExtent()
 
     Layout.fillWidth: true
     spacing: 8
 
-    function extent(vertical) {
-        let max = vertical ? 10 : 1
+    function horizontalExtent() {
+        let max = 1
         for (const trace of traces) {
             for (const row of trace.points)
-                max = Math.max(max, vertical ? row[2] : timed ? row[1] : row[0])
+                max = Math.max(max, timed ? row[1] : row[0])
         }
-        if (!vertical) return max
-        const order = Math.pow(10, Math.floor(Math.log10(max)))
-        return Math.ceil(max / order) * order
+        return max
+    }
+
+    function sortedFrametimes() {
+        const values = []
+        for (const trace of traces) {
+            for (const row of trace.points)
+                values.push(row[2])
+        }
+        return values.sort(function(a, b) { return a - b })
+    }
+
+    function verticalExtent() {
+        if (!frametimes.length)
+            return 10
+        const p99 = frametimes[Math.floor((frametimes.length - 1) * 0.99)]
+        const padded = Math.max(10, p99 * 1.25)
+        const order = Math.pow(10, Math.floor(Math.log10(padded)))
+        return Math.ceil(padded / order) * order
     }
 
     function walk(direction) {
@@ -86,7 +104,9 @@ ColumnLayout {
         function xAt(row) {
             return leftEdge + (chart.timed ? row[1] : row[0]) / chart.extentX * (rightEdge - leftEdge)
         }
-        function yAt(row) { return bottomEdge - row[2] / chart.extentY * (bottomEdge - topEdge) }
+        function yAt(row) {
+            return bottomEdge - Math.min(row[2] / chart.extentY, 1) * (bottomEdge - topEdge)
+        }
 
         Keys.onLeftPressed: chart.walk(-1)
         Keys.onRightPressed: chart.walk(1)
@@ -116,15 +136,21 @@ ColumnLayout {
                 ctx.lineTo(rightEdge, y)
                 ctx.stroke()
                 ctx.fillStyle = App.Theme.textSecondary
-                ctx.fillText((chart.extentY * i / 4).toLocaleString(Qt.locale(), 'f', 1), leftEdge - 7, y + 4)
+                ctx.fillText(App.I18n.decimal((chart.extentY * i / 4).toFixed(1)), leftEdge - 7, y + 4)
             }
             ctx.textAlign = "center"
             for (let i = 0; i <= 4; ++i) {
                 const x = leftEdge + i / 4 * (rightEdge - leftEdge)
-                ctx.fillText((chart.extentX * i / 4).toLocaleString(Qt.locale(), 'f', chart.timed ? 1 : 0), x, bottomEdge + 18)
+                ctx.fillText(App.I18n.decimal((chart.extentX * i / 4).toFixed(chart.timed ? 1 : 0)), x, bottomEdge + 18)
             }
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(0, topEdge, width, bottomEdge - topEdge)
+            ctx.clip()
             for (let index = 0; index < chart.traces.length; ++index) {
                 const rows = chart.traces[index].points
+                if (!rows.length)
+                    continue
                 ctx.strokeStyle = index === 0 ? chart.firstColor : chart.secondColor
                 ctx.lineWidth = 1.8
                 ctx.beginPath()
@@ -139,6 +165,7 @@ ColumnLayout {
                     ctx.fill()
                 }
             }
+            ctx.restore()
             if (chart.point) {
                 const x = xAt(chart.point)
                 const y = yAt(chart.point)
@@ -188,14 +215,22 @@ ColumnLayout {
         color: App.Theme.textSecondary
     }
     Label {
+        objectName: "frametimePeak"
+        visible: chart.peak > chart.extentY
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        color: App.Theme.textSecondary
+        text: qsTr("Peak: %1 ms (above the scale)").arg(App.I18n.decimal(chart.peak.toFixed(1)))
+    }
+    Label {
         objectName: "frametimeReadout"
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         color: chart.point ? App.Theme.text : App.Theme.textMuted
         text: !chart.point ? qsTr("Click a point to inspect its frametime.")
              : (chart.selectedTrace === 0 ? qsTr("Session A") : qsTr("Session B"))
-               + "  ·  " + (chart.point[1] === null ? qsTr("Sample %1 · No recorded timestamp").arg(chart.point[0])
-                            : qsTr("%1 s from start").arg(Number(chart.point[1]).toLocaleString(Qt.locale(), 'f', 3)))
-               + "  ·  " + qsTr("%1 ms").arg(Number(chart.point[2]).toLocaleString(Qt.locale(), 'f', 2))
+               + "  ·  " + (chart.point[1] === null ? qsTr("Sample %1 · No recorded timestamp").arg(App.I18n.decimal(chart.point[0]))
+                            : qsTr("%1 s from start").arg(App.I18n.decimal(Number(chart.point[1]).toFixed(3))))
+               + "  ·  " + qsTr("%1 ms").arg(App.I18n.decimal(Number(chart.point[2]).toFixed(2)))
     }
 }

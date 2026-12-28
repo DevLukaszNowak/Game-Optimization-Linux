@@ -21,6 +21,7 @@ SurfaceCard {
     property var previewData: ({})
     property bool dirty: false
     property bool technicalOpen: false
+    property bool helpOpen: false
     property bool confirmOpen: false
     property string errorMessage: ""
     property string statusMessage: ""
@@ -30,7 +31,15 @@ SurfaceCard {
     readonly property var support: resolved.support || (information.resolved || ({})).support || ({})
     readonly property var errors: dirty ? (previewData.errors || []) : []
     readonly property bool launcherWrite: Boolean(information.launcherConfigWrite)
-    padding: 14
+    // In the workspace layout the sub-tab is the frame: only the inner cards draw one.
+    padding: collapsible ? 14 : 0
+    background: Rectangle {
+        visible: section.collapsible
+        radius: App.Theme.radiusLarge
+        color: App.Theme.surface
+        border.width: 1
+        border.color: App.Theme.border
+    }
 
     function emptyDraft() { return {"environment": [], "arguments": [], "wrapper": null, "preLaunch": [], "postExit": []} }
     function clone(value) { return JSON.parse(JSON.stringify(value)) }
@@ -282,7 +291,7 @@ SurfaceCard {
         spacing: 12
         RowLayout {
             Layout.fillWidth: true
-            Label { Layout.fillWidth: true; text: qsTr("Custom launch"); color: App.Theme.text; font.pixelSize: 20; font.bold: true; wrapMode: Text.WordWrap }
+            Label { Layout.fillWidth: true; text: qsTr("Launch options"); color: App.Theme.text; font.pixelSize: 20; font.bold: true; wrapMode: Text.WordWrap }
         }
         PadButton {
             objectName: "customLaunchToggle"; visible: section.collapsible; compact: true
@@ -293,17 +302,19 @@ SurfaceCard {
             objectName: "customLaunchBody"; visible: section.detailsOpen; Layout.fillWidth: true; spacing: 12
             Label { objectName: "customLaunchSummary"; Layout.fillWidth: true; text: section.summaryText(); color: App.Theme.text; font.pixelSize: section.bodySize; wrapMode: Text.WordWrap }
             Label { Layout.fillWidth: true; text: section.savedText() + (section.dirty ? " · " + qsTr("The editor shows an unsaved draft") : ""); color: App.Theme.textMuted; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
-            Label {
+            Label { visible: section.helpOpen;
                 objectName: "customLaunchSecurity"; Layout.fillWidth: true
                 text: qsTr("Commands run as your user. GameOpti never parses them as shell text and refuses sudo/pkexec, but a script you choose can do anything your account can. This is trusted command execution, not a sandbox. Preview and status never run a command.")
                 color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap
             }
 
+            PadButton { objectName: "customLaunchHelpToggle"; kind: "secondary"; text: (section.helpOpen ? "▾ " : "▸ ") + qsTr("Explanations and examples"); onClicked: section.helpOpen = !section.helpOpen }
+
             // Environment
             SurfaceCard { Layout.fillWidth: true; padding: 12
                 contentItem: ColumnLayout { spacing: 8
                     SectionTitle { text: qsTr("Environment") }
-                    Label { Layout.fillWidth: true; text: qsTr("Example: enter WINEDLLOVERRIDES in Name and winmm,version=n,b in Value. Do not add quotes or %command%."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { visible: section.helpOpen; Layout.fillWidth: true; text: qsTr("Example: enter WINEDLLOVERRIDES in Name and winmm,version=n,b in Value. Do not add quotes or %command%."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     SupportLine { feature: "environment" }
                     Repeater {
                         model: section.draft.environment || []
@@ -336,8 +347,8 @@ SurfaceCard {
             SurfaceCard { Layout.fillWidth: true; padding: 12
                 contentItem: ColumnLayout { spacing: 8
                     SectionTitle { text: qsTr("Arguments") }
-                    Label { Layout.fillWidth: true; text: qsTr("Each field is one argument, passed exactly as typed after the game's own arguments. Quotes, $ and ; are ordinary characters."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
-                    Label { Layout.fillWidth: true; text: qsTr("Example: enter --label in one field and two words in another, without quotes."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { visible: section.helpOpen; Layout.fillWidth: true; text: qsTr("Each field is one argument, passed exactly as typed after the game's own arguments. Quotes, $ and ; are ordinary characters."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { visible: section.helpOpen; Layout.fillWidth: true; text: qsTr("Example: enter --label in one field and two words in another, without quotes."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     SupportLine { feature: "arguments" }
                     Repeater {
                         model: section.draft.arguments || []
@@ -362,8 +373,8 @@ SurfaceCard {
             SurfaceCard { Layout.fillWidth: true; padding: 12
                 contentItem: ColumnLayout { spacing: 8
                     SectionTitle { text: qsTr("Wrapper") }
-                    Label { Layout.fillWidth: true; text: qsTr("Enter one program, for example /home/you/bin/game-wrapper, and put any wrapper options in separate argument fields. GameOpti appends the game command automatically: do not add %command%. A script can use exec \"$@\" to forward the command and its exit status."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
-                    Label { Layout.fillWidth: true; text: qsTr("The wrapper runs inside the selected compositor and GameMode, before frame generation and the game. Configure Gamescope, Aqueous, GameMode, MangoHud and MAKO in their own sections."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { visible: section.helpOpen; Layout.fillWidth: true; text: qsTr("Enter one program, for example /home/you/bin/game-wrapper, and put any wrapper options in separate argument fields. GameOpti appends the game command automatically: do not add %command%. A script can use exec \"$@\" to forward the command and its exit status."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                    Label { visible: section.helpOpen; Layout.fillWidth: true; text: qsTr("The wrapper runs inside the selected compositor and GameMode, before frame generation and the game. Configure Gamescope, Aqueous, GameMode and MAKO in their own sections."); color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     SupportLine { feature: "wrapper" }
                     CommandEditor { visible: section.draft.wrapper !== null && section.draft.wrapper !== undefined; sectionName: "wrapper"; entry: section.draft.wrapper || ({}) }
                     PadButton { objectName: "customAddWrapper"; visible: !section.draft.wrapper; text: qsTr("Add wrapper"); kind: "secondary"; onClicked: section.change(function(next) { next.wrapper = {"argv": [""], "enabled": true} }) }
@@ -382,7 +393,7 @@ SurfaceCard {
                     Layout.fillWidth: true; padding: 12
                     contentItem: ColumnLayout { spacing: 8
                         SectionTitle { text: hookCard.modelData.title }
-                        Label { Layout.fillWidth: true; text: hookCard.modelData.help; color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
+                        Label { visible: section.helpOpen; Layout.fillWidth: true; text: hookCard.modelData.help; color: App.Theme.textSecondary; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                         SupportLine { feature: hookCard.modelData.name }
                         Repeater {
                             model: section.draft[hookCard.modelData.name] || []
@@ -416,7 +427,7 @@ SurfaceCard {
                         Label { required property var modelData; Layout.fillWidth: true; text: qsTr("Not applied: %1").arg(section.reasonText(modelData)); color: App.Theme.warning; font.pixelSize: section.captionSize; wrapMode: Text.WordWrap }
                     }
                     Label { Layout.fillWidth: true; visible: section.resolved.support !== undefined && !(section.resolved.conflicts || []).length && !(section.resolved.unsupported || []).length; text: qsTr("No conflicts"); color: App.Theme.textMuted; font.pixelSize: section.captionSize }
-                    PadButton { objectName: "customTechnicalToggle"; kind: "ghost"; text: (section.technicalOpen ? "▾ " : "▸ ") + qsTr("Technical details"); onClicked: section.technicalOpen = !section.technicalOpen }
+                    PadButton { objectName: "customTechnicalToggle"; kind: "secondary"; text: (section.technicalOpen ? "▾ " : "▸ ") + qsTr("Technical details"); onClicked: section.technicalOpen = !section.technicalOpen }
                     ColumnLayout {
                         visible: section.technicalOpen; Layout.fillWidth: true; spacing: 6
                         Label { Layout.fillWidth: true; text: qsTr("Exact argv (one quoted value per argument):"); color: App.Theme.textSecondary; font.pixelSize: section.captionSize }

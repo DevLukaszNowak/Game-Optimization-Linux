@@ -70,6 +70,7 @@ class _MountRecord:
     size_bytes: int | None = None
     used_bytes: int | None = None
     available_bytes: int | None = None
+    fs_root: str = ""
 
 
 class LinuxFilesystemProvider(FilesystemProvider):
@@ -144,7 +145,7 @@ class LinuxFilesystemProvider(FilesystemProvider):
             "--json",
             "--bytes",
             "--output",
-            "TARGET,SOURCE,FSTYPE,OPTIONS,SIZE,USED,AVAIL",
+            "TARGET,SOURCE,FSTYPE,OPTIONS,SIZE,USED,AVAIL,FSROOT",
         ]
         if target is not None:
             command.extend(("--target", os.fspath(target)))
@@ -211,6 +212,7 @@ class LinuxFilesystemProvider(FilesystemProvider):
 
         return _MountRecord(
             target=Path(cls._decode_mount_field(target_value)),
+            fs_root=str(cls._mapping_value(raw, "fsroot") or ""),
             source=cls._decode_mount_field(source) if source is not None else None,
             filesystem_name=filesystem_value.strip(),
             options=cls._parse_options(cls._mapping_value(raw, "options")),
@@ -264,6 +266,7 @@ class LinuxFilesystemProvider(FilesystemProvider):
         options = tuple(dict.fromkeys(option_values))
         return _MountRecord(
             target=Path(target),
+            fs_root=cls._decode_mount_field(fields[3]),
             source=source,
             filesystem_name=filesystem_name,
             options=options,
@@ -374,10 +377,12 @@ class LinuxFilesystemProvider(FilesystemProvider):
         if show_system_mounts:
             return tuple(sorted(records, key=cls._record_sort_key))
 
+        flatpak = bool(os.environ.get("FLATPAK_ID")) or Path("/.flatpak-info").is_file()
         candidates = tuple(
             record
             for record in records
             if not cls._is_pseudo_filesystem(record.filesystem_name)
+            and not (flatpak and cls._sandbox_mount(record.target))
         )
         selected: dict[str, _MountRecord] = {}
 
@@ -402,7 +407,45 @@ class LinuxFilesystemProvider(FilesystemProvider):
             if cls._is_user_facing_mount(record):
                 selected[cls._normal_path(record.target)] = record
 
-        return tuple(sorted(selected.values(), key=cls._record_sort_key))
+        unique: dict[tuple[str, str], _MountRecord] = {}
+        for record in selected.values():
+            device = (record.source or "").partition("[")[0]
+            point = os.path.realpath(record.target)
+            if device.startswith("/dev/"):
+                device = os.path.realpath(device)
+                if flatpak and record.fs_root:
+                    subvolume = next(
+                        (option[7:] for option in record.options if option.startswith("subvol=")),
+                        "/",
+                    )
+                    if os.path.normpath(record.fs_root) != os.path.normpath(subvolume):
+                        point = os.path.normpath(subvolume)
+            key = (device, point)
+            current = unique.get(key)
+            if current is None or cls._mount_priority(record, game_paths) < cls._mount_priority(current, game_paths):
+                unique[key] = record
+        return tuple(sorted(unique.values(), key=cls._record_sort_key))
+
+    @staticmethod
+    def _mount_priority(record: _MountRecord, game_paths: Sequence[Path]) -> tuple:
+        return (
+            -max((len(record.target.parts) for path in game_paths
+                  if Path(path).is_relative_to(record.target)), default=0),
+            record.target != Path.home(),
+            len(record.target.parts),
+            str(record.target),
+        )
+
+    @staticmethod
+    def _sandbox_mount(target: Path) -> bool:
+        if any(target.is_relative_to(root) for root in ("/app", "/run/host", "/usr", "/etc")):
+            return True
+        if target.name == "user-dirs.dirs" or target.is_relative_to(Path.home() / ".var/app"):
+            return True
+        try:
+            return target.is_file()
+        except OSError:
+            return False
 
     @staticmethod
     def _is_pseudo_filesystem(filesystem_name: str) -> bool:

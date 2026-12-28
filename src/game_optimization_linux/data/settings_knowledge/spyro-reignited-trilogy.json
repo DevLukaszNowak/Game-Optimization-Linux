@@ -1,0 +1,386 @@
+{
+  "schema_version": 1,
+  "id": "spyro-reignited-trilogy",
+  "name": "Spyro Reignited Trilogy",
+  "engine": "Unreal Engine 4",
+  "kind": "game",
+  "match": {
+    "steam_app_ids": [
+      "996580"
+    ],
+    "exe_names": [],
+    "engine": "Unreal Engine",
+    "known_game_only": true,
+    "engine_version": "4"
+  },
+  "config": {
+    "format": "unreal_ini",
+    "path_windows": "%LOCALAPPDATA%/Falcon/Saved/Config/WindowsNoEditor/GameUserSettings.ini",
+    "file_names": [
+      "GameUserSettings.ini"
+    ],
+    "notes": "Plain text INI. Only sg.ResolutionQuality is confirmed here for Spyro. Require an existing unique entry in [ScalabilityGroups]. Do not inject Engine.ini overrides."
+  },
+  "settings": [
+    {
+      "id": "sg_resolution_quality",
+      "label": "Resolution Scale",
+      "label_pl": "Skala rozdzielczości",
+      "category": "Resolution",
+      "category_pl": "Rozdzielczość",
+      "keys": {
+        "unreal_ini": [
+          "sg.ResolutionQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://steamcommunity.com/app/996580/discussions/0/1633040337743928581/",
+      "value_kind": "float",
+      "values": [
+        "50.000000",
+        "75.000000",
+        "100.000000"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Lower render resolution softens the 3D scene while keeping the HUD sharp.",
+        "description_pl": "Niższa rozdzielczość renderowania rozmywa scenę 3D. HUD pozostaje ostry."
+      },
+      "recommended": {
+        "gpu_bound": "75.000000"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://steamcommunity.com/app/996580/discussions/0/1633040337743928581/",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/",
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp"
+      ],
+      "manual": false,
+      "notes": "Use only the existing [ScalabilityGroups] entry. Values are example percentages."
+    },
+    {
+      "id": "sg_view_distance_quality",
+      "label": "View Distance Quality",
+      "label_pl": "Zasięg widzenia",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Distant objects appear later.",
+        "description_pl": "Odległe obiekty pojawiają się później."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true,
+      "notes": "sg.ViewDistanceQuality is an engine-level candidate only. Use the menu if available. Level 4 is not confirmed for Spyro."
+    },
+    {
+      "id": "sg_anti_aliasing_quality",
+      "label": "Anti-Aliasing Quality",
+      "label_pl": "Jakość wygładzania krawędzi",
+      "category": "Post-Processing",
+      "category_pl": "Postprocessing",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Edges can shimmer in motion.",
+        "description_pl": "Krawędzie mogą migotać w ruchu."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true,
+      "notes": "sg.AntiAliasingQuality is an engine-level candidate only. Use the menu if available. Level 4 is not confirmed for Spyro."
+    },
+    {
+      "id": "sg_shadow_quality",
+      "label": "Shadow Quality",
+      "label_pl": "Jakość cieni",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Shadows lose fine detail.",
+        "description_pl": "Cienie tracą drobne szczegóły."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true,
+      "notes": "sg.ShadowQuality is an engine-level candidate only. Use the menu if available. Level 4 is not confirmed for Spyro."
+    },
+    {
+      "id": "sg_texture_quality",
+      "label": "Texture Quality",
+      "label_pl": "Jakość tekstur",
+      "category": "VRAM",
+      "category_pl": "VRAM",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Surface textures look less detailed.",
+        "description_pl": "Na teksturach powierzchni widać mniej szczegółów."
+      },
+      "recommended": {
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true,
+      "notes": "sg.TextureQuality is an engine-level candidate only. Use the menu if available. Level 4 is not confirmed for Spyro."
+    },
+    {
+      "id": "sg_effects_quality",
+      "label": "Effects Quality",
+      "label_pl": "Jakość efektów",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Particles and spell effects can lose detail.",
+        "description_pl": "Efekty cząsteczkowe i zaklęcia mogą mieć mniej szczegółów."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true,
+      "notes": "sg.EffectsQuality is an engine-level candidate only. Use the menu if available. Level 4 is not confirmed for Spyro."
+    },
+    {
+      "id": "sg_foliage_quality",
+      "label": "Foliage Quality",
+      "label_pl": "Jakość roślinności",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Fewer plants may appear in outdoor areas.",
+        "description_pl": "Na otwartym terenie może pojawiać się mniej roślin."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/"
+      ],
+      "manual": true,
+      "notes": "sg.FoliageQuality is an engine-level candidate only. Use the menu if available. Level 4 is not confirmed for Spyro."
+    },
+    {
+      "id": "vsync_enabled",
+      "label": "VSync",
+      "label_pl": "Synchronizacja pionowa (VSync)",
+      "category": "Performance",
+      "category_pl": "Wydajność",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "On"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "VSync can prevent tearing but may add input latency.",
+        "description_pl": "VSync może zapobiec rozrywaniu obrazu i zwiększyć opóźnienie sterowania."
+      },
+      "recommended": {
+        "gpu_bound": "On",
+        "cpu_bound": "On"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://overclock3d.net/reviews/software/spyro-reignited-trilogy-pc-performance-analysis/8/",
+        "https://www.pcgamingwiki.com/wiki/Spyro_Reignited_Trilogy",
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/GameUserSettings.cpp"
+      ],
+      "manual": true,
+      "notes": "Use the menu. If animations break, try a 60 FPS cap. VSync alone may not give 60 FPS on a high-refresh display."
+    },
+    {
+      "id": "screen_percentage",
+      "label": "Screen Percentage",
+      "label_pl": "Skala rozdzielczości",
+      "category": "Resolution",
+      "category_pl": "Rozdzielczość",
+      "keys": {},
+      "keys_verified": false,
+      "key_source": null,
+      "value_kind": "float",
+      "values": [
+        "75",
+        "90",
+        "100"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Lower render resolution reduces sharpness.",
+        "description_pl": "Niższa rozdzielczość renderowania zmniejsza ostrość obrazu."
+      },
+      "recommended": {
+        "gpu_bound": "90"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://steamcommunity.com/app/996580/discussions/0/1633040337752980626/",
+        "https://steamcommunity.com/app/996580/discussions/0/1633040337743928581/",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference"
+      ],
+      "manual": true,
+      "notes": "Avoid stacking r.ScreenPercentage with sg.ResolutionQuality. Prefer the latter in this game."
+    }
+  ]
+}

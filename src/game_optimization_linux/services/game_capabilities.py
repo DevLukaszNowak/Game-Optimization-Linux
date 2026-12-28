@@ -111,7 +111,6 @@ def game_capabilities(
         launcher_config = _entry(False, "The game is not started by Heroic or Lutris")
         optimization = _entry(True)
         optiscaler = _entry(True)
-    mangohud = dict(optimization)
     tools: dict[str, Any] = {}
     pending = False
     if launcher_game and launcher_tools is not None:
@@ -119,16 +118,12 @@ def game_capabilities(
         # Flatpak launcher its own sandbox, not the host or GameOpti.
         tools = {name: dict(entry) for name, entry in launcher_tools.items()}
         pending = any(entry.get("pending") for entry in tools.values())
-        mango = tools.get("mangohud")
-        if mangohud["available"] and mango is not None and not mango.get("available"):
-            mangohud = _entry(False, str(mango.get("reason") or "MangoHud is not available"))
     return {
         "gameDirectory": directory,
         "executable": executable,
         "runner": runner,
         "launcherConfig": launcher_config,
         "optimization": optimization,
-        "mangohud": mangohud,
         "optiscaler": optiscaler,
         "tools": tools,
         "pending": pending,

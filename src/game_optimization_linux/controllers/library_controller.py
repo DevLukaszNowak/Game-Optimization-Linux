@@ -18,9 +18,11 @@ from ..models import (
     OptimizationProfile,
     ManualGameConfig,
     SizeScanStatus,
+    TaskStatus,
     TextureCompatibility,
 )
 from ..services import GameUpdateRecord, aggregate_library_compression
+from ..services.compression_engine import engine_for, engine_problem
 from .presenters import game_to_qml, settings_to_qml
 
 if TYPE_CHECKING:
@@ -275,7 +277,7 @@ class LibraryController:
         self._app._reload_tasks()
         self._app._reload_updates()
         self._app._reload_system_info()
-        self._app._emit_toast("Library was forgotten in Game Optimization", "success")
+        self._app._emit_toast("Library was forgotten in GameOpti", "success")
         return True
 
     def restoreIgnoredLibrary(self, library_path: str) -> bool:
@@ -303,7 +305,7 @@ class LibraryController:
         self._app._settings_model = updated_settings
         self._app._settings = settings_to_qml(updated_settings)
         self._app.settingsChanged.emit()
-        self._app._emit_toast("Library was restored in Game Optimization", "success")
+        self._app._emit_toast("Library was restored in GameOpti", "success")
         if not self._app._is_scanning:
             self._app.requestLibraryScan(
                 "restore_ignored_library",
@@ -907,6 +909,7 @@ class LibraryController:
         if hasattr(self, "_domain_games") and self._app._domain_games.get(game.id) != resolved:
             self._app._domain_games[game.id] = resolved
         presented = game_to_qml(resolved, **kwargs)
+        self._add_compression_engine(resolved, presented)
         effective_url = str(presented.get("effectiveArtworkUrl") or "")
         if self._app._effective_artwork_urls.get(game.id) != effective_url:
             self._app._effective_artwork_urls[game.id] = effective_url
@@ -918,6 +921,28 @@ class LibraryController:
                 "local_image" if effective_url else "placeholder_no_effective_url",
             )
         return presented
+
+    def _add_compression_engine(self, game: Game, presented: dict[str, Any]) -> None:
+        """Name the engine for this game and raise only real problems."""
+
+        squashfs = getattr(self._app, "_squashfs_controller", None)
+        engine = state = ""
+        missing: list[str] = []
+        if presented["libraryAvailable"]:
+            engine = engine_for(game, str(presented["filesystem"]))
+            available = getattr(self._app, "btrfsCompressionToolAvailable", None)
+            state, missing = engine_problem(engine, squashfs.tools if squashfs else {},
+                                            available() if available else True)
+        presented["compressionEngine"] = engine
+        presented["compressionEngineState"] = state
+        presented["compressionMissing"] = missing
+        if presented["status"] == GameStatus.READY.value and (
+            state in {"missing", "error"}
+            or game.last_task_status is TaskStatus.FAILED
+            or game.id in getattr(self, "_failed_task_games", ())
+            or (squashfs is not None and squashfs.has_problem(game, engine))
+        ):
+            presented["status"] = GameStatus.NEEDS_ATTENTION.value
 
     def _merge_unavailable_cached_games(
         self,
@@ -1373,6 +1398,24 @@ class LibraryController:
                 return value > 0
         return False
 
+    def _latest_failed_task_games(self) -> frozenset[str]:
+        """Games whose newest finished task failed."""
+
+        try:
+            tasks = self._app._task_service.list_tasks()
+        except Exception as error:
+            logger.warning("Could not read task history: %s", error)
+            return frozenset()
+        latest: dict[str, Any] = {}
+        for task in tasks:
+            if task.game_id and task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
+                previous = latest.get(task.game_id)
+                if previous is None or task.updated_at > previous.updated_at:
+                    latest[task.game_id] = task
+        return frozenset(
+            game_id for game_id, task in latest.items() if task.status is TaskStatus.FAILED
+        )
+
     def _reload_games(
         self,
         *,
@@ -1380,6 +1423,7 @@ class LibraryController:
         reason: str = "state_update",
     ) -> None:
         all_games = list(self._app._domain_games.values())
+        self._failed_task_games = self._latest_failed_task_games()
         compression_results = self._app._latest_compression_results()
         verification_results = self._app._latest_verification_results()
         show_tools = self._app._demo_mode or bool(

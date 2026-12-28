@@ -9,6 +9,7 @@ from typing import Any
 from PySide6.QtCore import Property, QCoreApplication, QLocale, QObject, QTranslator, Signal, Slot
 
 from .config import TRANSLATIONS_DIR
+from .services.remaster_text import set_language as set_remaster_language
 
 
 logger = logging.getLogger(__name__)
@@ -113,6 +114,7 @@ class TranslationManager(QObject):
         self._translator = candidate
         changed = code != self._language
         self._language = code
+        set_remaster_language(code)
         locale_name = next(
             item["locale"] for item in _LANGUAGES if item["code"] == code
         )

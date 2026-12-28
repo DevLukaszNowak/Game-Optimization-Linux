@@ -56,9 +56,9 @@ Item {
     function formatBytes(raw) {
         var bytes = Number(raw || 0)
         if (!isFinite(bytes) || bytes <= 0) return "0 B"
-        if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GiB"
-        if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MiB"
-        if (bytes >= 1024) return (bytes / 1024).toFixed(1) + " KiB"
+        if (bytes >= 1024 * 1024 * 1024) return App.I18n.decimal((bytes / (1024 * 1024 * 1024)).toFixed(2)) + " GiB"
+        if (bytes >= 1024 * 1024) return App.I18n.decimal((bytes / (1024 * 1024)).toFixed(1)) + " MiB"
+        if (bytes >= 1024) return App.I18n.decimal((bytes / 1024).toFixed(1)) + " KiB"
         return bytes + " B"
     }
     function levelLabel(level) {
@@ -251,7 +251,7 @@ Item {
         Label {
             visible: panel.busy && String(panel.recompression.operation) === "recompress"
             Layout.fillWidth: true
-            text: qsTr("%1 of %2 files, %3; current: %4; %5 s").arg(Number((panel.recompression.progress || {}).files || 0)).arg(Number((panel.recompression.progress || {}).totalFiles || 0)).arg(panel.formatBytes((panel.recompression.progress || {}).bytes)).arg(String((panel.recompression.progress || {}).currentFile || "")).arg(Number((panel.recompression.progress || {}).elapsed || 0))
+            text: qsTr("%1 of %2 files, %3; current: %4; %5 s").arg(Number((panel.recompression.progress || {}).files || 0)).arg(Number((panel.recompression.progress || {}).totalFiles || 0)).arg(panel.formatBytes((panel.recompression.progress || {}).bytes)).arg(String((panel.recompression.progress || {}).currentFile || "")).arg(App.I18n.decimal(Number((panel.recompression.progress || {}).elapsed || 0)))
                   + " " + qsTr("Cancel stops after the current file; processed files are not rolled back.")
             color: App.Theme.textSecondary; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WrapAnywhere
         }
@@ -267,7 +267,9 @@ Item {
                       + qsTr("before %1, after %2, freed %3").arg(panel.formatBytes((modelData.before || {}).physicalSize || (modelData.before || {}).allocatedSize))
                           .arg(modelData.after && modelData.after.physicalSize ? panel.formatBytes(modelData.after.physicalSize) : qsTr("not measured"))
                           .arg(modelData.measuredSavedBytes !== null && modelData.measuredSavedBytes !== undefined ? panel.formatBytes(modelData.measuredSavedBytes) : qsTr("not measured"))
-                      + " - " + qsTr("%1 recompressed, %2 without gain, %3 skipped, %4 s").arg(Number(modelData.compressed || 0)).arg(Number(modelData.noGain || 0)).arg(Number(modelData.skipped || 0)).arg(Number(modelData.seconds || 0))
+                      + " - " + qsTr("%1 recompressed, %2 without gain, %3 skipped, %4 s")
+                          .arg(Number(modelData.compressed || 0)).arg(Number(modelData.noGain || 0)).arg(Number(modelData.skipped || 0))
+                          .arg(App.I18n.decimal(Number(modelData.seconds || 0)))
                       + " - " + String(modelData.state)
                 color: App.Theme.textSecondary; font.pixelSize: App.Theme.fontCaption; wrapMode: Text.WordWrap
             }

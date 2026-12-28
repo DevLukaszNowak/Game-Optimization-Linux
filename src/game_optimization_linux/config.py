@@ -7,7 +7,8 @@ from pathlib import Path
 
 
 APP_NAME = "Game-Optimization-Linux"
-APP_VERSION = "2.5.0"
+APP_DISPLAY_NAME = "GameOpti"
+APP_VERSION = "2.7.0"
 APP_ID = "io.github.DevVoidPL.GameOptimizationLinux"
 ORGANIZATION_NAME = APP_NAME
 ORGANIZATION_DOMAIN = "game-optimization-linux.local"
@@ -69,7 +70,6 @@ UPDATE_DISPLAY_STATE_FILE = STATE_DIR / "update-display-v1.json"
 LOG_DIR = STATE_DIR / "logs"
 LOG_FILE = LOG_DIR / "game-optimization-linux.log"
 GAMES_CONFIG_DIR = CONFIG_DIR / "games"
-MANGOHUD_LOG_DIR = STATE_DIR / "mangohud-logs"
 OPTISCALER_DATA_DIR = DATA_DIR / "games"
 
 
@@ -78,6 +78,7 @@ __all__ = [
     "APP_ICON",
     "APP_ICON_SVG",
     "APP_ICON_VARIANTS",
+    "APP_DISPLAY_NAME",
     "APP_NAME",
     "APP_VERSION",
     "ANALYSIS_CACHE_FILE",
@@ -93,7 +94,6 @@ __all__ = [
     "BRANDING_DIR",
     "LOG_DIR",
     "LOG_FILE",
-    "MANGOHUD_LOG_DIR",
     "OPTISCALER_DATA_DIR",
     "LIBRARY_CACHE_FILE",
     "LOCAL_EXECUTABLE_CHOICES_FILE",

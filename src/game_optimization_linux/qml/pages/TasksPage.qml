@@ -120,12 +120,14 @@ Item {
 
             AppButton {
                 text: qsTr("Active")
-                kind: !page.historyMode ? "primary" : "secondary"
+                kind: "secondary"
+                checked: !page.historyMode
                 onClicked: page.historyMode = false
             }
             AppButton {
                 text: qsTr("History")
-                kind: page.historyMode ? "primary" : "secondary"
+                kind: "secondary"
+                checked: page.historyMode
                 onClicked: page.historyMode = true
             }
             Item { Layout.fillWidth: true }
@@ -141,7 +143,7 @@ Item {
                 Layout.fillWidth: true
                 label: qsTr("Active")
                 value: String(page.countWhere("active"))
-                symbol: "↻"
+                iconSource: App.UiIcons.actionRefresh
                 tone: App.Theme.info
             }
 
@@ -149,7 +151,7 @@ Item {
                 Layout.fillWidth: true
                 label: qsTr("Queued")
                 value: String(page.countWhere("queued"))
-                symbol: "⋯"
+                iconSource: App.UiIcons.sidebarTasks
                 tone: App.Theme.warning
             }
 
@@ -157,7 +159,7 @@ Item {
                 Layout.fillWidth: true
                 label: qsTr("Completed")
                 value: String(page.countWhere("completed"))
-                symbol: "✓"
+                iconSource: App.UiIcons.statusSuccess
                 tone: App.Theme.success
             }
 
@@ -165,7 +167,7 @@ Item {
                 Layout.fillWidth: true
                 label: qsTr("Failed")
                 value: String(page.countWhere("failed"))
-                symbol: "!"
+                iconSource: App.UiIcons.actionCancel
                 tone: App.Theme.danger
             }
         }
@@ -204,7 +206,7 @@ Item {
                             qsTr("Cancel task?"),
                             readOnly
                             ? qsTr("“%1” will stop at its current progress. No game files are affected.").arg(taskName)
-                            : qsTr("“%1” will stop after the active helper exits. Files already processed stay valid and Game Optimization will verify the partial result.").arg(taskName),
+                            : qsTr("“%1” will stop after the active helper exits. Files already processed stay valid and GameOpti will verify the partial result.").arg(taskName),
                             qsTr("Cancel task"),
                             true,
                             taskId)
@@ -218,9 +220,12 @@ Item {
 
             EmptyState {
                 objectName: "emptyTasksState"
-                anchors.fill: parent
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: implicitHeight
                 visible: stableTaskModel.count === 0
-                symbol: "↻"
+                iconSource: App.UiIcons.sidebarTasks
                 title: page.historyMode ? qsTr("No task history") : qsTr("No active tasks")
                 message: page.historyMode
                          ? qsTr("Completed, failed, cancelled and interrupted tasks will appear here.")

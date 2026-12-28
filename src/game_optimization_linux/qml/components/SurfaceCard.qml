@@ -21,8 +21,8 @@ Pane {
                 return App.Theme.surfaceHover
             return control.elevated ? App.Theme.surfaceRaised : App.Theme.surface
         }
-        border.width: control.selected ? 2 : 1
-        border.color: control.selected ? App.Theme.accent : App.Theme.border
+        border.width: 1
+        border.color: control.selected ? App.Theme.borderStrong : App.Theme.border
         Behavior on color { ColorAnimation { duration: App.Theme.animationFast } }
         Behavior on border.color { ColorAnimation { duration: App.Theme.animationFast } }
     }

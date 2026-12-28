@@ -16,6 +16,8 @@ from game_optimization_linux.models import (
     SystemSnapshot,
 )
 
+from game_optimization_linux.models.game_analysis import DiagnosisFinding
+
 
 _ALIASES = {
     "fps": ("fps", "framerate"),
@@ -38,6 +40,7 @@ _ALIASES = {
 
 _WINDOW_SECONDS = 10.0
 _MIN_WINDOW_SAMPLES = 30
+SATURATED_CORE = 90.0  # percent, average of the busiest core in every half second
 _MIN_SEGMENT_SAMPLES = 100
 _MIN_SEGMENT_SECONDS = 10.0
 _MIN_REPRESENTATIVE_SHARE = 0.20
@@ -68,6 +71,80 @@ def _percentile(values: Iterable[float], fraction: float) -> float | None:
     return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
 
 
+def _recorded_diagnosis_readings(rows: list[dict[str, float]]) -> dict[str, float]:
+    readings = {}
+    for used, total, key in (
+        ("ram", "ramTotalMb", "ramUsedPercent"),
+        ("vram", "vramTotalMb", "vramUsedPercent"),
+    ):
+        fractions = [100 * row[used] / row[total] for row in rows
+                     if used in row and row.get(total, 0) > 0]
+        if fractions:
+            readings[key] = fmean(fractions)
+
+    swap = [row["swapUsedMb"] for row in rows if "swapUsedMb" in row]
+    if len(swap) >= 10:
+        sample_count = min(len(swap) // 2, 5)
+        readings["swapGrowthMb"] = median(swap[-sample_count:]) - median(swap[:sample_count])
+
+    loaded = [row for row in rows if "gpuLimit" in row and row.get("gpu", 0) >= 85]
+    if loaded:
+        readings["gpuLimitSamples"] = len(loaded)
+    if len(loaded) >= 5:
+        normal_clocks = [row["gpu_clock"] for row in loaded
+                         if row["gpuLimit"] == 0 and row.get("gpu_clock", 0) > 0]
+        for name, reason in (("Thermal", 1), ("Power", 2)):
+            limited = [row for row in loaded if row["gpuLimit"] == reason]
+            if len(limited) < 3:
+                continue
+            readings[f"gpu{name}LimitShare"] = len(limited) / len(loaded)
+            limited_clocks = [row["gpu_clock"] for row in limited if row.get("gpu_clock", 0) > 0]
+            if len(normal_clocks) >= 3 and len(limited_clocks) >= 3:
+                readings[f"gpu{name}ClockDropPercent"] = (
+                    100 * (1 - median(limited_clocks) / median(normal_clocks))
+                )
+    vram_hitch_ratio = _vram_hitch_ratio(rows)
+    if vram_hitch_ratio is not None:
+        readings["vramHitchRatio"] = vram_hitch_ratio
+    return readings
+
+
+def _vram_hitch_ratio(rows: list[dict[str, float]]) -> float | None:
+    if not rows:
+        return None
+    windows: dict[int, list[dict[str, float]]] = {}
+    start = rows[0]["time"]
+    for row in rows:
+        windows.setdefault(int((row["time"] - start) // _WINDOW_SECONDS), []).append(row)
+    roomy, crowded = [], []
+    for window in windows.values():
+        memory = [row for row in window if row.get("vramTotalMb", 0) > 0
+                  and "vram" in row and "gameVramMb" in row]
+        if len(memory) < 5 or window[-1]["time"] - window[0]["time"] < 8:
+            continue
+        occupancy = median(row["vram"] / row["vramTotalMb"] for row in memory)
+        game_share = median(row["gameVramMb"] / row["vramTotalMb"] for row in memory)
+        if occupancy > 0.80 and (occupancy < 0.95 or game_share < 0.50):
+            continue
+        frametimes = [row["frametime"] for row in window]
+        median_frame = median(frametimes)
+        p99 = _percentile(frametimes, 0.99)
+        if p99 is not None and median_frame > 0:
+            (roomy if occupancy <= 0.80 else crowded).append(p99 / median_frame)
+    if len(roomy) >= 2 and len(crowded) >= 2:
+        crowded_tail = median(crowded)
+        if crowded_tail >= 1.7:
+            return crowded_tail / median(roomy)
+    return None
+
+
+def _read_capture(source: Path) -> dict[str, str]:
+    if source.suffix.lower() != ".gobench":
+        return {}
+    from .gobench import read_capture
+    return read_capture(source)
+
+
 class MangoHudLogParser:
     def read_samples(self, path: Path) -> tuple[Path, list[dict[str, float]]]:
         """All logged rows with a frame value, normalized (MB, seconds)."""
@@ -75,6 +152,9 @@ class MangoHudLogParser:
         source = path.resolve(strict=True)
         if not source.is_file() or source.stat().st_size > 128 * 1024 * 1024:
             raise ValueError("MangoHud log is not a supported file")
+        if source.suffix.lower() == ".gobench":
+            from .gobench import read
+            return source, read(source)
         lines = source.read_text(encoding="utf-8-sig", errors="replace").splitlines()
         header_index, delimiter = self._header(lines)
         if header_index is None:
@@ -141,9 +221,21 @@ class MangoHudLogParser:
     def parse(self, path: Path) -> PerformanceMeasurement:
         source, samples = self.read_samples(path)
         headings = {key: key for key in _ALIASES}
-        selected, representative, selection_reasons = self._representative_samples(
-            samples
-        )
+        readings = {}
+        if source.suffix.lower() == ".gobench":
+            from .measured_optimization.metrics import trimmed, summarize
+            selected = trimmed(samples)
+            representative = len(selected) >= _MIN_SEGMENT_SAMPLES
+            selection_reasons = ()
+            metrics = summarize(source, samples)
+            readings = {key: value for key, value in metrics.values.items() if value is not None
+                        and key in {"gpuHotspotC", "vramTemperatureC", "gpuFanRpm", "gpuFanPercent", "memoryClockMhz",
+                                    "gameCpuPercent", "gameRamMb", "gameVramMb", "busiestCorePercent", "cpuTempC", "gpuClockMhz",
+                                    "cpuClockMhz", "cpuPowerW", "gpuPowerW", "stuttersPerMinute"}}
+            readings.update(_recorded_diagnosis_readings(
+                [sample for sample in selected if sample.get("frametime", 0) > 0]))
+        else:
+            selected, representative, selection_reasons = self._representative_samples(samples)
         paired = [
             sample
             for sample in selected
@@ -167,7 +259,7 @@ class MangoHudLogParser:
         if total_samples < 100:
             limitations.append("Fewer than 100 performance samples were recorded")
         for key, label in (("cpu", "CPU"), ("gpu", "GPU"), ("ram", "RAM"), ("vram", "VRAM")):
-            if not rows[key]:
+            if not rows[key] and source.suffix != ".gobench":
                 limitations.append(f"{label} utilization was not present in the MangoHud log")
         core_complete = bool(fps and frametimes and rows["cpu"] and rows["gpu"])
         if not representative:
@@ -182,7 +274,7 @@ class MangoHudLogParser:
             else "low"
         )
         return PerformanceMeasurement(
-            source_path=str(source),
+            source_path=str(source), readings=readings,
             samples=used_samples,
             duration_seconds=duration,
             average_fps=(1000.0 / fmean(frametimes)) if frametimes else None,
@@ -210,6 +302,7 @@ class MangoHudLogParser:
             p95_fps=_percentile(fps, 0.95),
             p99_fps=_percentile(fps, 0.99),
             median_frametime_ms=median(frametimes) if frametimes else None,
+            capture=_read_capture(source),
         )
 
     def _representative_samples(
@@ -435,9 +528,10 @@ class FrameRateAnalyzer:
         if cpu is not None and cpu < 92:
             confidence += 0.04
             evidence.append(f"Total CPU load averaged {cpu:.1f}%")
-            limitations.append(
-                "Total CPU utilization cannot exclude a single-thread bottleneck"
-            )
+            if measurement.readings.get("busiestCorePercent", 100.0) >= SATURATED_CORE:
+                limitations.append(
+                    "Total CPU utilization cannot exclude a single-thread bottleneck"
+                )
         elif cpu is None:
             limitations.append("CPU utilization is unavailable")
 
@@ -490,107 +584,174 @@ class BottleneckAnalyzer:
         system: SystemSnapshot,
         *,
         target_fps: int | None = None,
+        frame_rate: FrameRateAnalysis | None = None,
     ) -> BottleneckAnalysis:
-        if (
-            measurement is None
-            or not measurement.available
-            or measurement.quality == "low"
-        ):
+        if measurement is None or not measurement.available:
             limitations = (
                 measurement.limitations
                 if measurement is not None and measurement.limitations
-                else ("A MangoHud baseline with FPS, frametime, CPU and GPU metrics is required",)
+                else ("A baseline with FPS, frametime, CPU and GPU metrics is required",)
             )
-            return BottleneckAnalysis(
-                "insufficient_data",
-                0.0,
-                (),
-                limitations,
-            )
-        evidence: list[str] = []
-        limitations: list[str] = list(measurement.limitations)
-        quality_factor = {"high": 1.0, "medium": 0.95, "low": 0.55}.get(
-            measurement.quality, 0.55
-        )
+            return BottleneckAnalysis("insufficient_data", 0.0, (), limitations)
+
+        findings: list[DiagnosisFinding] = []
+        limitations = list(measurement.limitations)
+        quality = {"high": 1.0, "medium": 0.95}.get(measurement.quality, 0.55)
+
+        def add(finding_id, severity, confidence, evidence=(), actions=(), missing=(), *, explanation=None):
+            findings.append(DiagnosisFinding(
+                finding_id, severity, confidence * quality, tuple(evidence),
+                explanation or finding_id + "_explanation", actions, missing,
+            ))
+
         gpu = measurement.gpu_usage_percent
         cpu = measurement.cpu_usage_percent
-        avg = measurement.average_fps
-        below_target = bool(target_fps and avg is not None and avg < target_fps * 0.92)
-        vram_fraction = (
-            measurement.vram_used_mb / (system.vram_gb * 1024)
-            if measurement.vram_used_mb is not None and system.vram_gb
-            else None
-        )
-        ram_fraction = (
-            measurement.ram_used_mb / (system.ram_gb * 1024)
-            if measurement.ram_used_mb is not None and system.ram_gb
-            else None
-        )
-        average_frametime = measurement.average_frametime_ms
-        p95_frametime = measurement.p95_frametime_ms
-        p99_frametime = measurement.p99_frametime_ms
-        p95_ratio = (
-            p95_frametime / average_frametime
-            if p95_frametime is not None and average_frametime else None
-        )
-        p99_ratio = (
-            p99_frametime / average_frametime
-            if p99_frametime is not None and average_frametime else None
-        )
-        low_ratio = (
-            measurement.one_percent_low_fps / avg
-            if measurement.one_percent_low_fps is not None and avg else None
-        )
-        pacing = bool(
-            p99_ratio is not None
-            and (
-                (low_ratio is not None and low_ratio < 0.70 and p99_ratio > 1.45)
-                or (
-                    p95_ratio is not None
-                    and p95_ratio > 1.35
-                    and p99_ratio > 1.70
-                )
-            )
-        )
-        if vram_fraction is not None and vram_fraction >= 0.90:
-            evidence.append(f"VRAM use reached {vram_fraction * 100:.0f}% of detected capacity")
-            if gpu is not None:
-                evidence.append(f"GPU load averaged {gpu:.1f}%")
-            return BottleneckAnalysis("vram_pressure", 0.88 * quality_factor, tuple(evidence), tuple(limitations))
-        if ram_fraction is not None and ram_fraction >= 0.88:
-            evidence.append(f"RAM use reached {ram_fraction * 100:.0f}% of detected capacity")
-            return BottleneckAnalysis("ram_pressure", 0.82 * quality_factor, tuple(evidence), tuple(limitations))
-        if gpu is not None and gpu >= 95 and (cpu is None or cpu <= 85):
-            evidence.append(f"GPU load averaged {gpu:.1f}% across the representative segment")
+        readings = measurement.readings
+        core = readings.get("busiestCorePercent")
+        fps = measurement.average_fps
+        below_target = bool(target_fps and fps is not None and fps < target_fps * 0.92)
+        frame_rate = frame_rate or FrameRateAnalyzer().analyze(measurement, system)
+
+        gpu_bound = gpu is not None and gpu >= 95
+        few_core_limit = core is not None and core >= SATURATED_CORE and gpu is not None and gpu < 88
+        if gpu_bound:
+            evidence = [f"GPU load averaged {gpu:.1f}% across the representative segment"]
             if below_target:
                 evidence.append("The measured FPS also missed the configured target")
+            add("gpu_bottleneck", "warning", 0.88, evidence, ("reduce_gpu_settings",))
+            cpu_evidence = []
+            if core is not None and core >= SATURATED_CORE:
+                cpu_evidence.append(f"The busiest processor core averaged {core:.1f}%")
+            if cpu is not None and cpu >= 90:
+                cpu_evidence.append(f"Total CPU load averaged {cpu:.1f}%")
+            if cpu_evidence:
+                add("cpu_bottleneck", "warning", 0.60, cpu_evidence, ("reduce_cpu_settings",),
+                    ("game_thread_load_missing",),
+                    explanation="The processor was also heavily loaded, so it may limit performance too.")
+        elif few_core_limit:
+            evidence = [f"The busiest processor core averaged {core:.1f}%", f"GPU load averaged {gpu:.1f}%"]
             if cpu is not None:
-                evidence.append(f"CPU load averaged {cpu:.1f}%")
-            return BottleneckAnalysis("gpu_bottleneck", 0.88 * quality_factor, tuple(evidence), tuple(limitations))
-        if cpu is not None and cpu >= 90 and (gpu is None or gpu < 85) and below_target:
-            evidence.append(f"Total CPU load averaged {cpu:.1f}% while GPU load was not saturated")
-            if gpu is not None:
-                evidence.append(f"GPU load averaged {gpu:.1f}%")
-            limitations.append(
-                "Per-thread CPU utilization is unavailable, so CPU-bound confidence is limited"
+                evidence.append(f"Total CPU load averaged {cpu:.1f}%")
+            add("cpu_bottleneck", "warning", 0.80, evidence,
+                ("reduce_cpu_settings", "try_stable_fps_cap"),
+                ("game_thread_load_missing",))
+        elif cpu is not None and cpu >= 90 and below_target and gpu is not None and gpu < 85:
+            add("cpu_bottleneck", "warning", 0.60, (f"Total CPU load averaged {cpu:.1f}%",),
+                ("reduce_cpu_settings", "check_background_apps"), ("game_thread_load_missing",),
+                explanation="total_cpu_load_explanation")
+
+        if frame_rate.state == "likely_capped" and not any(
+            finding.id == "cpu_bottleneck" for finding in findings
+        ):
+            add("frame_limit", "info", min(frame_rate.confidence, 0.75), frame_rate.evidence,
+                ("check_frame_limit",), ("active_frame_limit_missing",))
+
+        primary = findings[0] if findings and findings[0].id in {"gpu_bottleneck", "cpu_bottleneck"} else None
+        for reason, finding_id, action in (
+            ("Thermal", "gpu_thermal_limit", "check_gpu_cooling"),
+            ("Power", "gpu_power_limit", "check_gpu_power"),
+        ):
+            share = readings.get(f"gpu{reason}LimitShare", 0)
+            if share < 0.20:
+                continue
+            evidence = [f"GPU limit reported in {share * 100:.0f}% of high-load samples"]
+            drop = readings.get(f"gpu{reason}ClockDropPercent", 0)
+            if drop >= 10:
+                evidence.append(f"GPU clock was {drop:.0f}% lower with the limit active")
+            if reason == "Thermal" and measurement.gpu_temperature_c is not None:
+                evidence.append(f"GPU temperature averaged {measurement.gpu_temperature_c:.0f} °C")
+            if reason == "Power" and readings.get("gpuPowerW") is not None:
+                evidence.append(f"GPU power averaged {readings['gpuPowerW']:.0f} W")
+            add(finding_id, "warning", 0.90 if drop >= 10 else 0.75, evidence, (action,))
+
+        pacing_evidence = self._pacing_evidence(measurement)
+        if pacing_evidence:
+            causes = {finding.id for finding in findings}
+            explanation = (
+                "pacing_with_limits_explanation"
+                if causes & {"gpu_bottleneck", "cpu_bottleneck", "gpu_thermal_limit", "gpu_power_limit"}
+                else "frame_pacing_problem_explanation"
             )
-            return BottleneckAnalysis("cpu_bottleneck", 0.55 * quality_factor, tuple(evidence), tuple(limitations))
-        if pacing:
-            if p99_frametime is not None and average_frametime is not None:
-                evidence.append(
-                    f"99th percentile frametime was {p99_frametime:.1f} ms versus a {average_frametime:.1f} ms average"
-                )
-            if low_ratio is not None and measurement.one_percent_low_fps is not None:
-                evidence.append(
-                    f"1% low was {measurement.one_percent_low_fps:.1f} FPS versus a {avg:.1f} FPS average"
-                )
-            return BottleneckAnalysis("frame_pacing_problem", 0.82 * quality_factor, tuple(evidence), tuple(limitations))
-        if gpu is None or cpu is None:
+            action = "try_stable_fps_cap" if (primary and primary.id == "gpu_bottleneck") else "repeat_same_scene"
+            add("frame_pacing_problem", "warning", 0.86, pacing_evidence, (action,), explanation=explanation)
+            if primary is None:
+                primary = findings[-1]
+        if primary is None:
+            # A reported hardware limit must not hide behind "balanced" or missing data.
+            primary = next((
+                finding for finding in findings
+                if finding.id in {"gpu_thermal_limit", "gpu_power_limit"}
+            ), None)
+
+        if pacing_evidence:
+            vram_hitch_ratio = readings.get("vramHitchRatio", 0)
+            if vram_hitch_ratio >= 1.5:
+                add("vram_pressure", "warning", 0.55,
+                    ("vram_hitch_correlation",),
+                    ("test_lower_textures",), ("vram_eviction_missing",))
+            vram_percent = readings.get("vramUsedPercent")
+            if vram_percent is None and system.vram_gb and measurement.vram_used_mb is not None:
+                vram_percent = 100 * measurement.vram_used_mb / (system.vram_gb * 1024)
+            ram_percent = readings.get("ramUsedPercent")
+            if ram_percent is not None and ram_percent >= 90 and readings.get("swapGrowthMb", 0) >= 128:
+                add("ram_pressure", "warning", 0.65,
+                    (f"RAM use averaged {ram_percent:.0f}% of detected capacity",
+                     f"Swap use grew by {readings['swapGrowthMb']:.0f} MiB"),
+                    ("check_background_apps",), ("memory_stalls_missing",))
+            if vram_percent is not None and vram_percent >= 90 and vram_hitch_ratio < 1.5:
+                add("vram_occupancy", "limitation", 0.0,
+                    (f"VRAM use averaged {vram_percent:.0f}% of detected capacity",),
+                    ("test_lower_textures",), ("vram_eviction_missing",))
+
+
+        missing = []
+        if gpu is None:
+            missing.append("gpu_load_missing")
+        if core is None and (gpu is None or gpu < 88):
+            missing.append("busiest_core_missing")
+        if pacing_evidence:
+            missing.extend(("memory_stalls_missing", "disk_wait_missing", "shader_events_missing"))
+            if not readings.get("gpuLimitSamples"):
+                missing.append("gpu_limit_data_missing")
+        if missing:
+            add("diagnosis_data_missing", "limitation", 0.0, missing=tuple(missing))
+
+        if primary:
+            return BottleneckAnalysis(primary.id, primary.confidence, primary.evidence,
+                                      tuple(limitations), tuple(findings))
+        if gpu is None or (core is None and frame_rate.state != "likely_capped"):
             limitations.append("CPU or GPU utilization is missing from the log")
-        if vram_fraction is None:
-            limitations.append("VRAM pressure could not be calculated")
-        evidence.append("The available metrics do not show one dominant saturated resource")
-        return BottleneckAnalysis("balanced", 0.72 * quality_factor, tuple(evidence), tuple(limitations))
+            return BottleneckAnalysis("insufficient_data", 0.0, (), tuple(limitations), tuple(findings))
+        return BottleneckAnalysis(
+            "balanced", 0.72 * quality,
+            ("The available metrics do not show one dominant saturated resource",),
+            tuple(limitations), tuple(findings),
+        )
+
+    @staticmethod
+    def _pacing_evidence(measurement: PerformanceMeasurement) -> tuple[str, ...]:
+        average = measurement.average_frametime_ms
+        p95 = measurement.p95_frametime_ms
+        p99 = measurement.p99_frametime_ms
+        fps = measurement.average_fps
+        low = measurement.one_percent_low_fps
+        stutters = measurement.readings.get("stuttersPerMinute")
+        duration = measurement.selected_duration_seconds or measurement.duration_seconds or 0
+        low_and_tail = bool(fps and low is not None and low / fps < 0.70
+                            and average and p99 is not None and p99 / average > 1.45)
+        long_tail = bool(average and p95 is not None and p99 is not None
+                         and p95 / average > 1.35 and p99 / average > 1.70)
+        repeated_stutters = stutters is not None and stutters >= 12 and stutters * duration / 60 >= 3
+        if not (low_and_tail or long_tail or repeated_stutters):
+            return ()
+        evidence = []
+        if average and p99 is not None:
+            evidence.append(f"99th percentile frametime was {p99:.1f} ms versus a {average:.1f} ms average")
+        if fps and low is not None:
+            evidence.append(f"1% low was {low:.1f} FPS versus a {fps:.1f} FPS average")
+        if stutters is not None:
+            evidence.append(f"{stutters:.0f} stutters per minute were recorded")
+        return tuple(evidence)
 
 
 def compare_measurements(
@@ -601,6 +762,8 @@ def compare_measurements(
     after_frame_rate: FrameRateAnalysis | None = None,
 ) -> PerformanceComparison:
     evidence: list[str] = []
+    if before.recorder != after.recorder:
+        return PerformanceComparison("insufficient_data", ("Record both sessions with the same recorder.",), False)
     if not before.available or not after.available:
         return PerformanceComparison(
             "insufficient_data",

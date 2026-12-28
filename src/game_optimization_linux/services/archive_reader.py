@@ -13,8 +13,6 @@ import tempfile
 from typing import Final
 from zipfile import BadZipFile, ZipFile, ZipInfo, is_zipfile
 
-import py7zr
-
 
 MAX_ARCHIVE_FILES: Final = 4096
 MAX_ARCHIVE_BYTES: Final = 4 * 1024**3
@@ -222,6 +220,8 @@ class SevenZipArchiveReader(ArchiveReader):
     format_name = "7Z"
 
     def _verify_format(self) -> None:
+        import py7zr
+
         try:
             matches = self.path.suffix.casefold() == ".7z" and py7zr.is_7zfile(self.path)
         except OSError as error:
@@ -230,6 +230,8 @@ class SevenZipArchiveReader(ArchiveReader):
             raise ArchiveReadError("file extension and archive format do not match 7z")
 
     def _read_entries(self) -> tuple[ArchiveEntry, ...]:
+        import py7zr
+
         try:
             with py7zr.SevenZipFile(
                 self.path, "r", max_extract_size=MAX_ARCHIVE_BYTES
@@ -306,6 +308,8 @@ class SevenZipArchiveReader(ArchiveReader):
             )
 
     def _extract_validated(self, destination: Path) -> None:
+        import py7zr
+
         # Always decode into a private sibling directory first. The target is
         # populated only after the result exactly matches the prevalidated
         # entry list, regardless of whether py7zr or the bundled BCJ2-capable

@@ -37,7 +37,7 @@ STEAM_RUNTIMES = {
 }
 # Per-game GameOpti files whose content defines the launch configuration.
 CONFIG_FILES = (
-    "optimization.json", "mangohud.json", "MangoHud.conf", "proton-tweaks.json",
+    "optimization.json", "proton-tweaks.json",
     "gpu-memory.json", "optiscaler.json", "custom-launch.json",
     "post-processing.json", "frame-generation.json", "scope.json",
 )
@@ -278,7 +278,7 @@ class RunFingerprint:
 
         hardware = self.hardware
         return {
-            "key": self.key,
+            "key": self.key, "recorder": "VerseHUD",
             "build": self.build or (self.executable.get("partialSha256") or UNKNOWN),
             "gpu": hardware.get("gpu", UNKNOWN), "cpu": hardware.get("cpu", UNKNOWN),
             "vramGb": hardware.get("vramGb"), "driver": hardware.get("driver", UNKNOWN),

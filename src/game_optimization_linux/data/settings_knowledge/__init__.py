@@ -1,0 +1,1 @@
+"""JSON knowledge base for per-game graphics settings analysis."""

@@ -44,8 +44,15 @@ Item {
     readonly property string automaticMethod: !gameId ? ""
         : squashfsManaged && !squashfsReason ? "squashfs"
         : !btrfsReason ? "btrfs"
-        : !squashfsReason ? "squashfs" : ""
+        : filesystemKey !== "btrfs" && !squashfsReason ? "squashfs" : ""
     property string methodPreference: "auto"
+    property bool resultsOpen: false
+    // SquashFS requirements matter only when the user asks for it or native Btrfs cannot be used.
+    property bool squashfsRequested: false
+    // The manual engine choice stays folded away while Auto works.
+    property bool methodOpen: false
+    readonly property bool showSquashfsHelp: squashfsRequested || methodPreference === "squashfs"
+                                             || squashfsManaged || btrfsReason !== ""
     readonly property string effectiveMethod: methodPreference === "auto" ? automaticMethod
         : methodReason(methodPreference) === "" ? methodPreference : ""
     readonly property bool nativeBtrfs: effectiveMethod === "btrfs"
@@ -82,11 +89,9 @@ Item {
             if (squashfsPending)
                 return qsTr("Checking Steam library support…")
             const filesystem = status.filesystem || filesystemKey
-            if (filesystem === "xfs")
-                return qsTr("The writable library workflow is unverified on XFS.")
             if (filesystem === "btrfs" && status.supported !== true)
                 return qsTr("The writable library workflow is unverified on Btrfs.")
-            if (filesystem && !["unknown", "ext4", "btrfs"].includes(filesystem))
+            if (filesystem && !["unknown", "ext4", "xfs", "btrfs"].includes(filesystem))
                 return qsTr("SquashFS libraries are unsupported on %1.").arg(filesystem)
         }
         if ((status.missing || []).length)
@@ -112,6 +117,8 @@ Item {
 
     function resetMethod() {
         methodPreference = "auto"
+        squashfsRequested = false
+        methodOpen = false
         preparedPlan = ({})
         methodChoice.closeMenu()
     }
@@ -135,6 +142,9 @@ Item {
                                                      && selectedBenchmarkProjection.lowBenefit === true)
     readonly property var compsize: report && typeof report.compsize === "object"
                                             ? report.compsize : ({})
+    // Why the exact measurement is missing; empty after a successful one.
+    readonly property string measurementReason: String(measurementValue(
+        verificationMeasurement, ["measurementError", "measurement_error"], ""))
     readonly property var btrfsDu: report && typeof report.btrfs_du === "object"
                                           ? report.btrfs_du
                                           : report && typeof report.btrfsDu === "object"
@@ -306,7 +316,7 @@ Item {
         { "key": "Fast", "name": qsTr("Fast"), "level": "zstd:1", "description": qsTr("Prioritizes speed with lower CPU use.") },
         { "key": "Balanced", "name": qsTr("Balanced"), "level": "zstd:3", "description": qsTr("Recommended balance of time and estimated savings.") },
         { "key": "Maximum", "name": qsTr("Maximum"), "level": "zstd:9", "description": qsTr("Uses more CPU for a potentially small additional gain.") },
-        { "key": "Auto", "name": qsTr("Auto"), "level": qsTr("automatic"), "description": qsTr("Chooses between levels 1, 3, 6 and 9 from measured samples.") }
+        { "key": "Auto", "name": qsTr("Auto", "compression level"), "level": "", "description": qsTr("Chooses between levels 1, 3, 6 and 9 from measured samples.") }
     ]
 
     Component.onCompleted: applyDefaultProfile()
@@ -569,7 +579,7 @@ Item {
             unit++
         }
         var digits = unit === 0 ? 0 : bytes >= 100 ? 0 : bytes >= 10 ? 1 : 2
-        return bytes.toFixed(digits) + " " + units[unit]
+        return App.I18n.decimal(bytes.toFixed(digits) + " " + units[unit])
     }
 
     function formatRange(low, high) {
@@ -795,7 +805,7 @@ Item {
         var sharingLine = sharedState === "detected"
                 ? qsTr("Warning: shared extents are present. Recompression breaks sharing for processed data; Snapper snapshots may retain the old extents, so filesystem usage may temporarily grow by up to %1 and free space may not increase until snapshots expire.")
                     .arg(formatBytes(sharedGrowth))
-                : qsTr("No shared extents were detected by the analysis. Game Optimization will recheck each file immediately before recompression.")
+                : qsTr("No shared extents were detected by the analysis. GameOpti will recheck each file immediately before recompression.")
         var lines = [
             qsTr("Game: %1").arg(String(plan.gameName || plan.game_name
                                        || value(["name"], qsTr("Unknown game")))),
@@ -985,48 +995,11 @@ Item {
 
                         LabeledValue {
                             Layout.fillWidth: true
+                            // The game header already names a known filesystem.
+                            visible: !tab.libraryAvailable || tab.gameFilesystem === ""
                             label: qsTr("Detected filesystem")
                             value: !tab.libraryAvailable ? qsTr("Library unavailable")
                                    : tab.gameFilesystem || qsTr("Unknown")
-                        }
-
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 3
-
-                            Label {
-                                text: qsTr("Compression method")
-                                color: App.Theme.textMuted
-                                font.pixelSize: App.Theme.fontCaption
-                            }
-
-                            AppComboBox {
-                                id: methodChoice
-                                objectName: "compressionMethodChoice"
-                                menuObjectName: "compressionMethodPopup"
-                                Layout.fillWidth: true
-                                Accessible.name: qsTr("Compression method")
-                                model: tab.methodOptions.map(function(method) {
-                                    return tab.methodReason(method)
-                                        ? qsTr("%1 (unavailable)").arg(tab.methodName(method))
-                                        : tab.methodName(method)
-                                })
-                                optionEnabled: function(index) {
-                                    return tab.methodReason(tab.methodOptions[index]) === ""
-                                }
-                                onActivated: function(index) {
-                                    const method = tab.methodOptions[index] || "auto"
-                                    if (tab.methodReason(method))
-                                        currentIndex = tab.methodOptions.indexOf(tab.methodPreference)
-                                    else
-                                        tab.methodPreference = method
-                                }
-                                Binding {
-                                    target: methodChoice
-                                    property: "currentIndex"
-                                    value: tab.methodOptions.indexOf(tab.methodPreference)
-                                }
-                            }
                         }
 
                         LabeledValue {
@@ -1040,11 +1013,63 @@ Item {
                         }
                     }
 
+                    AppButton {
+                        objectName: "compressionMethodToggle"
+                        compact: true
+                        kind: "ghost"
+                        text: (tab.methodOpen ? "\u25BE " : "\u25B8 ") + qsTr("Change compression engine")
+                        onClicked: tab.methodOpen = !tab.methodOpen
+                    }
+
+                    ColumnLayout {
+                        visible: tab.methodOpen
+                        Layout.fillWidth: true
+                        spacing: 3
+
+                        Label {
+                            text: qsTr("Compression method")
+                            color: App.Theme.textMuted
+                            font.pixelSize: App.Theme.fontCaption
+                        }
+
+                        AppComboBox {
+                            id: methodChoice
+                            objectName: "compressionMethodChoice"
+                            menuObjectName: "compressionMethodPopup"
+                            Layout.fillWidth: true
+                            Accessible.name: qsTr("Compression method")
+                            model: tab.methodOptions.map(function(method) {
+                                return tab.methodReason(method)
+                                    ? qsTr("%1 (unavailable)").arg(tab.methodName(method))
+                                    : tab.methodName(method)
+                            })
+                            optionEnabled: function(index) {
+                                return tab.methodReason(tab.methodOptions[index]) === ""
+                            }
+                            onActivated: function(index) {
+                                const method = tab.methodOptions[index] || "auto"
+                                tab.squashfsRequested = method === "squashfs"
+                                if (tab.methodReason(method))
+                                    currentIndex = tab.methodOptions.indexOf(tab.methodPreference)
+                                else
+                                    tab.methodPreference = method
+                            }
+                            Binding {
+                                target: methodChoice
+                                property: "currentIndex"
+                                value: tab.methodOptions.indexOf(tab.methodPreference)
+                            }
+                        }
+                    }
+
                     Repeater {
                         model: tab.methodOptions.slice(1)
                         delegate: LabeledValue {
                             required property string modelData
-                            visible: value !== ""
+                            // Why the other engine is unused is a detail; why nothing works is not.
+                            visible: value !== "" && (tab.methodOpen
+                                     || (tab.effectiveMethod === ""
+                                         && modelData === (tab.filesystemKey === "btrfs" ? "btrfs" : "squashfs")))
                             Layout.fillWidth: true
                             wrap: true
                             label: tab.methodName(modelData)
@@ -1053,7 +1078,7 @@ Item {
                     }
 
                     Label {
-                        visible: tab.squashfsStatus.supported === true && text !== ""
+                        visible: tab.showSquashfsHelp && tab.squashfsStatus.supported === true && text !== ""
                         Layout.fillWidth: true
                         text: tab.squashfsStatus.install || ""
                         wrapMode: Text.Wrap
@@ -1061,7 +1086,7 @@ Item {
                     }
 
                     AppButton {
-                        visible: !squashfsPanel.visible && tab.squashfsStatus.eligible === true
+                        visible: tab.showSquashfsHelp && !squashfsPanel.visible && tab.squashfsStatus.eligible === true
                         enabled: !tab.squashfsStatus.busy
                         text: qsTr("Refresh library check")
                         onClicked: squashfsPanel.probe(true)
@@ -1146,6 +1171,7 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
+                            visible: !compressionEmptyState.visible
                             text: tab.analysisExplanation()
                             color: tab.profilesEnabled ? App.Theme.success
                                   : tab.reportReady && !tab.report.is_btrfs ? App.Theme.warning
@@ -1153,6 +1179,18 @@ Item {
                             font.pixelSize: App.Theme.fontCaption
                             wrapMode: Text.WordWrap
                         }
+                    }
+
+                    Label {
+                        id: compressionEmptyState
+                        objectName: "compressionEmptyState"
+                        visible: !tab.reportReady && !tab.analysisActive && !tab.hasVerificationTask
+                                 && tab.gameId.length > 0 && tab.analysisAllowed
+                        Layout.fillWidth: true
+                        text: qsTr("Sizes and possible savings appear here after you analyze compression.")
+                        color: App.Theme.textSecondary
+                        font.pixelSize: App.Theme.fontBody
+                        wrapMode: Text.WordWrap
                     }
 
                     ColumnLayout {
@@ -1174,10 +1212,20 @@ Item {
                         }
                     }
 
+                    AppButton {
+                        objectName: "compressionResultsToggle"
+                        visible: tab.nativeBtrfs && tab.reportReady && !tab.benchmarkEstimateAvailable
+                        compact: true
+                        kind: "ghost"
+                        text: (tab.resultsOpen ? "\u25BE " : "\u25B8 ") + qsTr("Technical details")
+                        onClicked: tab.resultsOpen = !tab.resultsOpen
+                    }
+
                     SurfaceCard {
                         id: measuredResultCard
                         objectName: "compressionMeasurementCard"
-                        visible: tab.nativeBtrfs
+                        visible: tab.nativeBtrfs && ((tab.reportReady && tab.resultsOpen)
+                                                    || completeCurrentMeasurement || verificationContext)
                         Layout.fillWidth: true
                         padding: 13
 
@@ -1189,6 +1237,8 @@ Item {
                         property bool completeCurrentMeasurement:
                             tab.hasCompleteCompsizeMeasurement(afterMeasurement)
                         property bool verificationContext: tab.hasVerificationTask
+                        // Before an analysis or a real measurement every field would be empty.
+                        readonly property bool hasNumbers: tab.reportReady || completeCurrentMeasurement
 
                         contentItem: ColumnLayout {
                             spacing: 9
@@ -1232,7 +1282,10 @@ Item {
                                 }
                             }
 
+
                             GridLayout {
+                                objectName: "compressionMeasurementGrid"
+                                visible: measuredResultCard.hasNumbers
                                 Layout.fillWidth: true
                                 columns: tab.width >= 900 ? 3 : tab.width >= 620 ? 2 : 1
                                 rowSpacing: 9
@@ -1247,7 +1300,7 @@ Item {
                                 LabeledValue {
                                     objectName: "measuredUncompressedExtents"
                                     Layout.fillWidth: true
-                                    label: qsTr("Uncompressed extent size (compsize)")
+                                    label: qsTr("Size before compression (compsize)")
                                     value: measuredResultCard.completeCurrentMeasurement
                                            ? tab.formatBytes(tab.measurementValue(
                                                                  measuredResultCard.afterMeasurement,
@@ -1297,7 +1350,7 @@ Item {
                                 LabeledValue {
                                     objectName: "lastGameOptimizationOperationReclaimed"
                                     Layout.fillWidth: true
-                                    label: qsTr("Reclaimed during the last Game Optimization operation")
+                                    label: qsTr("Reclaimed during the last GameOpti operation")
                                     value: Boolean(tab.value([
                                                        "lastOperationReclaimedAvailable"
                                                    ], false))
@@ -1428,6 +1481,7 @@ Item {
                             }
 
                             Label {
+                                visible: measuredResultCard.hasNumbers
                                 Layout.fillWidth: true
                                 text: measuredResultCard.verificationContext
                                       ? qsTr("This is a read-only current-state measurement. No before/after operation took place.")
@@ -1438,8 +1492,9 @@ Item {
                             }
 
                             Label {
+                                visible: measuredResultCard.hasNumbers
                                 Layout.fillWidth: true
-                                text: qsTr("Current total saving may predate Game Optimization. Only a valid compsize before/after pair is attributed to the last Game Optimization operation.")
+                                text: qsTr("Current total saving may predate GameOpti. Only a valid compsize before/after pair is attributed to the last GameOpti operation.")
                                 color: App.Theme.textMuted
                                 font.pixelSize: App.Theme.fontCaption
                                 wrapMode: Text.WordWrap
@@ -1450,6 +1505,8 @@ Item {
                                 Layout.fillWidth: true
                                 visible: tab.verificationFailed
                                          || tab.verificationExactUnavailable
+                                         || (tab.verificationBasicSucceeded
+                                             && tab.measurementReason.length > 0)
                                          || (!measuredResultCard.verificationContext
                                              && tab.latestCompressionResult
                                           && Object.keys(
@@ -1458,6 +1515,9 @@ Item {
                                 text: tab.verificationFailed
                                       ? qsTr("Privileged measurement failed: %1")
                                         .arg(String(tab.verificationTask.error || ""))
+                                      : tab.measurementReason.length > 0
+                                        ? App.I18n.message(tab.measurementReason) + "\n"
+                                          + qsTr("Compression works without compsize; only the exact size and saving cannot be measured.")
                                       : tab.verificationExactUnavailable
                                         ? qsTr("Exact compsize measurement is unavailable. Compression may still be working correctly. Basic read-only Btrfs checks completed, but exact physical usage, compression ratio, and saving cannot be claimed without the optional root-owned Polkit measurement component.")
                                       : qsTr("The actual saving cannot be claimed because a complete privileged compsize measurement before and after is unavailable.")
@@ -1470,7 +1530,7 @@ Item {
 
                     SurfaceCard {
                         objectName: "benchmarkEstimateCard"
-                        visible: tab.nativeBtrfs
+                        visible: tab.nativeBtrfs && ((tab.reportReady && tab.resultsOpen) || tab.benchmarkEstimateAvailable)
                         Layout.fillWidth: true
                         padding: 13
 
@@ -2043,6 +2103,10 @@ Item {
                                 text: tab.preparingPlan
                                       ? qsTr("Preparing a read-only plan…")
                                       : tab.compressionBlocker()
+                                        + (tab.compressPrerequisitesReady
+                                           && tab.compsize.available === false
+                                           ? "\n" + qsTr("Compression works without compsize; only the exact size and saving cannot be measured.")
+                                           : "")
                                 color: tab.compressPrerequisitesReady
                                        ? App.Theme.success : App.Theme.textMuted
                                 font.pixelSize: App.Theme.fontCaption

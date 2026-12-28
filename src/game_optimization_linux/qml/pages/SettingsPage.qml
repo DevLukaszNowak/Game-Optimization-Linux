@@ -128,7 +128,7 @@ Item {
                         AppComboBox {
                             property var values: ["DEBUG", "INFO", "WARNING", "ERROR"]
                             Layout.preferredWidth: 140
-                            model: values
+                            model: [qsTr("Detailed"), qsTr("Normal"), qsTr("Warnings"), qsTr("Errors only")]
                             currentIndex: page.indexOfValue(values, page.setting(["logLevel", "log_level"], "INFO"), 1)
                             onActivated: function(index) { page.save("logLevel", values[index]) }
                         }
@@ -157,7 +157,7 @@ Item {
                     SettingRow {
                         Layout.fillWidth: true
                         title: qsTr("After launching a game")
-                        description: qsTr("Choose what the Game Optimization window should do")
+                        description: qsTr("Choose what the GameOpti window should do")
                         AppComboBox {
                             property var values: ["Minimize", "Stay open", "Close launcher"]
                             property var labels: [qsTr("Minimize"), qsTr("Stay open"), qsTr("Close launcher")]
@@ -354,7 +354,7 @@ Item {
                         AppTextField {
                             id: newSteamDirectoryField
                             Layout.fillWidth: true
-                            placeholderText: qsTr("/path/to/Steam")
+                            placeholderText: qsTr("/home/user/.steam/steam")
                             font.family: "monospace"
                             onAccepted: addSteamDirectoryButton.clicked()
                         }
@@ -377,7 +377,7 @@ Item {
 
                     Label {
                         visible: page.ignoredSteamLibraries.length > 0
-                        text: qsTr("Libraries forgotten in Game Optimization")
+                        text: qsTr("Libraries forgotten in GameOpti")
                         color: App.Theme.text
                         font.pixelSize: App.Theme.fontBody
                         font.weight: Font.DemiBold
@@ -505,7 +505,7 @@ Item {
                         AppTextField {
                             id: newLibraryField
                             Layout.fillWidth: true
-                            placeholderText: qsTr("/path/to/games")
+                            placeholderText: qsTr("/home/user/Games")
                             font.family: "monospace"
                             onAccepted: addLibraryButton.clicked()
                         }
@@ -558,12 +558,12 @@ Item {
                     SettingRow {
                         Layout.fillWidth: true
                         title: qsTr("Default compression profile")
-                        description: qsTr("Preselected mode when opening the Storage tab")
+                        description: qsTr("Preselected mode when opening the Compression tab")
 
                         AppComboBox {
                             property var values: ["Fast", "Balanced", "Maximum", "Auto"]
                             property var labels: [qsTr("Fast"), qsTr("Balanced"), qsTr("Maximum"), qsTr("Auto")]
-                            Layout.preferredWidth: 150
+                            Layout.preferredWidth: 200
                             model: labels
                             currentIndex: page.indexOfValue(values, page.setting(["defaultCompressionProfile", "default_compression_profile"], "Auto"), 3)
                             onActivated: function(index) { page.save("defaultCompressionProfile", values[index]) }
@@ -595,74 +595,107 @@ Item {
                             function onCompressionToolsChanged() { toolsPanel.readStatus() }
                         }
 
+                        property bool expanded: false
+                        readonly property bool compsizeMissing: (status.rows || []).some(
+                            row => row.name === "compsize" && row.source === "missing")
+
                         Label {
-                            Layout.topMargin: 12
-                            text: qsTr("Compression tools")
-                            font.bold: true
-                            color: App.Theme.text
-                        }
-                        Label {
+                            objectName: "compsizeNotice"
                             Layout.fillWidth: true
-                            visible: toolsPanel.status.busy || Boolean(toolsPanel.status.error)
-                            text: toolsPanel.status.busy ? qsTr("Checking compression tools…")
-                                : String(toolsPanel.status.error || "")
-                            color: App.Theme.textSecondary
+                            visible: toolsPanel.compsizeMissing
+                            text: qsTr("Optional compsize is missing. Compression works, but the exact saving cannot be measured.")
+                            color: App.Theme.warning
                             wrapMode: Text.Wrap
                         }
-                        Repeater {
-                            model: toolsPanel.status.rows || []
-                            delegate: LabeledValue {
-                                required property var modelData
+                        AppButton {
+                            objectName: "compressionToolsToggle"
+                            Layout.topMargin: 8
+                            compact: true
+                            kind: "ghost"
+                            text: (toolsPanel.expanded ? "\u25BE " : "\u25B8 ") + qsTr("Tool check")
+                            onClicked: toolsPanel.expanded = !toolsPanel.expanded
+                        }
+                        ColumnLayout {
+                            objectName: "compressionToolsDetails"
+                            visible: toolsPanel.expanded
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            Label {
                                 Layout.fillWidth: true
-                                wrap: true
-                                label: modelData.name
-                                value: modelData.source === "bundled" ? qsTr("Included in Flatpak")
-                                    : modelData.source === "host" ? qsTr("Detected on host · %1").arg(modelData.path)
-                                    : modelData.package ? qsTr("Missing on host · %1").arg(modelData.package)
-                                    : qsTr("Missing on host")
+                                visible: toolsPanel.status.busy || Boolean(toolsPanel.status.error)
+                                text: toolsPanel.status.busy ? qsTr("Checking compression tools…")
+                                    : String(toolsPanel.status.error || "")
+                                color: App.Theme.textSecondary
+                                wrapMode: Text.Wrap
                             }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: toolsPanel.status.fuseAccess === false
-                            text: qsTr("The host user cannot access /dev/fuse.")
-                            color: App.Theme.textSecondary
-                            wrapMode: Text.Wrap
-                        }
-                        Label {
-                            visible: installTools.visible
-                            Layout.fillWidth: true
-                            text: qsTr("Run on the host to install missing tools")
-                            wrapMode: Text.Wrap
-                            color: App.Theme.textSecondary
-                        }
-                        TextEdit {
-                            id: installTools
-                            Layout.fillWidth: true
-                            visible: text !== ""
-                            text: toolsPanel.status.install || ""
-                            textFormat: TextEdit.PlainText
-                            readOnly: true
-                            selectByMouse: true
-                            wrapMode: TextEdit.Wrap
-                            color: App.Theme.text
-                            font.family: "monospace"
-                            Accessible.name: qsTr("Install command")
-                        }
-                        RowLayout {
-                            AppButton {
-                                visible: installTools.visible
-                                text: qsTr("Copy install command")
-                                onClicked: {
-                                    installTools.selectAll()
-                                    installTools.copy()
-                                    installTools.deselect()
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: page.width >= 700 ? 3 : 2
+                                columnSpacing: 16
+                                rowSpacing: 10
+                                uniformCellWidths: true
+                                Repeater {
+                                    model: toolsPanel.status.rows || []
+                                    delegate: LabeledValue {
+                                        id: toolRow
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.alignment: Qt.AlignTop
+                                        wrap: true
+                                        label: modelData.name
+                                        value: modelData.source === "bundled" ? qsTr("Included in Flatpak")
+                                            : modelData.source === "host" ? qsTr("Detected on host")
+                                            : modelData.package ? qsTr("Missing on host · %1").arg(modelData.package)
+                                            : qsTr("Missing on host")
+                                        HoverHandler { id: toolHover }
+                                        ToolTip.visible: toolHover.hovered && Boolean(toolRow.modelData.path)
+                                        ToolTip.text: String(toolRow.modelData.path || "")
+                                    }
                                 }
                             }
-                            AppButton {
-                                text: qsTr("Refresh tool check")
-                                enabled: !toolsPanel.status.busy
-                                onClicked: toolsPanel.refresh()
+                            Label {
+                                Layout.fillWidth: true
+                                visible: toolsPanel.status.fuseAccess === false
+                                text: qsTr("The host user cannot access /dev/fuse.")
+                                color: App.Theme.textSecondary
+                                wrapMode: Text.Wrap
+                            }
+                            Label {
+                                visible: installTools.text !== ""
+                                Layout.fillWidth: true
+                                text: qsTr("Run on the host to install missing tools")
+                                wrapMode: Text.Wrap
+                                color: App.Theme.textSecondary
+                            }
+                            TextEdit {
+                                id: installTools
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                text: toolsPanel.status.install || ""
+                                textFormat: TextEdit.PlainText
+                                readOnly: true
+                                selectByMouse: true
+                                wrapMode: TextEdit.Wrap
+                                color: App.Theme.text
+                                font.family: "monospace"
+                                Accessible.name: qsTr("Install command")
+                            }
+                            RowLayout {
+                                AppButton {
+                                    visible: installTools.text !== ""
+                                    text: qsTr("Copy install command")
+                                    onClicked: {
+                                        installTools.selectAll()
+                                        installTools.copy()
+                                        installTools.deselect()
+                                    }
+                                }
+                                AppButton {
+                                    text: qsTr("Refresh tool check")
+                                    enabled: !toolsPanel.status.busy
+                                    onClicked: toolsPanel.refresh()
+                                }
                             }
                         }
                     }
@@ -691,7 +724,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Off is the safe default. When enabled, Game Optimization may queue compression only while the application is open and only after every Btrfs safety check succeeds.")
+                        text: qsTr("Off is the safe default. When enabled, GameOpti may queue compression only while the application is open and only after every Btrfs safety check succeeds.")
                         color: App.Theme.textSecondary
                         font.pixelSize: App.Theme.fontCaption
                         wrapMode: Text.WordWrap
@@ -730,7 +763,6 @@ Item {
                     ColumnLayout {
                         Layout.fillWidth: true
                         enabled: page.automaticCompressionEnabled
-                        opacity: enabled ? 1.0 : 0.55
                         spacing: 4
 
                         Divider { Layout.fillWidth: true }
@@ -783,7 +815,7 @@ Item {
                                     }
                                 }
                                 Label {
-                                    text: qsTr("seconds")
+                                    text: qsTr("s")
                                     color: App.Theme.textSecondary
                                 }
                             }

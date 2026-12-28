@@ -17,7 +17,7 @@ from typing import Any, Callable, Mapping
 from uuid import uuid4
 
 from game_optimization_linux.config import STATE_DIR
-from game_optimization_linux.models.mangohud import validate_game_key
+from game_optimization_linux.models.game_key import validate_game_key
 
 SCHEMA_VERSION = 1
 FILE_NAME = "measured-optimization-v1.json"
@@ -177,17 +177,25 @@ class MeasuredOptimizationStore:
             sealed.append({**entry, "afterSha256": _sha(path.read_bytes()) if path.is_file() else None})
         return sealed
 
+    def check_restore(self, key: str, workflow_id: str, entries: list[dict[str, Any]]) -> None:
+        """Raise if ``restore`` would refuse; writes nothing."""
+
+        directory = self._restore_directory(key, workflow_id)
+        for entry in entries:
+            path = Path(entry["path"])
+            current = _sha(path.read_bytes()) if path.is_file() else None
+            if current not in (entry.get("afterSha256"), entry.get("beforeSha256")):
+                raise RestoreConflict(f"{path.name} changed after the candidate was applied")
+            if entry.get("existed") and _sha((directory / f"{entry['name']}.before").read_bytes()) != entry.get("beforeSha256"):
+                raise RestoreConflict(f"The restore copy of {path.name} is damaged")
+
     def restore(self, key: str, workflow_id: str, entries: list[dict[str, Any]], *, force: bool = False) -> list[str]:
         """Write the saved bytes back. Refuses when a file changed after the
         candidate was applied (``force`` is used only to undo a failed apply)."""
 
         directory = self._restore_directory(key, workflow_id)
         if not force:
-            for entry in entries:
-                path = Path(entry["path"])
-                current = _sha(path.read_bytes()) if path.is_file() else None
-                if current not in (entry.get("afterSha256"), entry.get("beforeSha256")):
-                    raise RestoreConflict(f"{path.name} changed after the candidate was applied")
+            self.check_restore(key, workflow_id, entries)
         restored = []
         for entry in entries:
             path = Path(entry["path"])
@@ -214,7 +222,7 @@ def scope_match(record: Mapping[str, Any], current: Mapping[str, Any]) -> dict[s
         return value not in (None, "", UNKNOWN)
 
     differences, unknown, unproven = [], [], []
-    for name in ("gpu", "cpu", "vramGb", "build", "driver", "runtime", "resolution", "api"):
+    for name in ("recorder", "gpu", "cpu", "vramGb", "build", "driver", "runtime", "resolution", "api"):
         old, new = record.get(name), current.get(name)
         if not known(old) and not known(new):
             unproven.append(name)  # unknown then and now: a stated limitation

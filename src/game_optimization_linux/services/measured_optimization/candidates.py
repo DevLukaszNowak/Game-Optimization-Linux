@@ -11,6 +11,9 @@ FSR DLLs and system packages are never candidates.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from pathlib import Path
+import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
@@ -71,6 +74,9 @@ class CandidateContext:
     # User-owned launch configuration (Manual entry and custom launch profile).
     user_environment: frozenset[str] = frozenset()
     user_programs: tuple[str, ...] = ()
+    user_frame_limiter: str = ""
+    findings: tuple[str, ...] = ()  # diagnosed causes of the last analysis
+    upscaling_supported: bool = True  # the game itself offers upscaling
 
     @property
     def gamescope_active(self) -> bool:
@@ -221,9 +227,32 @@ def _current_cap(ctx: CandidateContext) -> int:
     return int(profile.target_fps)
 
 
+def user_frame_limiter(environment: Mapping[str, str], command: Sequence[str] = ()) -> str:
+    """Name of a frame limit found in user launch settings, or an empty string."""
+    values = dict(environment)
+    words = [str(word) for word in command]
+    values.update(word.split("=", 1) for word in words if re.match(r"[A-Za-z_][A-Za-z0-9_]*=", word))
+    for name in ("DXVK_FRAME_RATE", "VKD3D_FRAME_RATE"):
+        if str(values.get(name) or "").strip() not in ("", "0"):
+            return name
+    if re.search(r"(?:^|,)\s*fps_limit\s*=\s*[1-9]", str(values.get("MANGOHUD_CONFIG") or "")):
+        return "MANGOHUD_CONFIG"
+    start = next((index for index, word in enumerate(words) if Path(word).name == "gamescope"), None)
+    if start is not None:
+        for word in words[start + 1:]:
+            if word == "--":
+                break
+            if re.match(r"(-r(\d+)?$|--(nested-refresh|framerate-limit)(=|$))", word):
+                return "gamescope"
+    return ""
+
+
 def _fps_cap_check(ctx: CandidateContext) -> Applicability:
+    if ctx.user_frame_limiter:
+        return _no("custom_launch_conflict",
+                   f"{ctx.user_frame_limiter} already limits frames in your launch configuration")
     if not ctx.gamescope_active:
-        return _no("requires_gamescope", "A measured cap uses the active Gamescope limiter; GameOpti recordings replace MangoHud's own limiter")
+        return _no("requires_gamescope", "A measured cap uses the active Gamescope limiter")
     if ctx.profile.gamescope_nested_refresh > 0 or ctx.profile.gamescope_framerate_limit > 0:
         return _no("virtual_refresh_set", "An explicit Gamescope refresh or frame limit is set; it would override the cap")
     if ctx.baseline is None or ctx.baseline.value("averageFps") is None:
@@ -244,6 +273,8 @@ def _fps_cap_plan(ctx: CandidateContext) -> tuple[Change, ...]:
 
 
 def _upscale_check(ctx: CandidateContext) -> Applicability:
+    if not ctx.upscaling_supported:
+        return _no("upscaling_unsupported", "This game does not offer upscaling")
     if not ctx.gamescope_active:
         return _no("requires_gamescope", "Gamescope must already be active in the baseline")
     if "fsr" not in ctx.gamescope_filters:
@@ -389,12 +420,22 @@ _CATEGORY_HINT = {"competitive": ("gamemode",), "fast_action": ("gamemode",),
                   "strategy_simulation": ("gamemode",), "cinematic": ("fps_cap", "gamescope_native")}
 
 
+# Candidates that address a diagnosed cause are proposed first.
+CAUSE_CANDIDATES = {
+    "cpu_bottleneck": ("gamemode", "fps_cap"),
+    "gpu_bottleneck": ("gamescope_fsr_upscale",),
+    "vram_pressure": ("gpu_memory_priority", "vkd3d_no_upload_hvv"),
+    "frame_pacing_problem": ("fps_cap", "gamescope_native"),
+}
+
+
 def evaluate(ctx: CandidateContext, tested: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
     """Every candidate with its applicability and exact changes, best first."""
 
     tested = dict(tested or {})
     hints = _CATEGORY_HINT.get(ctx.category, ())
-    rows: list[tuple[tuple[int, int, int, int], dict[str, Any]]] = []
+    causes = {name for finding in ctx.findings for name in CAUSE_CANDIDATES.get(finding, ())}
+    rows: list[tuple[tuple[int, int, int, int, int], dict[str, Any]]] = []
     for index, item in enumerate(REGISTRY):
         if ctx.launcher not in item.launchers:
             family = ctx.launcher.split("_", 1)[0]
@@ -409,9 +450,10 @@ def evaluate(ctx: CandidateContext, tested: Mapping[str, str] | None = None) -> 
             state = _no("tested_in_scope", f"Already measured for this game and system: {tested[item.id]}")
         changes = item.plan(ctx) if state.available else ()
         relevant = ctx.goal in item.goals
-        rank = (0 if state.available else 1, 0 if relevant else 1, 0 if item.id in hints else 1, index)
+        rank = (0 if state.available else 1, 0 if relevant else 1, 0 if item.id in causes else 1,
+                0 if item.id in hints else 1, index)
         rows.append((rank, {**item.declaration(), "applicability": state.to_dict(), "relevantForGoal": relevant,
-                            "categoryHint": item.id in hints, "changes": [change.to_dict() for change in changes]}))
+                            "categoryHint": item.id in hints, "causeMatch": item.id in causes, "changes": [change.to_dict() for change in changes]}))
     rows.sort(key=lambda row: row[0])
     return [row for _rank, row in rows]
 

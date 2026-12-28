@@ -721,10 +721,21 @@ class CompressionController:
                         task.task_type is TaskType.VERIFICATION
                         and task.metadata.get("exact_measurement_available") is False
                     ):
+                        result = task.result
+                        reason = str(
+                            result.get("measurement_error") or ""
+                            if isinstance(result, Mapping)
+                            else ""
+                        )
+                        exact = task.metadata.get("verification_mode") == "exact"
                         self._app._emit_toast(
-                            "Basic Btrfs verification completed; exact "
-                            "compsize measurement is unavailable",
-                            "warning",
+                            f"Basic Btrfs verification completed. {reason}"
+                            if reason
+                            else "Basic Btrfs verification completed; exact "
+                            "compsize measurement is unavailable"
+                            if exact
+                            else "Basic Btrfs verification completed",
+                            "warning" if reason or exact else "success",
                         )
                     elif (
                         task.task_type is TaskType.VERIFICATION
@@ -745,6 +756,7 @@ class CompressionController:
                         "Task %s failed: %s", task_id, presented.get("error") or "unknown"
                     )
                 self._app._emit_toast(f"{presented['name']} failed", "error")
+                self._app._reload_games()
             elif status == TaskStatus.CANCELLED.value:
                 self._app._pending_automatic_games.discard(task.game_id)
             self._app.taskFinished.emit(task_id, status)

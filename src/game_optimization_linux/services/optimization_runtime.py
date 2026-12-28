@@ -41,7 +41,7 @@ _CUSTOM_REFUSED_PREFIXES = ("VK_LOADER_", "STEAM_COMPAT_", "PRESSURE_VESSEL_", "
 
 _ACTIVATION_SOURCES = {
     "proton_tweaks": "Proton Tweaks", "optiscaler": "OptiScaler", "gamemode": "GameMode",
-    "gamescope_hdr": "Gamescope HDR", "mangohud_profile": "MangoHud", "baseline_measurement": "MangoHud measurement",
+    "gamescope_hdr": "Gamescope HDR", "baseline_measurement": "VerseHUD recording",
     "gpu_memory": "GPU memory",
 }
 
@@ -101,7 +101,7 @@ def _classify_environment(environment: Mapping[str, str], sources: Mapping[str, 
     return tuple(rows)
 
 
-def _gamescope_environment_boundary(
+def compositor_environment_boundary(
     environment: Mapping[str, str], *, game_only_preloads: Sequence[str] = (),
     game_only_layers: Sequence[str] = (), game_only_paths: Sequence[str] = (),
 ) -> tuple[dict[str, str], tuple[str, ...], dict[str, str]]:
@@ -132,7 +132,7 @@ def _gamescope_environment_boundary(
         elif key in {"PATH", "LD_LIBRARY_PATH", "LIBGL_DRIVERS_PATH", "VK_ADD_LAYER_PATH", "VK_LAYER_PATH", "VK_IMPLICIT_LAYER_PATH", "VK_ADD_IMPLICIT_LAYER_PATH", "VK_DRIVER_FILES", "VK_ICD_FILENAMES"}:
             outer = ":".join(x for x in value.split(":") if not runtime_path(x) and x not in game_only_paths)
             if key == "PATH" and value and not outer:
-                raise ValueError("Gamescope cannot be launched safely because PATH contains only Steam Runtime entries")
+                raise ValueError("The host compositor cannot start because PATH contains only Steam Runtime entries")
         if outer != value:
             restore[key] = value
             removed.append(key)
@@ -184,7 +184,7 @@ class RuntimeToolAvailability:
 GAMESCOPE_KNOWN_OPTIONS = (
     "-W", "-H", "-w", "-h", "-r", "--framerate-limit", "-f", "-b",
     "-S", "-F", "--display-index", "--sharpness", "--fsr-sharpness",
-    "--adaptive-sync", "-g", "--hdr-enabled", "--mangoapp",
+    "--adaptive-sync", "-g", "--hdr-enabled",
     "-m", "-o", "--backend", "--force-windows-fullscreen",
     "--hdr-sdr-content-nits", "--sdr-gamut-wideness",
     # Older releases spell the inverse tone mapping switch without "d".
@@ -263,8 +263,11 @@ def parse_gamescope_help(help_text: str) -> tuple[tuple[str, ...], tuple[str, ..
 
 def parse_gamescope_version(output: str) -> str:
     text = _ANSI_ESCAPE.sub("", output or "")
-    match = re.search(r"gamescope version\s+(\S+)", text)
-    return match.group(1) if match else text.strip().splitlines()[-1].strip() if text.strip() else ""
+    match = re.search(
+        r"(?:\bgamescope(?:\s+version)?\s*[:=]?\s+|^\s*)v?(\d+\.\d+(?:\.\d+)?)(?![.\d])",
+        text, re.IGNORECASE | re.MULTILINE,
+    )
+    return match.group(1) if match else ""
 
 
 class RuntimeToolDetector:
@@ -426,7 +429,6 @@ class GameRuntimeLaunchPlan:
     warnings: tuple[str, ...] = ()
     environment_sources: Mapping[str, str] = field(default_factory=dict)
     environment_conflicts: tuple[str, ...] = ()
-    mangohud_activation_owner: str = "none"
     steam_command: tuple[str, ...] = ()
     gamemode_wrapper: tuple[str, ...] = ()
     gamescope_wrapper: tuple[str, ...] = ()
@@ -469,7 +471,6 @@ class GameRuntimeLaunchPlan:
             "environment": dict(self.environment), "wrappers": list(self.wrappers),
             "environmentSources": dict(self.environment_sources),
             "environmentConflicts": list(self.environment_conflicts),
-            "mangoHudActivationOwner": self.mangohud_activation_owner,
             "reasons": list(self.reasons), "warnings": list(self.warnings),
             "fpsLimitOwner": self.fps_limit_owner,
             "fpsLimit": self.fps_limit or 0,
@@ -504,15 +505,12 @@ class OptimizationLaunchPlanner:
         *,
         gamemode: RuntimeToolAvailability,
         gamescope: RuntimeToolAvailability,
-        mangohud_fps_limit: int | None = None,
         optiscaler_override: str = "",
         existing_wine_overrides: str = "",
         proton_environment: Mapping[str, str] | None = None,
         existing_environment: Mapping[str, str] | None = None,
-        mangohud_activation_owner: str = "none",
         measurement_environment: Mapping[str, str] | None = None,
         allow_placeholder: bool = False,
-        mangohud_config_path: str | Path = "",
         gamemode_preload_client: bool = False,
         post_processing_environment: Mapping[str, str] | None = None,
         gpu_memory_environment: Mapping[str, str] | None = None,
@@ -538,22 +536,9 @@ class OptimizationLaunchPlanner:
         wrapper_environment_overrides: dict[str, str] = {}
         environment_restore_keys: tuple[str, ...] = ()
         environment_unset_keys: tuple[str, ...] = ()
-        mangoapp_removed: set[str] = set()
         inherited = existing_environment or {}
-        normalized_mangohud_owner = str(
-            mangohud_activation_owner or "none"
-        ).strip().casefold()
-        if normalized_mangohud_owner not in {
-            "none", "per_application_config", "steam_environment", "mangoapp",
-            "measurement_session",
-        }:
-            raise ValueError("unsupported MangoHud activation owner")
-        if normalized_mangohud_owner == "per_application_config":
-            reasons.append("MangoHud uses its per-executable application configuration")
-        elif normalized_mangohud_owner == "steam_environment":
-            reasons.append("MangoHud uses the existing Steam environment activation")
-        elif normalized_mangohud_owner == "measurement_session":
-            reasons.append("MangoHud logging is active for one baseline session")
+        if measurement_environment:
+            reasons.append("VerseHUD recording")
         for raw_key, raw_value in sorted(merge_tweak_environment(inherited, proton_environment or {}).items()):
             key = str(raw_key)
             value = str(raw_value)
@@ -609,9 +594,7 @@ class OptimizationLaunchPlanner:
                 reasons.append(
                     f"OptiScaler Proton override: {optiscaler_override}"
                 )
-        allowed_measurement_keys = {
-            "MANGOHUD", "MANGOHUD_CONFIG", "MANGOHUD_CONFIGFILE"
-        }
+        allowed_measurement_keys = {"MANGOHUD"}
         post_processing_environment = dict(post_processing_environment or {})
         if post_processing_environment.get("ENABLE_VKBASALT") != "1":
             # ReShade or a neutral vkBasalt profile does not activate vkBasalt.
@@ -665,15 +648,15 @@ class OptimizationLaunchPlanner:
             reasons.append(f"Frame generation Off: {len(fg_entries)} targeted guard(s) block a concrete generator activation in the game; see technical details")
         fg_warnings = [str(item) for item in fg_report.get("warnings", ())]
         warnings.extend(fg_warnings)
-        for raw_key, raw_value in sorted((measurement_environment or {}).items()):
+        measurement = dict(measurement_environment or {})
+        capture = measurement.pop("GAMEOPT_CAPTURE", "")
+        if capture and not Path(capture).is_absolute():
+            raise ValueError("Invalid recording path")
+        for raw_key, raw_value in sorted(measurement.items()):
             key = str(raw_key)
             value = str(raw_value)
-            if key not in allowed_measurement_keys or not value or "\0" in value:
-                raise ValueError("invalid MangoHud baseline environment")
-            if key == "MANGOHUD_CONFIGFILE" and not Path(value).is_absolute():
-                raise ValueError("MangoHud baseline config path must be absolute")
-            if key == "MANGOHUD_CONFIG" and value != "read_cfg":
-                raise ValueError("MangoHud baseline inline config must load the private config")
+            if key not in allowed_measurement_keys or value != "0" or not capture:
+                raise ValueError("invalid recording environment")
             if key in inherited and str(inherited[key]) != value:
                 environment_conflicts.append(key)
                 warnings.append(
@@ -706,6 +689,8 @@ class OptimizationLaunchPlanner:
                 custom_rows.append({"key": key, "value": redact(key, value), "category": "unresolved",
                                     "owner": "Custom launch", "target": "game", "code": "custom_refused", "reason": reason})
             wrapper = list(custom_launch.active_wrapper())
+            if capture and wrapper and Path(wrapper[0]).name == "mangohud":
+                wrapper = []
             if wrapper:
                 name = Path(wrapper[0]).name
                 if name in MANAGED_WRAPPERS:
@@ -720,11 +705,13 @@ class OptimizationLaunchPlanner:
             custom_pre, custom_post = custom_launch.active_pre(), custom_launch.active_post()
             if custom_env_keys:
                 reasons.append(f"Custom environment: {', '.join(sorted(custom_env_keys))} (game process)")
-        fps_limit_owner = "mangohud" if mangohud_fps_limit else "none"
-        effective_fps_limit = mangohud_fps_limit
+        fps_limit_owner = "none"
+        effective_fps_limit = None
         if any(not isinstance(item, str) or "\0" in item for item in frame_generation_prefix):
             raise ValueError("Invalid frame-generation wrapper")
         inner = [*custom_wrapper, *frame_generation_prefix, *command, *custom_arguments]
+        if capture:
+            inner = [capture, *inner]
         if custom_wrapper: wrappers.append("custom")
         if frame_generation_prefix: wrappers.append("frame_generation")
         if profile.gamemode_enabled:
@@ -936,27 +923,6 @@ class OptimizationLaunchPlanner:
                         environment[key] = value
                         environment_sources[key] = "gamescope_hdr"
                         reasons.append(f"Gamescope WSI layer enabled for HDR clients ({key}={value})")
-                if normalized_mangohud_owner in {"per_application_config", "steam_environment"}:
-                    if "--mangoapp" in supported:
-                        # One overlay only: mangoapp draws MangoHud in
-                        # Gamescope, so the in-game layer is switched off.
-                        flags.append("--mangoapp")
-                        normalized_mangohud_owner = "mangoapp"
-                        mangoapp_removed = {"MANGOHUD", "MANGOHUD_CONFIG"}
-                        if mangohud_config_path:
-                            environment["MANGOHUD_CONFIGFILE"] = str(mangohud_config_path)
-                            environment_sources["MANGOHUD_CONFIGFILE"] = "mangohud_profile"
-                        reasons.append(
-                            "Gamescope mangoapp is the sole MangoHud activation owner"
-                        )
-                        if fps_limit_owner == "mangohud":
-                            warnings.append(
-                                "The MangoHud FPS limit is not applied while Gamescope draws MangoHud with --mangoapp"
-                            )
-                    else:
-                        warnings.append(
-                            "Installed Gamescope has no --mangoapp; MangoHud stays inside the game and may not work with Gamescope"
-                        )
                 if profile.target_display_id and profile.gamescope_display_index < 0:
                     warnings.append(
                         "The selected Qt display cannot be mapped safely to Gamescope; desktop placement will be used"
@@ -965,11 +931,9 @@ class OptimizationLaunchPlanner:
                 game_environment = dict(inherited)
                 game_environment.update(environment)
                 restore, removed, wrapper_environment_overrides = (
-                    _gamescope_environment_boundary(game_environment,
-                        game_only_preloads=(("libgamemode.so", "libgamemodeauto.so") if profile.gamemode_enabled else ())
-                                           + (("libMangoHud.so",) if normalized_mangohud_owner == "mangoapp" else ()),
-                        game_only_layers=(*str((post_processing_environment or {}).get("VK_INSTANCE_LAYERS", "")).split(":"),
-                                          *(("VK_LAYER_MANGOHUD_overlay",) if normalized_mangohud_owner == "mangoapp" else ())),
+                    compositor_environment_boundary(game_environment,
+                        game_only_preloads=(("libgamemode.so", "libgamemodeauto.so") if profile.gamemode_enabled else ()),
+                        game_only_layers=tuple(str((post_processing_environment or {}).get("VK_INSTANCE_LAYERS", "")).split(":")),
                         game_only_paths=tuple(x for source in (post_processing_environment or {}, frame_generation_environment or {})
                                               for key in ("VK_ADD_LAYER_PATH", "VK_ADD_IMPLICIT_LAYER_PATH")
                                               for x in str(source.get(key, "")).split(":") if x))
@@ -997,10 +961,8 @@ class OptimizationLaunchPlanner:
                     if key in shared_layer_keys:
                         if key not in removed:
                             wrapper_environment_overrides.setdefault(key, str(environment[key]))
-                for key in mangoapp_removed:
-                    restore.pop(key, None)
                 wrapper_environment_removed = tuple(
-                    sorted({*removed, *measurement_keys, *mangoapp_removed, *post_keys})
+                    sorted({*removed, *measurement_keys, *post_keys})
                 )
                 # Gamescope is a separate Vulkan process: analyze the environment it
                 # actually receives. Its guards must not change the game's environment.
@@ -1036,15 +998,13 @@ class OptimizationLaunchPlanner:
                     )
                 if measurement_keys:
                     reasons.append(
-                        "Private MangoHud measurement variables are applied only to the game command"
+                        "Recording settings apply only to the game."
                     )
                 gamescope_wrapper = [gamescope.executable, *flags, "--"]
                 inner = [gamescope.executable, *flags, "--", *inner]
                 wrappers.insert(0, "gamescope")
         elif profile.target_fps_mode != "unlimited":
             warnings.append("The FPS target is advisory until Gamescope is enabled")
-        if fps_limit_owner == "mangohud":
-            reasons.append(f"MangoHud owns the FPS limit at {mangohud_fps_limit} FPS")
         return GameRuntimeLaunchPlan(
             app_id=profile.app_id, profile=profile.preset,
             executable=inner[0], arguments=tuple(inner[1:]), environment=environment,
@@ -1052,7 +1012,6 @@ class OptimizationLaunchPlanner:
             fps_limit_owner=fps_limit_owner, fps_limit=effective_fps_limit,
             environment_sources=environment_sources,
             environment_conflicts=tuple(environment_conflicts),
-            mangohud_activation_owner=normalized_mangohud_owner,
             steam_command=tuple(command),
             gamemode_wrapper=tuple(gamemode_wrapper),
             gamescope_wrapper=tuple(gamescope_wrapper),

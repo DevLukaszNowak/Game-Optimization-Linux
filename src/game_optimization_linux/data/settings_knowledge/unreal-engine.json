@@ -1,0 +1,734 @@
+{
+  "schema_version": 1,
+  "id": "unreal-engine",
+  "name": "Generic Unreal Engine 4/5 Settings",
+  "engine": "Unreal Engine",
+  "kind": "engine",
+  "match": {
+    "steam_app_ids": [],
+    "exe_names": [],
+    "engine": "Unreal Engine",
+    "known_game_only": false
+  },
+  "config": {
+    "format": "unreal_ini",
+    "path_windows": "%LOCALAPPDATA%/<Project>/Saved/Config/<Platform>/GameUserSettings.ini",
+    "file_names": [
+      "GameUserSettings.ini"
+    ],
+    "notes": "Plain text INI template. Typical platform folders include WindowsNoEditor and Windows. Match the project and existing [ScalabilityGroups] section first. Console variables are manual references only. Never insert them into GameUserSettings.ini."
+  },
+  "settings": [
+    {
+      "id": "unreal_shadow_quality",
+      "label": "Shadow Quality",
+      "label_pl": "Jakość cieni",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "unreal_ini": [
+          "sg.ShadowQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Lower settings can shorten shadow distance or soften edges.",
+        "description_pl": "Niższe ustawienia mogą skrócić zasięg cieni lub rozmyć ich krawędzie."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine"
+      ],
+      "manual": false,
+      "notes": "Only in [ScalabilityGroups]. Level 4 requires project support. Never increase a lower setting."
+    },
+    {
+      "id": "unreal_texture_quality",
+      "label": "Texture Quality",
+      "label_pl": "Jakość tekstur",
+      "category": "VRAM",
+      "category_pl": "VRAM",
+      "keys": {
+        "unreal_ini": [
+          "sg.TextureQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Lower settings can reduce the detail of streamed textures.",
+        "description_pl": "Przy niższych ustawieniach gra może doczytywać mniej szczegółowe tekstury."
+      },
+      "recommended": {
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine"
+      ],
+      "manual": false,
+      "notes": "Only in [ScalabilityGroups]. Level 4 requires project support. Never increase a lower setting."
+    },
+    {
+      "id": "unreal_effects_quality",
+      "label": "Effects Quality",
+      "label_pl": "Jakość efektów",
+      "category": "GPU",
+      "category_pl": "GPU",
+      "keys": {
+        "unreal_ini": [
+          "sg.EffectsQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Effects such as particles and translucency may look simpler.",
+        "description_pl": "Efekty cząsteczkowe i półprzezroczystości mogą wyglądać prościej."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine"
+      ],
+      "manual": false,
+      "notes": "Only in [ScalabilityGroups]. Level 4 requires project support. Never increase a lower setting."
+    },
+    {
+      "id": "unreal_post_process_quality",
+      "label": "Post Process Quality",
+      "label_pl": "Jakość postprocessingu",
+      "category": "Post-Processing",
+      "category_pl": "Postprocessing",
+      "keys": {
+        "unreal_ini": [
+          "sg.PostProcessQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Bloom, depth of field and motion blur may change together.",
+        "description_pl": "Poświata, głębia ostrości i rozmycie ruchu mogą zmieniać się jednocześnie."
+      },
+      "recommended": {
+        "gpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine"
+      ],
+      "manual": false,
+      "notes": "Only in [ScalabilityGroups]. Level 4 requires project support. Never increase a lower setting."
+    },
+    {
+      "id": "unreal_view_distance",
+      "label": "View Distance Quality",
+      "label_pl": "Zasięg widzenia",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {
+        "unreal_ini": [
+          "sg.ViewDistanceQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Distant objects may appear later.",
+        "description_pl": "Odległe obiekty mogą pojawiać się później."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/folgerwang/UnrealEngine/release/Engine/Source/Runtime/Engine/Private/Scalability.cpp",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference-for-unreal-engine"
+      ],
+      "manual": false,
+      "notes": "Only in [ScalabilityGroups]. Level 4 requires project support. Never increase a lower setting."
+    },
+    {
+      "id": "r_shadowquality",
+      "label": "Virtual Shadow Maps (UE5)",
+      "label_pl": "Wirtualne mapy cieni (UE5)",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "unreal_ini": [
+          "r.Shadow.Virtual.Enable"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Switching shadow methods can change coverage and edge detail.",
+        "description_pl": "Zmiana metody może wpłynąć na zasięg cieni i ostrość ich krawędzi."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/virtual-shadow-maps-in-unreal-engine",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/configuration-files-in-unreal-engine"
+      ],
+      "manual": true,
+      "notes": "Console variable only. No GameUserSettings.ini mapping. UE5 requires a working fallback shadow method."
+    },
+    {
+      "id": "r_lumen_enable",
+      "label": "Lumen Global Illumination (UE5)",
+      "label_pl": "Oświetlenie globalne Lumen (UE5)",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "unreal_ini": [
+          "r.Lumen.DiffuseIndirect.Allow"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "extreme",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Disabling indirect illumination may darken interiors.",
+        "description_pl": "Wyłączenie oświetlenia pośredniego może przyciemnić wnętrza."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-for-unreal-engine",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/configuration-files-in-unreal-engine"
+      ],
+      "manual": true,
+      "notes": "Console variable only. No GameUserSettings.ini mapping. This can disable Lumen GI in a compatible project. Reflections are separate."
+    },
+    {
+      "id": "r_nanite_enable",
+      "label": "Nanite Virtualized Geometry (UE5)",
+      "label_pl": "Wirtualizowana geometria Nanite (UE5)",
+      "category": "Geometry",
+      "category_pl": "Geometria",
+      "keys": {
+        "unreal_ini": [
+          "r.Nanite"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Disabling Nanite can expose simplified fallback meshes.",
+        "description_pl": "Po wyłączeniu Nanite gra może używać uproszczonych modeli."
+      },
+      "recommended": {
+        "gpu_bound": "1"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine",
+        "https://indxzero.github.io/ue544cvarwiki/articles/r.nanite/",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/configuration-files-in-unreal-engine"
+      ],
+      "manual": true,
+      "notes": "Console variable only. No GameUserSettings.ini mapping. Keep the project default. Do not force Nanite on or off."
+    },
+    {
+      "id": "r_screen_percentage",
+      "label": "Resolution Scale",
+      "label_pl": "Skala rozdzielczości",
+      "category": "Resolution",
+      "category_pl": "Rozdzielczość",
+      "keys": {
+        "unreal_ini": [
+          "r.ScreenPercentage"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+      "value_kind": "float",
+      "values": [
+        "70",
+        "80",
+        "90",
+        "100"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Lower internal resolution makes fine detail less distinct.",
+        "description_pl": "Niższa rozdzielczość wewnętrzna zmniejsza ostrość drobnych szczegółów."
+      },
+      "recommended": {
+        "gpu_bound": "90"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+        "https://indxzero.github.io/ue544cvarwiki/articles/r.screenpercentage/",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/configuration-files-in-unreal-engine"
+      ],
+      "manual": true,
+      "notes": "Console variable only. No GameUserSettings.ini mapping. Use the render scale menu. Avoid combining it with dynamic resolution or another upscaler."
+    },
+    {
+      "id": "r_motionblur",
+      "label": "Motion Blur",
+      "label_pl": "Rozmycie ruchu",
+      "category": "Post-Processing",
+      "category_pl": "Postprocessing",
+      "keys": {
+        "unreal_ini": [
+          "r.MotionBlurQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+      "value_kind": "integer",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Turning motion blur off keeps edges sharp during camera movement.",
+        "description_pl": "Po wyłączeniu rozmycia krawędzie pozostają ostre podczas ruchu kamery."
+      },
+      "recommended": {
+        "gpu_bound": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-console-variables-reference",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27",
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/configuration-files-in-unreal-engine"
+      ],
+      "manual": true,
+      "notes": "Console variable only. No GameUserSettings.ini mapping. Use the motion blur menu. r.MotionBlur.Max controls a different parameter."
+    },
+    {
+      "id": "unreal_ray_tracing",
+      "label": "Ray tracing",
+      "label_pl": "Ray tracing",
+      "category": "Ray tracing",
+      "category_pl": "Ray tracing",
+      "keys": {
+        "unreal_ini": [
+          "r.RayTracing"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Hardware ray tracing is disabled; the game falls back to its raster effects.",
+        "description_pl": "Po wyłączeniu sprzętowego ray tracingu gra używa efektów rastrowych."
+      },
+      "recommended": {
+        "gpu_bound": "0",
+        "cpu_bound": "0",
+        "vram_limited": "0"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/ray-tracing-performance-guide-in-unreal-engine"
+      ],
+      "manual": true
+    },
+    {
+      "id": "unreal_global_illumination_quality",
+      "label": "Global illumination quality",
+      "label_pl": "Jakość oświetlenia globalnego",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "unreal_ini": [
+          "sg.GlobalIlluminationQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Indirect lighting and Lumen-style light bounce lose quality.",
+        "description_pl": "Oświetlenie pośrednie i odbicia światła obliczane przez Lumen tracą szczegółowość."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ]
+    },
+    {
+      "id": "unreal_reflection_quality",
+      "label": "Reflection quality",
+      "label_pl": "Jakość odbić",
+      "category": "Reflections",
+      "category_pl": "Odbicia",
+      "keys": {
+        "unreal_ini": [
+          "sg.ReflectionQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Reflections update at lower quality and may miss small details.",
+        "description_pl": "Odbicia są mniej dokładne i mogą pomijać drobne szczegóły."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ]
+    },
+    {
+      "id": "unreal_anti_aliasing_quality",
+      "label": "Anti-aliasing quality",
+      "label_pl": "Jakość wygładzania krawędzi",
+      "category": "Post-processing",
+      "category_pl": "Postprocessing",
+      "keys": {
+        "unreal_ini": [
+          "sg.AntiAliasingQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Edges can shimmer more, especially on foliage and thin geometry.",
+        "description_pl": "Krawędzie mogą bardziej migotać, zwłaszcza na roślinności i cienkich elementach."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ]
+    },
+    {
+      "id": "unreal_foliage_quality",
+      "label": "Foliage quality",
+      "label_pl": "Jakość roślinności",
+      "category": "View distance",
+      "category_pl": "Zasięg widzenia",
+      "keys": {
+        "unreal_ini": [
+          "sg.FoliageQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Grass and foliage become less dense and draw in at shorter distances.",
+        "description_pl": "Trawa i inne rośliny są rzadsze i znikają w mniejszej odległości od kamery."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ]
+    },
+    {
+      "id": "unreal_shading_quality",
+      "label": "Shading quality",
+      "label_pl": "Jakość cieniowania",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "unreal_ini": [
+          "sg.ShadingQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "scalability",
+      "values": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Materials and lighting use simpler shading paths.",
+        "description_pl": "Gra używa prostszego cieniowania materiałów i oświetlenia."
+      },
+      "recommended": {
+        "gpu_bound": "2",
+        "cpu_bound": "2",
+        "vram_limited": "2"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ]
+    },
+    {
+      "id": "unreal_motion_blur",
+      "label": "Motion blur",
+      "label_pl": "Rozmycie ruchu",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {
+        "unreal_ini": [
+          "bMotionBlur"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "0",
+        "1"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Camera movement looks sharper without the blur effect.",
+        "description_pl": "Po wyłączeniu efektu obraz jest ostrzejszy podczas ruchu kamery."
+      },
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://dev.epicgames.com/documentation/en-us/unreal-engine/scalability-reference?application_version=4.27"
+      ],
+      "manual": true
+    }
+  ]
+}

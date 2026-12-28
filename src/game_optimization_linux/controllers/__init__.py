@@ -4,7 +4,6 @@ from .app_controller import AppController
 from .compression_controller import CompressionController
 from .library_controller import LibraryController
 from .library_scanner import LibraryScanner
-from .mangohud_controller import MangoHudController
 from .optimization_controller import OptimizationController
 from .optiscaler_controller import OptiScalerController
 from .settings_controller import SettingsController
@@ -16,7 +15,6 @@ __all__ = [
     "CompressionController",
     "LibraryController",
     "LibraryScanner",
-    "MangoHudController",
     "OptimizationController",
     "OptiScalerController",
     "SettingsController",

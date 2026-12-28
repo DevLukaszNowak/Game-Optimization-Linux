@@ -10,14 +10,14 @@ import re
 import struct
 
 from ..config import GAMES_CONFIG_DIR, STATE_DIR
-from ..models.mangohud import validate_game_key
+from ..models.game_key import validate_game_key
 from .frame_generation_access import LAUNCHERS, MAKO_FLATPAK_BLOCKER
 from .frame_generation_artifacts import (
     FrameGenerationArtifacts, MAKO_LEGACY_VERSION, MAKO_MODEL_FILES, MAKO_VERSION, file_hash,
 )
 from .host_bootstrap import host_home_directory
 from .frame_generation_isolation import GATE_KEYS, backend_for_layer, discover_layers, isolation_plan, selected_blocker
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 from .post_processing import inspect_binary
 
 DEFAULTS = {
@@ -212,16 +212,6 @@ def resolve_launch(key, root=GAMES_CONFIG_DIR, *, inherited=None, gamescope=Fals
             raise ValueError("This MAKO integration uses its supported SDR launcher. Disable HDR explicitly or select another generator; GameOpti will not lower it silently")
         if pp.get("backend") == "reshade":
             raise ValueError("MAKO + ReShade loader coexistence has not been verified; select Off on one page and Apply")
-        hud_path = Path(root) / key / "mangohud.json"
-        hud = json.loads(hud_path.read_text()) if hud_path.is_file() else {}
-        hud_enabled = hud.get("enabled") or inherited.get("MANGOHUD") == "1"
-        if hud_enabled and launcher_flatpak:
-            raise ValueError("Standalone MAKO's host MangoHud integration is unavailable inside a launcher Flatpak. Disable the in-game HUD explicitly or select another generator")
-        if pp.get("backend") == "vkbasalt" and pp.get("effects") and hud_enabled:
-            raise ValueError("MAKO supports vkBasalt or MangoHud in the game, not both. Disable one in its page, or select lsfg-vk")
-        xdg_config = Path(inherited.get("XDG_CONFIG_HOME") or host_home_directory() / ".config")
-        if hud.get("enabled") and (xdg_config / "mako-render/mangohud.conf").is_file():
-            raise ValueError("MAKO's launcher would select its independent MangoHud configuration. Preserve it and select another generator, or disable the in-game HUD explicitly")
     if str((inherited or {}).get("PROTON_USE_WINED3D", "")) == "1":
         raise ValueError("Selected frame generator requires Vulkan; PROTON_USE_WINED3D=1 selects OpenGL")
     if not status["installed"]: raise ValueError(status.get("error", "Selected frame generator is not installed"))
@@ -350,17 +340,7 @@ class FrameGenerationService:
             optimization = json.loads(optimization_path.read_text()) if optimization_path.is_file() else {}
             if optimization.get("gamescope_hdr"):
                 errors.append("This MAKO integration uses its supported SDR launcher. Disable HDR explicitly or select another generator; GameOpti will not lower it silently")
-            # Official mako-launch supports either its ordered vkBasalt chain or host MangoHud, not both.
-            from .mangohud import MangoHudProfileRepository
-            try: hud = MangoHudProfileRepository(root=self.root).load(game.profile_key)
-            except (OSError, ValueError): hud = None
-            if hud and hud.enabled and game.launcher_variant == "flatpak":
-                errors.append("Standalone MAKO's host MangoHud integration is unavailable inside a launcher Flatpak. Disable the in-game HUD explicitly or select another generator")
-            if hud and hud.enabled and (host_home_directory() / ".config/mako-render/mangohud.conf").is_file():
-                errors.append("MAKO's launcher would select its independent MangoHud configuration. Preserve it and select another generator, or disable the in-game HUD explicitly")
             if pp.get("backend") == "reshade": errors.append("MAKO + ReShade loader coexistence has not been verified; select Off on one page and Apply")
-            if pp.get("backend") == "vkbasalt" and pp.get("effects") and hud and getattr(hud, "enabled", False):
-                errors.append("MAKO supports vkBasalt or MangoHud in the game, not both. Disable one in its page, or select lsfg-vk")
         return errors
 
     def apply(self, game, values):

@@ -103,7 +103,7 @@ class RuntimeOptimizationCandidate:
             id=self.id,
             target=problem.target,
             mechanism="GameMode runtime experiment",
-            source="Representative MangoHud baseline and GameMode service diagnostic",
+            source="Representative baseline and GameMode service diagnostic",
             evidence=problem.evidence,
             current_value="Enabled" if profile.gamemode_enabled else "Disabled",
             proposed_value="Enabled",
@@ -686,6 +686,9 @@ def diagnose_problem(
         "vram_pressure": ("memory_pressure", "Reduce measured VRAM pressure"),
         "ram_pressure": ("memory_pressure", "Reduce measured RAM pressure"),
         "balanced": ("balanced", "Preserve the current balanced workload"),
+        # Lower settings do not remove a heat or power limit.
+        "gpu_thermal_limit": ("balanced", "Preserve the current balanced workload"),
+        "gpu_power_limit": ("balanced", "Preserve the current balanced workload"),
     }
     kind, target = mapping.get(
         bottleneck.conclusion,

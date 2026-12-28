@@ -10,7 +10,7 @@ import re
 from typing import Any, Mapping
 
 from ..models import Game
-from .mangohud import _atomic_write
+from .atomic_file import _atomic_write
 from .optiscaler import OptiScalerError, OptiScalerService
 from .optipatcher_online import OptiPatcherRelease, OptiPatcherReleaseClient
 

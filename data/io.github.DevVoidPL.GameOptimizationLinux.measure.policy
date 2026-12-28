@@ -3,7 +3,7 @@
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>Game Optimization Linux</vendor>
+  <vendor>GameOpti</vendor>
   <vendor_url>https://github.com/DevVoidPL/GameOptimizationLinux</vendor_url>
   <action id="io.github.DevVoidPL.GameOptimizationLinux.measure">
     <description>Measure Btrfs compression for a verified game directory</description>

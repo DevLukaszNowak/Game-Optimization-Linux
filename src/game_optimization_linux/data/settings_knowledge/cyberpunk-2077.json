@@ -1,0 +1,1233 @@
+{
+  "schema_version": 1,
+  "id": "cyberpunk-2077",
+  "name": "Cyberpunk 2077",
+  "engine": "REDengine 4",
+  "kind": "game",
+  "match": {
+    "steam_app_ids": [
+      "1091500"
+    ],
+    "exe_names": [
+      "Cyberpunk2077.exe"
+    ],
+    "engine": "REDengine",
+    "known_game_only": true,
+    "engine_version": "4"
+  },
+  "config": {
+    "format": "cyberpunk_user_settings_json",
+    "path_windows": "%LOCALAPPDATA%/CD Projekt Red/Cyberpunk 2077/UserSettings.json",
+    "file_names": [
+      "UserSettings.json"
+    ],
+    "notes": "Plain UTF-8 JSON. In the 2.31 sample, version is 140. Match data[].group_name and options[].name together. For static lists update value and index from the local values array. Skip dynamic lists, duplicate names, unknown layouts and any option marked manual."
+  },
+  "settings": [
+    {
+      "id": "screen_space_reflections_quality",
+      "label": "Screen Space Reflections Quality",
+      "label_pl": "Jakość odbić w przestrzeni ekranu",
+      "category": "Reflections",
+      "category_pl": "Odbicia",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "ScreenSpaceReflectionsQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High",
+        "Ultra",
+        "Insane"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Lower settings make reflections on wet streets less distinct.",
+        "description_pl": "Odbicia na mokrych ulicach stają się mniej wyraźne."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json",
+        "https://www.pcgamer.com/the-best-settings-for-cyberpunk-2077/"
+      ],
+      "manual": false,
+      "notes": "/graphics/advanced (string_list). The top token is Insane. Medium has index 2 in this sample."
+    },
+    {
+      "id": "volumetric_fog_resolution",
+      "label": "Volumetric Fog Resolution",
+      "label_pl": "Rozdzielczość mgły wolumetrycznej",
+      "category": "Atmosphere",
+      "category_pl": "Atmosfera",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "VolumetricFogResolution"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Lower resolution makes light shafts and fog look coarser.",
+        "description_pl": "Na mgle i smugach światła wyraźniej widać piksele."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://fpsbooster.net/en/games/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md",
+        "https://www.pcgamer.com/the-best-settings-for-cyberpunk-2077/"
+      ],
+      "manual": false,
+      "notes": "/graphics/advanced (string_list)."
+    },
+    {
+      "id": "cascaded_shadows_range",
+      "label": "Cascaded Shadows Range",
+      "label_pl": "Zasięg cieni kaskadowych",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "CascadedShadowsRange"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Detailed shadows end closer to the camera.",
+        "description_pl": "Szczegółowe cienie zanikają bliżej kamery."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ],
+      "manual": false,
+      "notes": "/graphics/advanced (string_list)."
+    },
+    {
+      "id": "cascaded_shadows_resolution",
+      "label": "Cascaded Shadows Resolution",
+      "label_pl": "Rozdzielczość cieni kaskadowych",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "CascadedShadowsResolution"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Shadow edges become softer or more jagged.",
+        "description_pl": "Krawędzie cieni stają się bardziej rozmyte lub poszarpane."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://fpsbooster.net/en/games/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ],
+      "manual": false,
+      "notes": "/graphics/advanced (string_list)."
+    },
+    {
+      "id": "crowd_density",
+      "label": "Crowd Density",
+      "label_pl": "Gęstość tłumu",
+      "category": "CPU",
+      "category_pl": "CPU",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "CrowdDensity"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Fewer pedestrians appear on busy streets.",
+        "description_pl": "Na ruchliwych ulicach pojawia się mniej przechodniów."
+      },
+      "recommended": {
+        "cpu_bound": "Low"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ],
+      "manual": false,
+      "notes": "/gameplay/performance, /graphics/performance (name_list). Both groups must agree before the option can be changed.",
+      "notes_pl": "Zapis jest możliwy, gdy obie grupy mają tę samą wartość."
+    },
+    {
+      "id": "texture_quality",
+      "label": "Texture Quality",
+      "label_pl": "Jakość tekstur",
+      "category": "VRAM",
+      "category_pl": "VRAM",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "TextureQuality"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Surface details look softer at close range.",
+        "description_pl": "Z bliska szczegóły powierzchni są mniej ostre."
+      },
+      "recommended": {
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://fpscalculator.net/blog/game/cyberpunk-2077/cyberpunk-2077-best-settings-gtx-1650-rtx-3050/",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ],
+      "manual": false,
+      "notes": "/graphics/presets (string_list)."
+    },
+    {
+      "id": "ambient_occlusion",
+      "label": "Ambient Occlusion",
+      "label_pl": "Okluzja otoczenia",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "AmbientOcclusion"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Contact areas look flatter where objects meet.",
+        "description_pl": "Miejsca styku obiektów wyglądają bardziej płasko."
+      },
+      "recommended": {
+        "gpu_bound": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://overclock3d.net/reviews/software/cyberpunk-2077-performance-review-and-optimisation-guide/9/",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ],
+      "manual": false,
+      "notes": "/graphics/advanced (string_list)."
+    },
+    {
+      "id": "film_grain",
+      "label": "Film Grain",
+      "label_pl": "Ziarno filmowe",
+      "category": "Visual preference",
+      "category_pl": "Preferencje wizualne",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "FilmGrain"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Disabling grain removes the fine noise overlay.",
+        "description_pl": "Wyłączenie ziarna usuwa z obrazu drobny szum."
+      },
+      "recommended": {
+        "gpu_bound": "false"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ],
+      "manual": false,
+      "notes": "/graphics/basic (bool)."
+    },
+    {
+      "id": "motion_blur",
+      "label": "Motion Blur",
+      "label_pl": "Rozmycie ruchu",
+      "category": "Visual preference",
+      "category_pl": "Preferencje wizualne",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "MotionBlur"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Low",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Disabling blur keeps the image sharper as the camera moves.",
+        "description_pl": "Po wyłączeniu rozmycia obraz jest ostrzejszy podczas ruchu kamery."
+      },
+      "recommended": {
+        "gpu_bound": "Off"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ],
+      "manual": false,
+      "notes": "/graphics/basic (string_list)."
+    },
+    {
+      "id": "dlss_mode",
+      "label": "DLSS Mode",
+      "label_pl": "Tryb DLSS",
+      "category": "Upscaling",
+      "category_pl": "Skalowanie obrazu",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "DLSS"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Balanced"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Lower internal resolution can soften detail and cause ghosting.",
+        "description_pl": "Niższa rozdzielczość wewnętrzna może rozmyć detale i zostawiać smugi w ruchu."
+      },
+      "recommended": {
+        "gpu_bound": "Balanced"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077"
+      ],
+      "manual": true,
+      "notes": "/graphics/presets (string_list). Observed token only. Dynamic index, hardware support and ResolutionScaling must agree."
+    },
+    {
+      "id": "fsr_mode",
+      "label": "FSR Mode",
+      "label_pl": "Tryb FSR",
+      "category": "Upscaling",
+      "category_pl": "Skalowanie obrazu",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "FSR3"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "enum",
+      "values": [
+        "Quality"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Upscaling can soften fine detail and leave trails on moving objects.",
+        "description_pl": "Skalowanie może rozmywać drobne detale i zostawiać smugi za poruszającymi się obiektami."
+      },
+      "recommended": {
+        "gpu_bound": "Quality"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://fpscalculator.net/blog/game/cyberpunk-2077/cyberpunk-2077-best-settings-gtx-1650-rtx-3050/"
+      ],
+      "manual": true,
+      "notes": "/graphics/presets (string_list). Only the observed FSR3 mode is listed. FSR2 and FSR4 are distinct options. Select one upscaler in the menu."
+    },
+    {
+      "id": "ray_tracing",
+      "label": "Ray Tracing",
+      "label_pl": "Ray tracing",
+      "category": "Ray Tracing",
+      "category_pl": "Ray tracing",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "RayTracing"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Disabling ray tracing changes lighting, reflections and shadows.",
+        "description_pl": "Wyłączenie ray tracingu zmienia oświetlenie, odbicia i cienie."
+      },
+      "recommended": {
+        "gpu_bound": "false",
+        "vram_limited": "false"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://www.digitalfoundry.net/articles/digitalfoundry-2020-cyberpunk-2077-pc-best-settings",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077",
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json",
+        "https://www.pcgamer.com/the-best-settings-for-cyberpunk-2077/"
+      ],
+      "manual": true,
+      "notes": "/graphics/raytracing (bool). Use the menu to change dependent ray tracing features."
+    },
+    {
+      "id": "path_tracing",
+      "label": "Path Tracing",
+      "label_pl": "Path tracing",
+      "category": "Ray Tracing",
+      "category_pl": "Ray tracing",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "RayTracedPathTracing"
+        ]
+      },
+      "keys_verified": true,
+      "key_source": "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "extreme",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "very_high",
+        "description": "Disabling path tracing changes indirect light and reflections.",
+        "description_pl": "Wyłączenie path tracingu zmienia oświetlenie pośrednie i odbicia."
+      },
+      "recommended": {
+        "gpu_bound": "false",
+        "vram_limited": "false"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://github.com/user-attachments/files/30758113/complete-dump.zip",
+        "https://github.com/dariulone/cyberpunk-vr-port/issues/23",
+        "https://raw.githubusercontent.com/yourbirthcertificate/game-optimizer/7ef480312b3ab363cfcdd24705abbd1ab7986d3e/tests/OptiGame.Tests/fixtures/cyberpunk-UserSettings.json",
+        "https://www.pcgamingwiki.com/wiki/Cyberpunk_2077",
+        "https://checkfps.io/de/fps-erhoehen/cyberpunk-2077"
+      ],
+      "manual": true,
+      "notes": "/graphics/raytracing (bool). Separate from RayTracedPathTracingForPhotoMode. Check other ray tracing settings in the menu."
+    },
+    {
+      "id": "ray_traced_reflections",
+      "label": "Ray-traced reflections",
+      "label_pl": "Odbicia z ray tracingiem",
+      "category": "Ray tracing",
+      "category_pl": "Ray tracing",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "RayTracedReflections"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "very_high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "high",
+        "description": "Reflections on wet streets and glass lose ray-traced accuracy.",
+        "description_pl": "Odbicia na mokrym asfalcie i szkle są mniej dokładne."
+      },
+      "recommended": {
+        "gpu_bound": "false",
+        "cpu_bound": "false",
+        "vram_limited": "false"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ],
+      "manual": true
+    },
+    {
+      "id": "ray_traced_sun_shadows",
+      "label": "Ray-traced sun shadows",
+      "label_pl": "Cienie od słońca z ray tracingiem",
+      "category": "Ray tracing",
+      "category_pl": "Ray tracing",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "RayTracedSunShadows"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Sun shadows return to shadow maps and lose some fine detail.",
+        "description_pl": "Gra wraca do map cieni, przez co cienie od słońca tracą część drobnych detali."
+      },
+      "recommended": {
+        "gpu_bound": "false",
+        "cpu_bound": "false",
+        "vram_limited": "false"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ],
+      "manual": true
+    },
+    {
+      "id": "ray_traced_local_shadows",
+      "label": "Ray-traced local shadows",
+      "label_pl": "Cienie od lokalnych świateł z ray tracingiem",
+      "category": "Ray tracing",
+      "category_pl": "Ray tracing",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "RayTracedLocalShadows"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Local light shadows return to shadow maps and can shimmer more.",
+        "description_pl": "Gra wraca do map cieni, a cienie od lokalnych świateł mogą bardziej migotać."
+      },
+      "recommended": {
+        "gpu_bound": "false",
+        "cpu_bound": "false",
+        "vram_limited": "false"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ],
+      "manual": true
+    },
+    {
+      "id": "volumetric_clouds_quality",
+      "label": "Volumetric clouds quality",
+      "label_pl": "Jakość chmur wolumetrycznych",
+      "category": "Effects / volumetrics",
+      "category_pl": "Efekty wolumetryczne",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "VolumetricCloudsQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Off",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Clouds keep their shape but lose internal detail and softer edges.",
+        "description_pl": "Chmury zachowują kształt, ale mają mniej szczegółów i ostrzejsze krawędzie."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "shadow_mesh_quality",
+      "label": "Shadow mesh quality",
+      "label_pl": "Jakość geometrii cieni",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "ShadowMeshQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Shadow silhouettes become simpler while shadows remain enabled.",
+        "description_pl": "Cienie pozostają widoczne, ale mają prostsze kontury."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "distant_shadows_resolution",
+      "label": "Distant shadows resolution",
+      "label_pl": "Rozdzielczość odległych cieni",
+      "category": "Shadows",
+      "category_pl": "Cienie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "DistantShadowsResolution"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Far shadows stay present but lose sharpness.",
+        "description_pl": "Cienie w oddali pozostają widoczne i tracą ostrość."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ]
+    },
+    {
+      "id": "max_dynamic_decals",
+      "label": "Maximum dynamic decals",
+      "label_pl": "Limit dynamicznych śladów",
+      "category": "Effects / volumetrics",
+      "category_pl": "Efekty wolumetryczne",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "MaxDynamicDecals"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Fewer bullet holes and impact marks remain visible at the same time.",
+        "description_pl": "Jednocześnie widać mniej śladów po kulach i uderzeniach."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "subsurface_scattering_quality",
+      "label": "Subsurface scattering quality",
+      "label_pl": "Jakość rozpraszania podpowierzchniowego",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "SubsurfaceScatteringQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Skin and similar materials look slightly less soft and natural.",
+        "description_pl": "Skóra i podobne materiały wyglądają nieco twardziej i mniej naturalnie."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "mirror_quality",
+      "label": "Mirror quality",
+      "label_pl": "Jakość luster",
+      "category": "Reflections",
+      "category_pl": "Odbicia",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "MirrorQuality"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Mirrors and similar reflections update with less detail.",
+        "description_pl": "W lustrach i podobnych powierzchniach widać mniej szczegółów."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ]
+    },
+    {
+      "id": "lod_preset",
+      "label": "Level of detail",
+      "label_pl": "Poziom szczegółowości",
+      "category": "View distance",
+      "category_pl": "Zasięg widzenia",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "LODPreset"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Low",
+        "Medium",
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "high",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "medium",
+        "description": "Distant objects switch to simpler models sooner.",
+        "description_pl": "Prostsze modele obiektów pojawiają się bliżej kamery."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "cpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "global_illumination_range",
+      "label": "Global illumination range",
+      "label_pl": "Zasięg oświetlenia globalnego",
+      "category": "Lighting",
+      "category_pl": "Oświetlenie",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "GlobaIlluminationRange"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "High",
+        "Ultra"
+      ],
+      "performance_cost": {
+        "level": "medium",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Indirect lighting is calculated over a shorter distance.",
+        "description_pl": "Gra oblicza oświetlenie pośrednie w mniejszej odległości."
+      },
+      "recommended": {
+        "gpu_bound": "High",
+        "cpu_bound": "High",
+        "vram_limited": "High"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "color_precision",
+      "label": "Color precision",
+      "label_pl": "Precyzja kolorów",
+      "category": "Post-processing",
+      "category_pl": "Postprocessing",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "ColorPrecision"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "enum",
+      "values": [
+        "Medium",
+        "High"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Gradients can band slightly more in skies and dark scenes.",
+        "description_pl": "Na niebie i w ciemnych scenach przejścia między odcieniami mogą być bardziej widoczne."
+      },
+      "recommended": {
+        "gpu_bound": "Medium",
+        "vram_limited": "Medium"
+      },
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/docs/FINDINGS.md"
+      ]
+    },
+    {
+      "id": "chromatic_aberration",
+      "label": "Chromatic aberration",
+      "label_pl": "Aberracja chromatyczna",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "ChromaticAberration"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Color fringing at screen edges is removed.",
+        "description_pl": "Znikają kolorowe obwódki przy krawędziach ekranu."
+      },
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ]
+    },
+    {
+      "id": "depth_of_field",
+      "label": "Depth of field",
+      "label_pl": "Głębia ostrości",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "DepthOfField"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Background blur is reduced; this is mostly a visual preference.",
+        "description_pl": "Tło jest mniej rozmyte. To głównie kwestia gustu."
+      },
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ]
+    },
+    {
+      "id": "lens_flares",
+      "label": "Lens flares",
+      "label_pl": "Flary obiektywu",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "LensFlares"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "Bright lights produce fewer cinematic flare streaks.",
+        "description_pl": "Wokół jasnych źródeł światła pojawia się mniej flar."
+      },
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ]
+    },
+    {
+      "id": "vignette",
+      "label": "Vignette",
+      "label_pl": "Winieta",
+      "category": "Visual preference",
+      "category_pl": "Wygląd obrazu",
+      "keys": {
+        "cyberpunk_user_settings_json": [
+          "Vignette"
+        ]
+      },
+      "keys_verified": true,
+      "value_kind": "boolean",
+      "values": [
+        "false",
+        "true"
+      ],
+      "performance_cost": {
+        "level": "low",
+        "estimate": null,
+        "fps_gain_min": null,
+        "fps_gain_max": null
+      },
+      "quality_impact": {
+        "level": "low",
+        "description": "The darkened screen-edge effect is removed.",
+        "description_pl": "Znika przyciemnienie krawędzi ekranu."
+      },
+      "recommended": {},
+      "confidence": "low",
+      "sources": [
+        "https://raw.githubusercontent.com/JuniorD-Isael/CP2077-Performance/main/profile/lowspec-30fps.json"
+      ]
+    }
+  ]
+}
